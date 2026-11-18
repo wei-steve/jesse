@@ -255,16 +255,18 @@ const average = (notional, size) => (size > 0 ? notional / size : null);
  * Fills of the same direction in the same candle are one group (one marker, one line under the chart): count, the
  * size-weighted average price, the summed size and fee, and the fee currency.
  */
-export function bucketFills(fills, interval, { offsetSeconds = 0 } = {}) {
+export function bucketFills(fills, interval, { offsetSeconds = 0, barTime = null } = {}) {
   const minutes = Number(interval);
   if (!Number.isFinite(minutes) || minutes <= 0) return [];
   const width = Math.trunc(minutes) * 60;
   const offset = Number.isFinite(offsetSeconds) ? Math.trunc(offsetSeconds) : 0;
+  const resolveBar = typeof barTime === 'function' ? barTime : t => Math.floor((t + offset) / width) * width - offset;
   const bars = new Map();
   for (const fill of Array.isArray(fills) ? fills : []) {
     const time = Number(fill?.time), price = Number(fill?.price), size = Number(fill?.size);
     if (![time, price, size].every(Number.isFinite) || time <= 0 || price <= 0 || size <= 0) continue;
-    const bar = Math.floor((time + offset) / width) * width - offset;
+    const bar = resolveBar(time);
+    if (!Number.isFinite(bar)) continue;
     let groups = bars.get(bar);
     if (!groups) { groups = new Map(); bars.set(bar, groups); }
     const action = fillAction(fill);

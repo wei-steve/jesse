@@ -23,10 +23,10 @@ import { BINANCE_SOURCE, DAY_BOUNDARY_KEY, DAY_BOUNDARY_UTC8, DEEPCOIN_SOURCE, M
   cnbcSymbolOf, dayOffsetSeconds, exchangeOf, instrumentName, isYieldSource, marketLabel, marketsOf, mergeYieldBars,
   mergeYieldDailyClose, normalizeDayBoundary, normalizeMarket, normalizeYieldSymbol, parseCnbcBars, parseCnbcQuote,
   parseMarketCandles, restoreDayBoundary, restoreSource, sessionIndicator, sessionTail, signedPoints, sourceLabel,
-  symbolOf, yieldRequest } from './market-sources.mjs?v=20261118a';
+  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261118a';
 import { BINANCE_FAPI_MAX_LIMIT, MARKET_KEYS, MARKET_TIMEFRAMES, MAX_BARS, MAX_WATCHLIST, PRODUCT_PAGE, PROXY_CANDLES,
   PROXY_TICKERS, aggregateAnswer, addToWatchlist, cnbcChartUrl, cnbcQuoteUrl, defaultSymbolFor, endTimeBefore,
-  filterProducts, klinesUrlFor, mergeCandles, miniTickerStreamUrl, pageSizeOf, parseKlines, parseMiniTicker,
+  filterProducts, klinesUrlFor, mergeCandles, miniTickerStreamUrl, minutesOf, pageSizeOf, parseKlines, parseMiniTicker,
   parseOkxCandles, proxyTickerRows, removeFromWatchlist, moveWatchItem, orderTimeframes, restoreAsideTab,
   restoreListMarket, restoreSelection, restoreTimeframes, restoreWatchlist, sameWatchItem, shiftLogical,
   synthesizeBeijingDailyFrom8h, tickerRows, tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261118a';
@@ -229,7 +229,7 @@ function drawOverlay(panel) {
     if (INDICATORS[config.type].pane !== 'main') continue;
     const series = [];
     const lines = [];
-    for (const line of (source === YIELD_SOURCE ? sessionIndicator : calculateIndicator)(panel.candles, config, panel.interval).series) {
+    for (const line of (source === YIELD_SOURCE || panel.tf === '1M' ? sessionIndicator : calculateIndicator)(panel.candles, config, panel.interval).series) {
       const created = panel.chart.addLineSeries({ color: line.color, lineWidth: 1.5, lineStyle: line.dashed ? 2 : 0,
         lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false });
       created.setData(line.data);
@@ -259,7 +259,7 @@ function paintIndicatorTail(panel, bar) {
   const before = closed.at(-1)?.time === bar.time ? closed.slice(0, -1) : closed;
   for (const group of panel.overlayGroups) {
     let tail;
-    try { tail = (source === YIELD_SOURCE ? sessionTail : formingTail)(before, bar, group.config, panel.interval); } catch { continue; }
+    try { tail = (source === YIELD_SOURCE || panel.tf === '1M' ? sessionTail : formingTail)(before, bar, group.config, panel.interval); } catch { continue; }
     tail.forEach(({ point }, i) => {
       if (!point) return;
       try { group.series[i]?.update(point); } catch { /* chart rebuilt */ }
@@ -388,12 +388,14 @@ function showNewest(panel) {
   panel.chart.timeScale().setVisibleLogicalRange({ from: to - viewBarsOf(panel.tf), to });
 }
 
+const isSynthesizedDailyTf = tf => tf === '1W' || tf === '1M';
+
 function makePanel(tf, answer) {
-  const interval = timeframeMinutes(tf);
+  const interval = minutesOf(tf) || 43200;
   const card = document.createElement('article');
   card.className = 'chart-card'; card.dataset.interval = interval;
   card.innerHTML = '<div class="chart-head"><h3></h3></div><div class="chart-host"></div><div class="chart-meta"></div>';
-  card.querySelector('h3').textContent = timeframeLabel(interval);
+  card.querySelector('h3').textContent = tf;
   // The double-click box at the top of this card (a note on one candle of this timeframe), hidden until used.
   // bar-notes.mjs owns it, so the finder's box and this one behave exactly alike.
   const noteBox = createBarNoteBox({ submit: () => submitBarNote(panel), close: () => closeBarNote(panel) });
@@ -408,13 +410,14 @@ function makePanel(tf, answer) {
     overlaySeries: [], overlayGroups: [], forming: answer.forming, tailTimer: null,
     // A yield panel keeps the series it is built from (CNBC's own bars) so the poll can rebuild its newest bars.
     request: source === YIELD_SOURCE ? yieldRequest(tf) : null, raw: answer.raw ?? null,
-    // Binance futures 1D is synthesized from 8h bars; keeping them lets loadEarlier and kline_8h stay exact.
+    // Weekly/monthly panels synthesize from daily bars (and Binance futures utc8 1D synthesizes from 8h bars).
+    rawDaily: answer.rawDaily ?? null, formingDaily: answer.formingDaily ?? null,
     raw8h: answer.raw8h ?? null, forming8h: answer.forming8h ?? null,
     // CNBC hands back one range per panel: there is no earlier page to ask for.
     loadingEarlier: false, noMore: source === YIELD_SOURCE, sized: false };
   if (!answer.closed.length) {
     card.classList.add('empty');
-    host.textContent = `${timeframeLabel(interval)} 周期没有拿到 K 线，稍后刷新试试。`;
+    host.textContent = `${tf} 周期没有拿到 K 线，稍后刷新试试。`;
     panel.empty = true;
     paintMeta(panel);
     return panel;
@@ -430,7 +433,8 @@ function makePanel(tf, answer) {
   // Bar-close countdown (T-64): axis label directly below the 「实时」 price label, updated every second.
   panel.countdownPrimitive = new CountdownPrimitive({
     intervalMinutes: interval,
-    offsetSeconds: dayOffsetSeconds(interval, source, dayBoundary),
+    timeframe: tf,
+    offsetSeconds: dayOffsetSeconds(tf, source, dayBoundary),
     color: LIVE_PRICE,
   });
   panel.series.attachPrimitive(panel.countdownPrimitive);
@@ -524,7 +528,7 @@ function paintMetaText(box, text, barNote = '') {
 function paintMeta(panel, time = null) {
   const box = panel.card.querySelector('.chart-meta');
   const note = panel.note ? ` · ${panel.note}` : '';
-  const dailyNote = dayOffsetSeconds(panel.interval, source, dayBoundary) ? '（北京时间日线）' : '';
+  const dailyNote = dayOffsetSeconds(panel.tf, source, dayBoundary) ? '（北京时间日线）' : '';
   if (panel.empty || !panel.candles.length) { box.textContent = panel.note; return; }
   const candle = time === null ? null : panel.byTime.get(time) ?? (panel.forming?.time === time ? panel.forming : null);
   const barNote = time === null ? '' : barNoteOf(panelNotes(), noteKeyAt(panel, time));
@@ -558,7 +562,7 @@ function syncCrosshair(from, time, price = null) {
     paintLegend(from, time);
     for (const panel of panels) {
       if (panel === from || panel.empty) continue;
-      const t = time === null ? null : barOpen(time, panel.interval, source, dayBoundary);
+      const t = time === null ? null : barOpen(time, panel.tf, source, dayBoundary);
       panel.hoverTime = t;
       paintLegend(panel, t);
       const close = t === null ? undefined : panel.closes.get(t);
@@ -574,8 +578,8 @@ const marketSuffix = () => (market ? ` ${marketLabel(market)}` : '');
 
 function snapshotPanel(panel) {
   if (panel.empty || !panel.chart) return;
-  const label = `market-${timeframeLabel(panel.interval)}`;
-  const canvas = captureCard(panel.card, [panel.chart], { title: timeframeLabel(panel.interval),
+  const label = `market-${panel.tf}`;
+  const canvas = captureCard(panel.card, [panel.chart], { title: panel.tf,
     subtitle: `${symbol} · ${sourceLabel(source)}${marketSuffix()} · ${utcStamp()} UTC` });
   openAnnotator(canvas, { onSave: screenshotSaver(post, label), fileLabel: label });
 }
@@ -596,7 +600,8 @@ function yieldNote(tf) {
  * minutes). The last bucket is always the one still forming — the poll keeps moving it, and the indicator tail that
  * follows it — instead of a half-built bar being drawn as closed.
  */
-function yieldBarsOf(raw, aggregate) {
+function yieldBarsOf(raw, aggregate, tf = '') {
+  if (isSynthesizedDailyTf(tf)) return synthesizeTimeframeFromDaily(raw, null, tf, YIELD_SOURCE, dayBoundary);
   const bars = aggregate > 1 ? aggregateCandles(raw, aggregate) : [...raw];
   return bars.length > 1 ? { closed: bars.slice(0, -1), forming: bars.at(-1) } : { closed: bars, forming: null };
 }
@@ -665,9 +670,15 @@ async function fetchCandles(sourceId, marketId, symbolName, tf, options = {}) {
   if (sourceId === YIELD_SOURCE) {
     const request = yieldRequest(tf);
     const raw = await fetchYieldSeries(symbolName, options.range ?? request.range);
-    return { raw, ...yieldBarsOf(raw, request.aggregate), note: yieldNote(tf) };
+    return { raw, ...yieldBarsOf(raw, request.aggregate, tf), note: yieldNote(tf) };
   }
   const boundary = options.dayBoundary ?? dayBoundary;
+  if (isSynthesizedDailyTf(tf)) {
+    const daily = await fetchCandles(sourceId, marketId, symbolName, '1D', options);
+    const synthesized = synthesizeTimeframeFromDaily(daily.closed, daily.forming, tf, sourceId, boundary);
+    return { ...synthesized, rawDaily: daily.closed, formingDaily: daily.forming,
+      raw8h: daily.raw8h ?? null, forming8h: daily.forming8h ?? null, note: daily.note };
+  }
   const request = candleRequest(sourceId, tf, boundary);
   const limit = Math.max(1, Math.trunc((options.limit ?? pageSizeOf(sourceId)) * (request.scale ?? request.aggregate)));
   if (sourceId === DEEPCOIN_SOURCE) {
@@ -731,7 +742,7 @@ function setBars(panel, next) {
 function applyYieldBars(panel) {
   if (panel.empty || !panel.raw) return;
   if (panel.raw.length > MAX_BARS) panel.raw = panel.raw.slice(-MAX_BARS);
-  const { closed, forming } = yieldBarsOf(panel.raw, panel.request.aggregate);
+  const { closed, forming } = yieldBarsOf(panel.raw, panel.request.aggregate, panel.tf);
   // setBars drops the forming bar the chart was drawing (it replaces the whole data set), so it is re-created below.
   clearTimeout(panel.tailTimer); panel.tailTimer = null; panel.forming = null;
   setBars(panel, closed);
@@ -745,15 +756,35 @@ async function loadEarlier(panel) {
   panel.loadingEarlier = true;
   try {
     const limit = Math.min(pageSizeOf(source), MAX_BARS - panel.candles.length);
-    const futuresDaily = source === BINANCE_SOURCE && market !== 'spot' && panel.tf === '1D'
-      && dayBoundary === DAY_BOUNDARY_UTC8 && panel.raw8h?.length;
-    const oldest = futuresDaily ? panel.raw8h[0].time : panel.candles[0].time;
+    const synthesizedDaily = isSynthesizedDailyTf(panel.tf);
+    const futuresDaily = source === BINANCE_SOURCE && market !== 'spot'
+      && (panel.tf === '1D' || synthesizedDaily) && dayBoundary === DAY_BOUNDARY_UTC8 && panel.raw8h?.length;
+    const oldest = futuresDaily ? panel.raw8h[0].time
+      : (synthesizedDaily && panel.rawDaily?.length ? panel.rawDaily[0].time : panel.candles[0].time);
     // Binance pages by `endTime` (ms, inclusive, hence the one millisecond); the proxied and OKX sources page by the
     // open time of the oldest bar already loaded.
     const query = source === BINANCE_SOURCE ? { limit, endTime: endTimeBefore(oldest) } : { limit, before: oldest };
     const answer = await fetchCandles(source, market, symbol, panel.tf, query);
     if (version !== loadVersion || panel.empty) return;
-    if (futuresDaily) {
+    if (synthesizedDaily) {
+      if (futuresDaily) {
+        if (!answer.raw8h?.length) { panel.noMore = true; return; }
+        const merged8h = mergeCandles(panel.raw8h, answer.raw8h);
+        if (merged8h.length === panel.raw8h.length) { panel.noMore = true; return; }
+        panel.raw8h = merged8h;
+        const daily = synthesizeBeijingDailyFrom8h(panel.raw8h, panel.forming8h);
+        panel.rawDaily = daily.closed;
+        if (daily.forming) panel.formingDaily = daily.forming;
+      } else {
+        if (!answer.rawDaily?.length) { panel.noMore = true; return; }
+        const mergedDaily = mergeCandles(panel.rawDaily ?? [], answer.rawDaily);
+        if (mergedDaily.length === (panel.rawDaily?.length ?? 0)) { panel.noMore = true; return; }
+        panel.rawDaily = mergedDaily;
+      }
+      const synthesized = synthesizeTimeframeFromDaily(panel.rawDaily, panel.formingDaily, panel.tf, source, dayBoundary);
+      setBars(panel, synthesized.closed);
+      if (synthesized.forming) paintForming(panel, synthesized.forming);
+    } else if (futuresDaily) {
       if (!answer.raw8h?.length) { panel.noMore = true; return; }
       const merged8h = mergeCandles(panel.raw8h, answer.raw8h);
       if (merged8h.length === panel.raw8h.length) { panel.noMore = true; return; }
@@ -785,6 +816,19 @@ async function refreshPanel(panel, version) {
     if (answer.forming8h && (!panel.forming8h || answer.forming8h.time >= panel.forming8h.time)) {
       panel.forming8h = answer.forming8h;
     }
+    if (isSynthesizedDailyTf(panel.tf)) {
+      if (answer.rawDaily) panel.rawDaily = mergeCandles(panel.rawDaily ?? [], answer.rawDaily);
+      if (answer.formingDaily && (!panel.formingDaily || answer.formingDaily.time >= panel.formingDaily.time)) {
+        panel.formingDaily = answer.formingDaily;
+      }
+      const synthesized = synthesizeTimeframeFromDaily(panel.rawDaily ?? [], panel.formingDaily, panel.tf, source, dayBoundary);
+      if (!synthesized.closed.length) return;
+      setBars(panel, mergeCandles(panel.candles, synthesized.closed));
+      if (synthesized.forming && (!panel.forming || synthesized.forming.time >= panel.forming.time)) {
+        paintForming(panel, synthesized.forming);
+      }
+      return;
+    }
     if (!answer.closed.length) return;
     setBars(panel, mergeCandles(panel.candles, answer.closed));
     // The REST answer's forming bar is a snapshot of the same bar the stream is drawing: only replace ours with a
@@ -806,7 +850,7 @@ async function refreshAll() {
 // draw) goes through here: live updates change the charts in place.
 async function render() {
   const version = ++loadVersion;
-  const ordered = [...timeframes].sort((a, b) => (timeframeMinutes(b) ?? 0) - (timeframeMinutes(a) ?? 0));
+  const ordered = [...timeframes].sort((a, b) => MARKET_TIMEFRAMES.indexOf(b) - MARKET_TIMEFRAMES.indexOf(a));
   status(`正在读取 ${symbol} 的 K 线…`);
   let answers;
   try { answers = await Promise.all(ordered.map(tf => fetchCandles(source, market, symbol, tf, { limit: pageSizeOf(source) }))); }
@@ -1413,19 +1457,52 @@ function onBinanceFutures8hKline(panel, candle) {
     }
     panel.forming8h = candle;
   }
-  const { closed, forming } = synthesizeBeijingDailyFrom8h(panel.raw8h ?? [], panel.forming8h);
-  const lastDay = panel.candles.at(-1)?.time ?? -Infinity;
-  for (const day of closed) {
-    if (day.time > lastDay) appendClosed(panel, day);
+  const daily = synthesizeBeijingDailyFrom8h(panel.raw8h ?? [], panel.forming8h);
+  const { closed, forming } = isSynthesizedDailyTf(panel.tf)
+    ? (() => {
+        panel.rawDaily = daily.closed;
+        panel.formingDaily = daily.forming;
+        return synthesizeTimeframeFromDaily(panel.rawDaily, panel.formingDaily, panel.tf, source, dayBoundary);
+      })()
+    : daily;
+  const lastClosed = panel.candles.at(-1)?.time ?? -Infinity;
+  for (const bar of closed) {
+    if (bar.time > lastClosed) appendClosed(panel, bar);
+  }
+  if (forming) paintForming(panel, forming);
+}
+
+function onDailyKlineForSynthesized(panel, candle) {
+  if (candle.closed) {
+    const lastDaily = panel.rawDaily?.at(-1)?.time ?? -Infinity;
+    if (candle.time > lastDaily + 86400) { refreshPanel(panel, loadVersion); return; }
+    panel.rawDaily = mergeCandles(panel.rawDaily ?? [], [candleOf(candle)]);
+    if (panel.formingDaily?.time === candle.time) panel.formingDaily = null;
+  } else {
+    if (panel.formingDaily && candle.time > panel.formingDaily.time) {
+      panel.rawDaily = mergeCandles(panel.rawDaily ?? [], [candleOf(panel.formingDaily)]);
+    }
+    panel.formingDaily = candleOf(candle);
+  }
+  const { closed, forming } = synthesizeTimeframeFromDaily(panel.rawDaily ?? [], panel.formingDaily, panel.tf, source, dayBoundary);
+  const lastClosed = panel.candles.at(-1)?.time ?? -Infinity;
+  for (const bar of closed) {
+    if (bar.time > lastClosed) appendClosed(panel, bar);
   }
   if (forming) paintForming(panel, forming);
 }
 
 function onKline(candle) {
   if (source === BINANCE_SOURCE && market !== 'spot' && dayBoundary === DAY_BOUNDARY_UTC8 && candle.tf === '8h') {
-    const panel = panels.find(item => !item.empty && item.tf === '1D');
-    if (panel) onBinanceFutures8hKline(panel, candle);
+    for (const panel of panels) {
+      if (!panel.empty && (panel.tf === '1D' || isSynthesizedDailyTf(panel.tf))) onBinanceFutures8hKline(panel, candle);
+    }
     return;
+  }
+  if (candle.tf === '1D') {
+    for (const panel of panels) {
+      if (!panel.empty && isSynthesizedDailyTf(panel.tf)) onDailyKlineForSynthesized(panel, candle);
+    }
   }
   const panel = panels.find(item => !item.empty && item.tf === candle.tf);
   if (!panel) return;
@@ -1462,13 +1539,25 @@ async function pollDeepcoin() {
   try {
     for (const panel of panels.filter(item => !item.empty)) {
       if (version !== loadVersion) break;
-      const { closed, forming } = await fetchCandles(source, market, symbol, panel.tf, { limit: 2 });
+      const answer = await fetchCandles(source, market, symbol, panel.tf, { limit: 2 });
+      let closed = answer.closed, forming = answer.forming;
+      if (isSynthesizedDailyTf(panel.tf)) {
+        const lastDaily = panel.rawDaily?.at(-1)?.time ?? -Infinity;
+        const newestDaily = answer.rawDaily?.at(-1);
+        if (newestDaily && newestDaily.time > lastDaily + 86400) {
+          refreshPanel(panel, version);
+          continue;
+        }
+        if (answer.rawDaily?.length) panel.rawDaily = mergeCandles(panel.rawDaily ?? [], answer.rawDaily);
+        panel.formingDaily = answer.formingDaily ?? null;
+        ({ closed, forming } = synthesizeTimeframeFromDaily(panel.rawDaily ?? [], panel.formingDaily, panel.tf, source, dayBoundary));
+      }
       const newest = closed.at(-1);
       const lastClosed = panel.candles.at(-1)?.time ?? -Infinity;
       if (newest && newest.time > lastClosed) {
         // One or two bars arrived. More than one bar of gap means a whole bar was missed (the tab was busy or the
         // poll failed): the page of bars is refetched and merged instead of a hole being left in the overlay lines.
-        if (newest.time > lastClosed + panel.interval * 60) refreshPanel(panel, version);
+        if (!isSynthesizedDailyTf(panel.tf) && newest.time > lastClosed + panel.interval * 60) refreshPanel(panel, version);
         else appendClosed(panel, candleOf(newest));
       }
       if (forming) paintForming(panel, forming);
@@ -1674,11 +1763,12 @@ const fillPriceMarksAt = (panel, time) => (panel.orderMarks ?? []).filter(mark =
 /** Re-bucket the fills into every panel's own timeframe, then redraw the marks, the arrows and the line under each chart. */
 function paintFills() {
   for (const panel of panels) {
-    const offsetSeconds = dayOffsetSeconds(panel.interval, source, dayBoundary);
-    panel.fillBuckets = fillsOn ? bucketFills(fillRows, panel.interval, { offsetSeconds }) : [];
+    const offsetSeconds = dayOffsetSeconds(panel.tf, source, dayBoundary);
+    const barTime = t => barOpen(t, panel.tf, source, dayBoundary);
+    panel.fillBuckets = fillsOn ? bucketFills(fillRows, panel.interval, { offsetSeconds, barTime }) : [];
     // One mark per order, at its own average price, for every timeframe: the page only draws the timeframes whose
     // 价位 switch is on (the marks are still cheap to group, and the line under the chart needs them).
-    panel.orderMarks = fillsOn ? orderMarks(fillRows, panel.interval, { offsetSeconds }) : [];
+    panel.orderMarks = fillsOn ? orderMarks(fillRows, panel.interval, { offsetSeconds, barTime }) : [];
     paintFillPrices(panel);
     paintMarkers(panel);
     paintMeta(panel);
@@ -2010,7 +2100,7 @@ async function submitBarNote(panel) {
   const forming = panel.forming?.time === time;
   const candles = forming ? [...panel.candles, panel.forming] : panel.candles;
   // A session market (the yields) counts its indicator windows over consecutive bars, the way a trading app does.
-  const snapshot = snapshotOf(candles, time, panel.interval, isYieldSource(source));
+  const snapshot = snapshotOf(candles, time, panel.interval, isYieldSource(source) || panel.tf === '1M');
   try {
     await post('/review/label', barNoteBody({ form, tf: panel.tf, time, text, book,
       bar: snapshot ? { ...snapshot, ...(forming ? { forming: true } : {}) } : null }));
@@ -2109,25 +2199,31 @@ async function switchDayBoundary(nextBoundary) {
   paintDayBoundary();
   if (source === YIELD_SOURCE) return;
   syncStreams();
-  const panel = panels.find(item => item.tf === '1D');
-  if (!panel) return;
-  if (panel.empty) { await render(); return; }
+  const affected = panels.filter(item => item.tf === '1D' || isSynthesizedDailyTf(item.tf));
+  if (!affected.length) return;
+  if (affected.some(panel => panel.empty)) { await render(); return; }
   const version = loadVersion;
   try {
-    const answer = await fetchCandles(source, market, symbol, '1D', { limit: pageSizeOf(source) });
-    if (version !== loadVersion || panel.empty) return;
-    panel.raw8h = answer.raw8h ?? null;
-    panel.forming8h = answer.forming8h ?? null;
-    panel.noMore = false;
-    panel.loadingEarlier = false;
-    if (panel.countdownPrimitive) {
-      panel.countdownPrimitive.offsetSeconds = dayOffsetSeconds(panel.interval, source, dayBoundary);
-      panel.countdownPrimitive.tick();
-    }
-    clearTimeout(panel.tailTimer); panel.tailTimer = null; panel.forming = null;
-    setBars(panel, panelAnswer(answer).closed);
-    if (answer.forming) paintForming(panel, answer.forming);
-    showNewest(panel);
+    const answers = await Promise.all(affected.map(panel => fetchCandles(source, market, symbol, panel.tf, { limit: pageSizeOf(source) })));
+    if (version !== loadVersion) return;
+    affected.forEach((panel, i) => {
+      if (panel.empty) return;
+      const answer = answers[i];
+      panel.rawDaily = answer.rawDaily ?? null;
+      panel.formingDaily = answer.formingDaily ?? null;
+      panel.raw8h = answer.raw8h ?? null;
+      panel.forming8h = answer.forming8h ?? null;
+      panel.noMore = false;
+      panel.loadingEarlier = false;
+      if (panel.countdownPrimitive) {
+        panel.countdownPrimitive.offsetSeconds = dayOffsetSeconds(panel.tf, source, dayBoundary);
+        panel.countdownPrimitive.tick();
+      }
+      clearTimeout(panel.tailTimer); panel.tailTimer = null; panel.forming = null;
+      setBars(panel, panelAnswer(answer).closed);
+      if (answer.forming) paintForming(panel, answer.forming);
+      showNewest(panel);
+    });
     paintFills();
   } catch (error) {
     if (version === loadVersion) status(error.message, true);

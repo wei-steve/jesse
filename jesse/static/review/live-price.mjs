@@ -55,13 +55,14 @@ export function klineStreamUrl(exchange, symbol, timeframes, { beijingDaily = fa
   const streams = [];
   const seen = new Set();
   for (const tf of Array.isArray(timeframes) ? timeframes : []) {
+    const effectiveTf = tf === '1W' || tf === '1M' ? '1D' : tf;
     let stream = null;
-    if (useBeijing && tf === '1D') {
+    if (useBeijing && effectiveTf === '1D') {
       if (exchange === 'Binance Spot') stream = `${pair}@kline_1d@+08:00`;
       else if (exchange === 'Binance Perpetual Futures') stream = `${pair}@kline_8h`;
     }
     if (!stream) {
-      const interval = klineInterval(tf);
+      const interval = klineInterval(effectiveTf);
       if (interval) stream = `${pair}@kline_${interval}`;
     }
     if (stream && !seen.has(stream)) {
@@ -188,7 +189,8 @@ const OKX_CHANNEL_LABELS = new Map([
 
 /** The candle channel of one page timeframe, or null when OKX pushes none for it. */
 export function okxCandleChannel(timeframe, dayBoundary = 'utc8') {
-  const tf = String(timeframe ?? '');
+  const raw = String(timeframe ?? '');
+  const tf = raw === '1W' || raw === '1M' ? '1D' : raw;
   if (tf === '1D' && dayBoundary === 'utc') return 'candle1Dutc';
   return OKX_CANDLE_CHANNELS[tf] ?? null;
 }

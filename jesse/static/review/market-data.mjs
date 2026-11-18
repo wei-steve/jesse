@@ -56,7 +56,7 @@ export const pageSizeOf = source => (source === OKX_SOURCE ? OKX_LIMIT : KLINE_L
 /** Rows the product list draws at first; 「显示更多」 adds another page. */
 export const PRODUCT_PAGE = 200;
 
-export const MARKET_TIMEFRAMES = ['1m', '3m', '5m', '15m', '30m', '1h', '4h', '1D'];
+export const MARKET_TIMEFRAMES = ['1m', '3m', '5m', '15m', '30m', '1h', '4h', '1D', '1W', '1M'];
 export const DEFAULT_TIMEFRAMES = ['4h', '1h', '15m', '5m'];
 // One entry per watchlist row, with the source and market it belongs to; the yields are seeded once by the page (the
 // four the owner had on screen), after that the list is only what he saved.
@@ -74,10 +74,10 @@ export const MARKET_KEYS = { symbol: 'jesse.market.symbol.v1', source: 'jesse.ma
 
 // Binance spells the daily interval in lower case; every other timeframe of this page is the same in both.
 const INTERVALS = { '1D': '1d' };
-const MINUTES = { m: 1, h: 60, D: 1440 };
+const MINUTES = { m: 1, h: 60, D: 1440, W: 10080 };
 
-const minutesOf = timeframe => {
-  const match = /^(\d+)(m|h|D)$/.exec(timeframe ?? '');
+export const minutesOf = timeframe => {
+  const match = /^(\d+)(m|h|D|W)$/.exec(timeframe ?? '');
   return match ? Number(match[1]) * MINUTES[match[2]] : 0;
 };
 
@@ -471,7 +471,7 @@ export const defaultSymbolFor = (source, market = null) => {
 /** Only the timeframes this page can draw, smallest first (the same order the checkbox row uses). */
 export function orderTimeframes(list) {
   return [...new Set((Array.isArray(list) ? list : []).filter(tf => MARKET_TIMEFRAMES.includes(tf)))]
-    .sort((a, b) => minutesOf(a) - minutesOf(b));
+    .sort((a, b) => MARKET_TIMEFRAMES.indexOf(a) - MARKET_TIMEFRAMES.indexOf(b));
 }
 
 /** The checked timeframes; nothing selected (or a broken value) means the default 4h / 1h / 15m / 5m. */

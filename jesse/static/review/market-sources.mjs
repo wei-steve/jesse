@@ -65,6 +65,9 @@ export const hasMarkets = id => marketsOf(id).length > 0;
 export const isYieldSource = id => id === YIELD_SOURCE;
 export const isCryptoSource = id => id === BINANCE_SOURCE || id === OKX_SOURCE || id === DEEPCOIN_SOURCE;
 export const BEIJING_OFFSET_SECONDS = 28800;
+export const WEEK_SECONDS = 7 * 86400;
+// Unix epoch (1970-01-01) was Thursday; 1970-01-05 00:00:00 UTC is the first Monday (+4 days).
+const MONDAY_EPOCH_OFFSET = 4 * 86400;
 export const DAY_BOUNDARY_KEY = 'jesse.market.dayBoundary.v1';
 export const DAY_BOUNDARY_UTC8 = 'utc8';
 export const DAY_BOUNDARY_UTC = 'utc';
@@ -79,24 +82,48 @@ export function normalizeDayBoundary(value) {
 /** Restores the saved day boundary from localStorage, falling back to `'utc8'` for missing or invalid values. */
 export const restoreDayBoundary = serialized => normalizeDayBoundary(serialized);
 
+const isDailyOrHigher = value => value === '1D' || value === '1W' || value === '1M' || Number(value) >= 1440;
+
 /**
- * Alignment offset in seconds for `intervalMinutes` on `sourceId` under `dayBoundary`: crypto 1D candles open at
- * 00:00 UTC+8 (16:00 UTC, offset 28800s) when `dayBoundary` is `'utc8'`; `'utc'`, other timeframes, and US yields
+ * Alignment offset in seconds for `intervalOrTf` on `sourceId` under `dayBoundary`: crypto 1D/1W/1M candles open at
+ * 00:00 UTC+8 (16:00 UTC, offset 28800s) when `dayBoundary` is `'utc8'`; `'utc'`, intraday timeframes, and US yields
  * stay UTC-aligned (0).
  */
-export function dayOffsetSeconds(intervalMinutes, sourceId, dayBoundary = DEFAULT_DAY_BOUNDARY) {
-  return Number(intervalMinutes) === 1440 && isCryptoSource(sourceId)
+export function dayOffsetSeconds(intervalOrTf, sourceId, dayBoundary = DEFAULT_DAY_BOUNDARY) {
+  return isDailyOrHigher(intervalOrTf) && isCryptoSource(sourceId)
     && normalizeDayBoundary(dayBoundary) === DAY_BOUNDARY_UTC8 ? BEIJING_OFFSET_SECONDS : 0;
 }
 
+function parseIntervalMinutes(intervalOrTf) {
+  if (typeof intervalOrTf === 'number') return intervalOrTf;
+  const raw = String(intervalOrTf ?? '').trim();
+  const match = /^(\d+)(m|h|D|W)$/.exec(raw);
+  if (match) {
+    const unit = { m: 1, h: 60, D: 1440, W: 10080 }[match[2]];
+    return Number(match[1]) * unit;
+  }
+  return Number(raw);
+}
+
 /**
- * Open timestamp (UTC seconds) of the candle containing `time` for `intervalMinutes` on `sourceId`.
- * Crypto 1D aligns to UTC+8 midnight (`time % 86400 === 57600`) when `dayBoundary` is `'utc8'`; otherwise UTC.
+ * Open timestamp (UTC seconds) of the candle containing `time` for `intervalOrTf` (minutes or `'1D'`/`'1W'`/`'1M'`)
+ * on `sourceId`. Crypto 1D/1W/1M align to UTC+8 midnight (16:00 UTC) when `dayBoundary` is `'utc8'`; otherwise UTC.
+ * Weekly candles open on Monday 00:00; monthly candles open on the 1st of the month 00:00.
  */
-export function barOpen(time, intervalMinutes, sourceId, dayBoundary = DEFAULT_DAY_BOUNDARY) {
+export function barOpen(time, intervalOrTf, sourceId, dayBoundary = DEFAULT_DAY_BOUNDARY) {
   const t = Number(time);
-  const minutes = Number(intervalMinutes);
-  if (!Number.isFinite(t) || !Number.isFinite(minutes) || minutes <= 0) return NaN;
+  if (!Number.isFinite(t)) return NaN;
+  if (intervalOrTf === '1W' || Number(intervalOrTf) === 10080) {
+    const offset = dayOffsetSeconds('1W', sourceId, dayBoundary);
+    return Math.floor((t + offset - MONDAY_EPOCH_OFFSET) / WEEK_SECONDS) * WEEK_SECONDS + MONDAY_EPOCH_OFFSET - offset;
+  }
+  if (intervalOrTf === '1M') {
+    const offset = dayOffsetSeconds('1M', sourceId, dayBoundary);
+    const local = new Date((t + offset) * 1000);
+    return Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), 1) / 1000 - offset;
+  }
+  const minutes = parseIntervalMinutes(intervalOrTf);
+  if (!Number.isFinite(minutes) || minutes <= 0) return NaN;
   const step = Math.trunc(minutes) * 60;
   const offset = dayOffsetSeconds(minutes, sourceId, dayBoundary);
   return Math.floor((t + offset) / step) * step - offset;
@@ -237,6 +264,8 @@ const YIELD_SERIES = {
   '1h': { range: '5D', base: 5, aggregate: 60 },
   '4h': { range: '5D', base: 5, aggregate: 240 },
   '1D': { range: '6M', base: 1440, aggregate: 1 },
+  '1W': { range: '6M', base: 1440, aggregate: 1 },
+  '1M': { range: '6M', base: 1440, aggregate: 1 },
 };
 
 /** The chart range, source bar width and panel bucket of `timeframe` (an unknown timeframe draws the 1m series). */
@@ -273,6 +302,51 @@ export function aggregateCandles(source, minutes) {
     bucket.volume += Number.isFinite(candle.volume) ? candle.volume : 0;
   }
   return [...buckets.values()].sort((a, b) => a.time - b.time);
+}
+
+/**
+ * Aggregates daily candles into calendar-aligned `'1W'` (Monday 00:00) or `'1M'` (1st of month 00:00) buckets under
+ * `sourceId` and `dayBoundary` (Beijing UTC+8 or UTC). Uses `barOpen` so variable-length months work accurately.
+ */
+export function aggregateCalendarCandles(source, timeframe, sourceId, dayBoundary = DEFAULT_DAY_BOUNDARY) {
+  if (timeframe !== '1W' && timeframe !== '1M') return [];
+  const valid = byTime([source]).filter(candle =>
+    Number.isFinite(candle?.open) && Number.isFinite(candle?.high) && Number.isFinite(candle?.low) && Number.isFinite(candle?.close));
+  const buckets = new Map();
+  for (const candle of valid) {
+    const start = barOpen(candle.time, timeframe, sourceId, dayBoundary);
+    if (!Number.isFinite(start)) continue;
+    const volume = Number.isFinite(candle.volume) && candle.volume >= 0 ? candle.volume : 0;
+    const bucket = buckets.get(start);
+    if (!bucket) {
+      buckets.set(start, { time: start, open: candle.open, high: candle.high, low: candle.low, close: candle.close, volume });
+      continue;
+    }
+    bucket.high = Math.max(bucket.high, candle.high);
+    bucket.low = Math.min(bucket.low, candle.low);
+    bucket.close = candle.close;
+    bucket.volume += volume;
+  }
+  return [...buckets.values()].sort((a, b) => a.time - b.time);
+}
+
+/**
+ * Synthesizes `'1W'` or `'1M'` `{ closed, forming }` candles from closed daily candles + optional forming daily candle.
+ * Buckets strictly before the current (forming or wall-clock) bucket are closed; the current bucket is forming.
+ */
+export function synthesizeTimeframeFromDaily(closedDaily, formingDaily, timeframe, sourceId,
+  dayBoundary = DEFAULT_DAY_BOUNDARY, nowSeconds = Date.now() / 1000) {
+  const hasForming = formingDaily && Number.isFinite(formingDaily.time) && Number.isFinite(formingDaily.close);
+  const all = hasForming ? byTime([closedDaily, [formingDaily]]) : byTime([closedDaily]);
+  const buckets = aggregateCalendarCandles(all, timeframe, sourceId, dayBoundary);
+  if (!buckets.length) return { closed: [], forming: null };
+  const formingBucket = hasForming
+    ? barOpen(formingDaily.time, timeframe, sourceId, dayBoundary)
+    : barOpen(nowSeconds, timeframe, sourceId, dayBoundary);
+  if (!Number.isFinite(formingBucket)) return { closed: buckets, forming: null };
+  const closed = buckets.filter(bucket => bucket.time < formingBucket);
+  const forming = buckets.find(bucket => bucket.time === formingBucket) ?? null;
+  return { closed, forming };
 }
 
 /** A value from an API answer: null / '' / a boolean are not the number 0, so they come back NaN and get dropped. */

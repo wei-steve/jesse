@@ -9,6 +9,28 @@
 export const LABEL_OFFSET = 18;
 
 const EMPTY_VIEWS = [];
+const WEEK_SECONDS = 7 * 86400;
+const MONDAY_EPOCH_OFFSET = 4 * 86400;
+
+/**
+ * Whole seconds remaining until the current calendar `'1W'` (Monday 00:00) or `'1M'` (1st of next month 00:00) bar
+ * closes at `nowSeconds`, shifted by `offsetSeconds` (e.g. 28800 for UTC+8). Returns null for invalid inputs.
+ */
+export function calendarRemaining(timeframe, nowSeconds, offsetSeconds = 0) {
+  if (typeof nowSeconds !== 'number' || !Number.isFinite(nowSeconds) || nowSeconds < 0) return null;
+  const offset = typeof offsetSeconds === 'number' && Number.isFinite(offsetSeconds) ? offsetSeconds : 0;
+  const now = Math.floor(nowSeconds);
+  if (timeframe === '1W') {
+    const shifted = now + offset - MONDAY_EPOCH_OFFSET;
+    return WEEK_SECONDS - (((shifted % WEEK_SECONDS) + WEEK_SECONDS) % WEEK_SECONDS);
+  }
+  if (timeframe === '1M') {
+    const local = new Date((now + offset) * 1000);
+    const nextMonthStart = Date.UTC(local.getUTCFullYear(), local.getUTCMonth() + 1, 1) / 1000 - offset;
+    return nextMonthStart - now;
+  }
+  return null;
+}
 
 /**
  * Whole seconds remaining until the current candle of `intervalMinutes` (shifted by `offsetSeconds`) closes at
@@ -25,16 +47,21 @@ export function barRemaining(intervalMinutes, nowSeconds, offsetSeconds = 0) {
 }
 
 /**
- * Formats a non-negative second count as `mm:ss` below 1 hour and `hh:mm:ss` from 1 hour up, zero-padded.
- * Non-finite or negative inputs return `''`.
+ * Formats a non-negative second count as `mm:ss` below 1 hour, `hh:mm:ss` up to 24 hours (inclusive), and
+ * `Xd hh:mm:ss` above 24 hours, zero-padded. Non-finite or negative inputs return `''`.
  */
 export function formatCountdown(seconds) {
   if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds < 0) return '';
   const total = Math.floor(seconds);
-  const h = Math.floor(total / 3600);
-  const m = Math.floor((total % 3600) / 60);
   const s = total % 60;
+  const m = Math.floor((total % 3600) / 60);
   const pad = n => String(n).padStart(2, '0');
+  if (total > 86400) {
+    const d = Math.floor(total / 86400);
+    const h = Math.floor((total % 86400) / 3600);
+    return `${d}d ${pad(h)}:${pad(m)}:${pad(s)}`;
+  }
+  const h = Math.floor(total / 3600);
   return h > 0 ? `${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
 }
 
@@ -44,8 +71,9 @@ export function formatCountdown(seconds) {
  * price lines.
  */
 export class CountdownPrimitive {
-  constructor({ intervalMinutes, offsetSeconds = 0, color = '#f19aa4', now = () => Date.now() / 1000 } = {}) {
+  constructor({ intervalMinutes, timeframe = null, offsetSeconds = 0, color = '#f19aa4', now = () => Date.now() / 1000 } = {}) {
     this.intervalMinutes = intervalMinutes;
+    this.timeframe = timeframe;
     this.offsetSeconds = typeof offsetSeconds === 'number' && Number.isFinite(offsetSeconds) ? offsetSeconds : 0;
     this.color = color;
     this.now = typeof now === 'function' ? now : () => Date.now() / 1000;
@@ -59,7 +87,12 @@ export class CountdownPrimitive {
         const y = this.coord();
         return y === null ? null : y + LABEL_OFFSET;
       },
-      text: () => formatCountdown(barRemaining(this.intervalMinutes, this.now(), this.offsetSeconds)),
+      text: () => {
+        const remaining = (this.timeframe === '1W' || this.timeframe === '1M')
+          ? calendarRemaining(this.timeframe, this.now(), this.offsetSeconds)
+          : barRemaining(this.intervalMinutes, this.now(), this.offsetSeconds);
+        return formatCountdown(remaining);
+      },
       textColor: () => '#ffffff',
       backColor: () => this.color,
       visible: () => this.price !== null && this.series !== null && this.coord() !== null && view.text() !== '',

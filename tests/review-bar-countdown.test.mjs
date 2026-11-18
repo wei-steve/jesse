@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { barRemaining, formatCountdown, CountdownPrimitive } from '../jesse/static/review/bar-countdown.mjs';
+import { barRemaining, calendarRemaining, formatCountdown, CountdownPrimitive } from '../jesse/static/review/bar-countdown.mjs';
 
 test('barRemaining computes UTC-aligned remaining seconds in 1..period', () => {
   assert.equal(barRemaining(1, 120), 60);
@@ -37,6 +37,8 @@ test('formatCountdown formats mm:ss under an hour, hh:mm:ss from an hour up, and
   assert.equal(formatCountdown(3600), '01:00:00');
   assert.equal(formatCountdown(86399), '23:59:59');
   assert.equal(formatCountdown(86400), '24:00:00');
+  assert.equal(formatCountdown(86401), '1d 00:00:01');
+  assert.equal(formatCountdown(7 * 86400), '7d 00:00:00');
 
   for (const bad of [-1, NaN, Infinity, -Infinity, null, undefined, '65']) {
     assert.equal(formatCountdown(bad), '');
@@ -105,4 +107,29 @@ test('CountdownPrimitive renders axis view below live price, preserves array ide
   primitive.setPrice(63765.9);
   assert.equal(updates, beforeDetachCalls);
   assert.equal(view.visible(), false);
+});
+
+test('calendarRemaining computes 1W and 1M remaining seconds in Beijing and UTC modes', () => {
+  // 2026-11-16 is Monday; Beijing Monday 00:00 = 2026-11-15 16:00:00 UTC
+  const monBeijing = Date.UTC(2026, 10, 15, 16, 0, 0) / 1000;
+  assert.equal(calendarRemaining('1W', monBeijing - 1, 28800), 1);
+  assert.equal(calendarRemaining('1W', monBeijing, 28800), 7 * 86400);
+  const monUtc = Date.UTC(2026, 10, 16, 0, 0, 0) / 1000;
+  assert.equal(calendarRemaining('1W', monUtc - 1, 0), 1);
+  assert.equal(calendarRemaining('1W', monUtc, 0), 7 * 86400);
+
+  // 1M: 28-day Feb 2026, 29-day leap Feb 2024, cross-year Dec 2025 -> Jan 2026
+  const feb2026Beijing = Date.UTC(2026, 0, 31, 16, 0, 0) / 1000;
+  assert.equal(calendarRemaining('1M', feb2026Beijing, 28800), 28 * 86400);
+  assert.equal(calendarRemaining('1M', feb2026Beijing - 1, 28800), 1);
+  const feb2024Utc = Date.UTC(2024, 1, 1, 0, 0, 0) / 1000;
+  assert.equal(calendarRemaining('1M', feb2024Utc, 0), 29 * 86400);
+  const dec2025Utc = Date.UTC(2025, 11, 31, 23, 59, 50) / 1000;
+  assert.equal(calendarRemaining('1M', dec2025Utc, 0), 10);
+
+  // CountdownPrimitive renders 1W and 1M with Xd HH:MM:SS
+  const weekly = new CountdownPrimitive({ intervalMinutes: 10080, timeframe: '1W', offsetSeconds: 28800, now: () => monBeijing });
+  weekly.attached({ chart: {}, series: { priceToCoordinate: () => 50 }, requestUpdate: () => {} });
+  weekly.setPrice(100);
+  assert.equal(weekly.priceAxisViews()[0].text(), '7d 00:00:00');
 });
