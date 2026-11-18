@@ -40,6 +40,18 @@ async def lifespan(app):
 
 fastapi_app.router.lifespan_context = lifespan
 
+
+@fastapi_app.middleware("http")
+async def review_pages_revalidate(request, call_next):
+    """The review / market / finder pages are plain static files that change often. The static handler sends only
+    Last-Modified, so a browser guesses a cache lifetime and keeps showing a stale page (a stale market.html with new
+    scripts broke the page, 2026-11-18). `no-cache` makes it revalidate with the ETag on every load: still a cheap 304
+    when nothing changed."""
+    response = await call_next(request)
+    if request.url.path.startswith("/review/") and not request.url.path.startswith("/review/market/"):
+        response.headers["Cache-Control"] = "no-cache"
+    return response
+
 # load homepage
 @fastapi_app.get("/")
 async def index():
