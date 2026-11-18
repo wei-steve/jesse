@@ -4,7 +4,7 @@
 // No DOM, no fetch, no websocket: tests/review-market-data.test.mjs runs every function in this file with node.
 import { BINANCE_SOURCE, DEFAULT_MARKET, DEFAULT_SOURCE, DEFAULT_YIELD_SYMBOLS, OKX_SOURCE, YIELD_SOURCE, MARKETS,
   aggregateCandles, barOpen, candleRequest, defaultSymbolOf, migrateSource, normalizeMarket, normalizeSymbol,
-  symbolOf } from './market-sources.mjs?v=20261118b';
+  symbolOf } from './market-sources.mjs?v=20261118c';
 
 // Binance USDTⓈ-M futures, public and CORS-open (`access-control-allow-origin: *`), so the browser talks to the
 // exchange directly: any USDT perpetual can be watched, nothing has to be imported into Jesse's database and no
@@ -67,10 +67,12 @@ export const DEFAULT_SYMBOL = 'BTCUSDT';
 // One key per saved choice; the market page has its own namespace so it never collides with the finder's form.
 // `symbol` holds the whole selection (`{source, market, symbol}`), `source` the dropdown on its own, `yields` remembers
 // that the four default yields were added once (so deleting them keeps them deleted), `aside` which of the two left
-// column tabs was last open, `listMarket` the contract / spot sub-tab of the product list.
+// column tabs was last open, `asideCollapsed` whether the watchlist sidebar is collapsed to the compact strip,
+// `listMarket` the contract / spot sub-tab of the product list.
 export const MARKET_KEYS = { symbol: 'jesse.market.symbol.v1', source: 'jesse.market.source.v1',
   watchlist: 'jesse.market.watchlist.v1', timeframes: 'jesse.market.timeframes.v1',
-  yieldSeed: 'jesse.market.yields.v1', aside: 'jesse.market.asidetab.v1', listMarket: 'jesse.market.listmarket.v1' };
+  yieldSeed: 'jesse.market.yields.v1', aside: 'jesse.market.asidetab.v1',
+  asideCollapsed: 'jesse.market.asideCollapsed.v1', listMarket: 'jesse.market.listmarket.v1' };
 
 // Binance spells the daily interval in lower case; every other timeframe of this page is the same in both.
 const INTERVALS = { '1D': '1d' };
@@ -487,6 +489,8 @@ export const restoreAsideTab = serialized => {
   const raw = String(serialized ?? '').trim();
   return raw === 'products' || raw === 'notes' ? raw : 'watch';
 };
+/** Whether the left watchlist column is collapsed to the compact price-only strip (`'1'` = collapsed, default false). */
+export const restoreAsideCollapsed = serialized => String(serialized ?? '').trim() === '1';
 /** The product list's contract / spot sub-tab; a source without markets has none (null). */
 export function restoreListMarket(serialized) {
   const raw = String(serialized ?? '').trim();

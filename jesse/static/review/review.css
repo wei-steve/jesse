@@ -199,6 +199,25 @@ main[hidden]{display:none}
 .watch-line .watch-last{font-size:13px;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .watch-line .watch-change{font-size:12px;text-align:right;white-space:nowrap;min-width:46px}
 .watch-row{min-width:190px}
+/* Collapsible left watchlist sidebar on market.html (T-69). */
+.aside-toggle{position:absolute;top:10px;right:4px;z-index:2;width:20px;height:26px;padding:0;border-radius:6px;font-size:14px;line-height:1;color:#5e6f88;display:flex;align-items:center;justify-content:center}
+.market .aside-head{padding-right:28px}
+@media(min-width:701px){
+  .market.aside-collapsed main{grid-template-columns:84px minmax(0,1fr)}
+  .market.aside-collapsed .aside-toggle{top:4px;right:4px;width:22px;height:22px}
+  .market.aside-collapsed .aside-head{display:none}
+  .market.aside-collapsed #watchlist{display:flex !important;padding:30px 4px 6px;gap:4px}
+  .market.aside-collapsed #products,.market.aside-collapsed #notes{display:none !important}
+  .market.aside-collapsed .watch-row{min-width:0}
+  .market.aside-collapsed .watch-drag,.market.aside-collapsed .watch-del,.market.aside-collapsed .watch-tag,.market.aside-collapsed .watch-change{display:none}
+  .market.aside-collapsed .watch-main{padding:5px 4px;align-items:stretch}
+  .market.aside-collapsed .watch-line{display:flex;flex-direction:column;align-items:stretch;gap:1px}
+  .market.aside-collapsed .watch-line strong{font-size:12px;line-height:1.25;overflow:hidden;text-overflow:ellipsis}
+  .market.aside-collapsed .watch-line .watch-last{font-size:11px;line-height:1.25;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .market.aside-collapsed .watch-last.up{color:#008268}
+  .market.aside-collapsed .watch-last.down{color:#c73f58}
+}
+@media(max-width:700px){.aside-toggle{display:none}.market .aside-head{padding-right:8px}}
 /* Top-left indicator legend on market charts (T-65). */
 .market-legend{position:absolute;top:4px;left:6px;right:54px;z-index:4;pointer-events:none;display:flex;flex-wrap:wrap;gap:2px 8px;padding:2px 6px;border-radius:5px;background:rgba(255,255,255,.82);font-size:11px;line-height:1.45;color:#203047;font-variant-numeric:tabular-nums}
 .market-legend:empty{display:none}
