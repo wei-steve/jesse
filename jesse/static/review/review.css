@@ -224,3 +224,31 @@ main[hidden]{display:none}
 .market-legend-group{display:inline-flex;flex-wrap:wrap;align-items:center;gap:2px 6px}
 .market-legend-item{display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
 .market-legend-swatch{width:8px;height:8px;border-radius:2px;display:inline-block;flex:none}
+/* Deepcoin positions panel in the bottom-left of the market sidebar (T-70). */
+.market aside{display:flex;flex-direction:column;max-height:calc(100vh - 24px)}
+@media(max-width:700px){.market aside{max-height:none}}
+.market #watchlist,.market #products,.market #notes{flex:1 1 auto;min-height:0}
+.positions-panel{border-top:1px solid #e0e6ef;padding:8px;display:flex;flex-direction:column;gap:5px;flex:0 0 auto;background:#fff}
+.positions-head{display:flex;align-items:center;justify-content:space-between;font-size:11px;font-weight:600;color:#4d5f7a;padding:0 2px}
+.positions-list{display:flex;flex-direction:column;gap:4px;max-height:210px;overflow:auto}
+.pos-row{display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;text-align:left;border:1px solid transparent;border-radius:7px;background:#f8fafd;padding:5px 7px;font-variant-numeric:tabular-nums}
+.pos-row:hover{background:#edf3ff;border-color:#91b0ef}
+.pos-left{display:flex;flex-direction:column;gap:1px;min-width:0}
+.pos-title{display:flex;align-items:center;gap:4px;font-size:12px;font-weight:600;color:#203047}
+.pos-side{font-size:10px;font-weight:600;padding:0 4px;border-radius:4px;line-height:1.4}
+.pos-side.long{color:#008268;background:#e6f6f2}
+.pos-side.short{color:#c73f58;background:#fdecee}
+.pos-sub{font-size:10px;color:#6c7b91;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pos-right{display:flex;flex-direction:column;align-items:flex-end;gap:1px;flex:none;text-align:right}
+.pos-pnl{font-size:12px;font-weight:600;color:#203047}
+.pos-pct{font-size:10px;color:#6c7b91}
+.pos-pnl.up,.pos-pct.up,.positions-total.up{color:#008268}
+.pos-pnl.down,.pos-pct.down,.positions-total.down{color:#c73f58}
+.positions-empty,.positions-error{font-size:11px;color:#8996aa;padding:3px 2px}
+.positions-error{color:#c73f58}
+.positions-total{display:flex;align-items:baseline;justify-content:space-between;gap:6px;padding:4px 2px 0;border-top:1px dashed #e6ebf2;font-size:11px;font-weight:600;color:#4d5f7a;font-variant-numeric:tabular-nums}
+@media(min-width:701px){
+  .market.aside-collapsed .positions-panel{padding:5px 4px;gap:0}
+  .market.aside-collapsed .positions-head,.market.aside-collapsed .positions-list{display:none}
+  .market.aside-collapsed .positions-total{border-top:0;padding:0;flex-direction:column;align-items:flex-start;gap:1px;font-size:10px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+}

@@ -1,24 +1,24 @@
 // Factor finder page: runs a factor file from the project's factors/ folder (POST /factors/run) on candles read
 // straight from the database, and draws the intervals it finds like the signal mode of the review page.
 // The page knows nothing about any rule; it draws the numbers the factor returns (+N / -N / 0 per bar).
-import { t as createChart } from './lightweight-charts.mjs?v=20261118c';
-import { sma, centeredRange, linkTimeRanges } from './data.mjs?v=20261118c';
-import { enablePriceZoom } from './pricezoom.mjs?v=20261118c';
-import { STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, restorePreferences } from './settings.mjs?v=20261118c';
-import { calculateIndicator, formingTail } from './indicators.mjs?v=20261118c';
-import { buildRides, rideSeries, maText, arrow, filterRides, neighbour, signalStatus, rideAnnotations, joinRideLines, rideSpan } from './rides.mjs?v=20261118c';
-import { LIMIT_RULES, LIMIT_DEFAULTS, FEES, atr14, simulateOrder, summarize } from './limit-rules.mjs?v=20261118c';
+import { t as createChart } from './lightweight-charts.mjs?v=20261118d';
+import { sma, centeredRange, linkTimeRanges } from './data.mjs?v=20261118d';
+import { enablePriceZoom } from './pricezoom.mjs?v=20261118d';
+import { STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, restorePreferences } from './settings.mjs?v=20261118d';
+import { calculateIndicator, formingTail } from './indicators.mjs?v=20261118d';
+import { buildRides, rideSeries, maText, arrow, filterRides, neighbour, signalStatus, rideAnnotations, joinRideLines, rideSpan } from './rides.mjs?v=20261118d';
+import { LIMIT_RULES, LIMIT_DEFAULTS, FEES, atr14, simulateOrder, summarize } from './limit-rules.mjs?v=20261118d';
 import { FORM_KEY, RECENT_DAYS, WINDOWS, restoreForm, isoToLocal, clampParam, runBody, importStartDate, rideExtra, importDone,
   nextTickDelay, newKeys, atRightEdge, importId, CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT,
-  FIT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261118c';
-import { streamUrl, openTicker, klineStreamUrl, openKlines } from './live-price.mjs?v=20261118c';
-import { addSnapshotButton, addMaximizeButton, captureCard, captureGrid, openAnnotator, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261118c';
+  FIT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261118d';
+import { streamUrl, openTicker, klineStreamUrl, openKlines } from './live-price.mjs?v=20261118d';
+import { addSnapshotButton, addMaximizeButton, captureCard, captureGrid, openAnnotator, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261118d';
 import { labelKey, labelCounts, entryOf, filterByLabel, countsText, LABEL_FILTERS, MARK_TEXT, KIND_TEXT, MARK_KINDS,
-  bookName, readBook, withBook, writeBook, resolveBook } from './labels.mjs?v=20261118c';
+  bookName, readBook, withBook, writeBook, resolveBook } from './labels.mjs?v=20261118d';
 // The candle notes (double-click a bar) are the market page's too: bar-notes.mjs owns the key, the box, the 「注」
 // markers and the numbers a note carries.
 import { barLabel, barNoteBody, barNoteKey, barNoteOf, createBarNoteBox, createBookPicker, noteMarkers, rememberNote,
-  snapshotOf } from './bar-notes.mjs?v=20261118c';
+  snapshotOf } from './bar-notes.mjs?v=20261118d';
 
 const $ = id => document.getElementById(id);
 const stamp = seconds => new Date(seconds * 1000).toISOString().replace('T', ' ').slice(5, 16);
