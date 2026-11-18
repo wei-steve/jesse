@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>看行情 · Jesse</title>
   <link rel="icon" href="/favicon.ico">
-  <link rel="stylesheet" href="./review.css?v=20261118b">
+  <link rel="stylesheet" href="./review.css?v=20261118c">
 </head>
 <body class="market">
   <header>
@@ -52,6 +52,7 @@
   <div id="status" role="status" hidden></div>
   <main id="market-main">
     <aside>
+      <button type="button" id="aside-toggle" class="aside-toggle" aria-expanded="true" title="收起自选" aria-label="收起自选">‹</button>
       <!-- 「自选」 and 「<当前数据源>」: the second tab lists every USDT product of the source on screen. -->
       <div class="aside-head">
         <div class="aside-tabs" role="tablist" aria-label="左栏">
@@ -86,7 +87,7 @@
   <script type="module">
     // REVIEW_VERSION: change it (and every "?v=" in the .mjs imports and the stylesheet link) whenever
     // any file in this folder changes. tests/review-version.test.mjs checks that they all match.
-    const REVIEW_VERSION = '20261118b';
+    const REVIEW_VERSION = '20261118c';
     // 本页自带登录：没有登录凭证时，页头出现密码框，填一次（和 Jesse 登录是同一个密码、同一个凭证），不必去 Jesse 主页登录。
     // 凭证和主页共用 localStorage 的 `main` 键，所以这里登录后主页也是已登录。
     const hasToken = () => { try { return !!JSON.parse(localStorage.getItem('main') ?? '{}').authToken; } catch { return false; } };

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { klinesUrl, endTimeBefore, parseKlines, mergeCandles, parseMiniTicker,
   miniTickerStreamUrl, restoreWatchlist, addToWatchlist, removeFromWatchlist, moveWatchItem, restoreTimeframes,
   orderTimeframes, shiftLogical, spotKlinesUrl, klinesUrlFor, okxCandlesUrl, tickersUrlFor, watchItem, watchKey,
-  withDefaultYields, restoreSelection, defaultSymbolFor, restoreAsideTab, restoreListMarket, parseOkxCandles,
+  withDefaultYields, restoreSelection, defaultSymbolFor, restoreAsideCollapsed, restoreAsideTab, restoreListMarket, parseOkxCandles,
   aggregateAnswer, tickerRows, proxyTickerRows, orderProducts, filterProducts, pageSizeOf, sameWatchItem, OKX_LIMIT,
   OKX_HISTORY_LIMIT, cnbcChartUrl, cnbcQuoteUrl, MARKET_TIMEFRAMES, minutesOf, synthesizeBeijingDailyFrom8h,
   PRODUCT_PAGE, DEFAULT_WATCHLIST, DEFAULT_TIMEFRAMES, KLINE_LIMIT, MAX_BARS, MAX_WATCHLIST, MARKET_KEYS } from
@@ -389,10 +389,16 @@ test('the last chart restores as source + market + symbol, and the older shapes 
   assert.equal(defaultSymbolFor('binance-spot', 'spot'), 'BTCUSDT');
 });
 
-test('the left column remembers which tab was open, and the product list its market', () => {
+test('the left column remembers which tab was open, whether it is collapsed, and the product list its market', () => {
   assert.equal(MARKET_KEYS.aside, 'jesse.market.asidetab.v1');
+  assert.equal(MARKET_KEYS.asideCollapsed, 'jesse.market.asideCollapsed.v1');
   assert.equal(restoreAsideTab('products'), 'products');
   for (const broken of [null, '', 'watch', 'nonsense']) assert.equal(restoreAsideTab(broken), 'watch', String(broken));
+  assert.equal(restoreAsideCollapsed('1'), true);
+  assert.equal(restoreAsideCollapsed(' 1 '), true);
+  for (const open of ['0', null, undefined, '', 'nonsense']) {
+    assert.equal(restoreAsideCollapsed(open), false, String(open));
+  }
   assert.equal(restoreListMarket('spot'), 'spot');
   assert.equal(restoreListMarket('swap'), 'swap');
   for (const broken of [null, '', 'nonsense']) assert.equal(restoreListMarket(broken), null, String(broken));
