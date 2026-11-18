@@ -7,54 +7,54 @@
 // yields have no push at all: CNBC's one-minute series and its quote are polled every 15 seconds.
 // The chart behaviour (range linking, price zoom, snapshots) and the overlays (the review page's display settings)
 // are reused from the review/finder modules instead of being reimplemented.
-import { t as createChart } from './lightweight-charts.mjs?v=20261118d';
-import { linkTimeRanges } from './data.mjs?v=20261118d';
-import { enablePriceZoom } from './pricezoom.mjs?v=20261118d';
-import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261118d';
-import { calculateIndicator, formingTail } from './indicators.mjs?v=20261118d';
-import { mountIndicatorEditor } from './controls.mjs?v=20261118d';
-import { legendItems } from './market-legend.mjs?v=20261118d';
+import { t as createChart } from './lightweight-charts.mjs?v=20261118e';
+import { linkTimeRanges } from './data.mjs?v=20261118e';
+import { enablePriceZoom } from './pricezoom.mjs?v=20261118e';
+import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261118e';
+import { calculateIndicator, formingTail } from './indicators.mjs?v=20261118e';
+import { mountIndicatorEditor } from './controls.mjs?v=20261118e';
+import { legendItems } from './market-legend.mjs?v=20261118e';
 import { klineStreamUrl, streamUrl, openTicker, openKlines, openMessages, okxCandleChannels, openOkxKlines,
-  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261118d';
-import { addSnapshotButton, addMaximizeButton, captureCard, openAnnotator, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261118d';
-import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, FIT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261118d';
+  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261118e';
+import { addSnapshotButton, addMaximizeButton, captureCard, openAnnotator, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261118e';
+import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, FIT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261118e';
 import { BINANCE_SOURCE, DAY_BOUNDARY_KEY, DAY_BOUNDARY_UTC8, DEEPCOIN_SOURCE, MARKETS, MARKET_SOURCES, OKX_SOURCE,
   YIELD_SOURCE, YIELD_INSTRUMENTS, DEFAULT_YIELD_SYMBOL, YIELD_POLL_RANGE, aggregateCandles, barOpen, candleRequest,
   cnbcSymbolOf, dayOffsetSeconds, exchangeOf, instrumentName, isYieldSource, marketLabel, marketsOf, mergeYieldBars,
   mergeYieldDailyClose, normalizeDayBoundary, normalizeMarket, normalizeYieldSymbol, parseCnbcBars, parseCnbcQuote,
   parseMarketCandles, restoreDayBoundary, restoreSource, sessionIndicator, sessionTail, signedPoints, sourceLabel,
-  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261118d';
+  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261118e';
 import { BINANCE_FAPI_MAX_LIMIT, MARKET_KEYS, MARKET_TIMEFRAMES, MAX_BARS, MAX_WATCHLIST, PRODUCT_PAGE, PROXY_CANDLES,
   PROXY_TICKERS, aggregateAnswer, addToWatchlist, cnbcChartUrl, cnbcQuoteUrl, defaultSymbolFor, endTimeBefore,
   filterProducts, klinesUrlFor, mergeCandles, miniTickerStreamUrl, minutesOf, pageSizeOf, parseKlines, parseMiniTicker,
   parseOkxCandles, proxyTickerRows, removeFromWatchlist, moveWatchItem, orderTimeframes, restoreAsideCollapsed,
   restoreAsideTab, restoreListMarket, restoreSelection, restoreTimeframes, restoreWatchlist, sameWatchItem, shiftLogical,
-  synthesizeBeijingDailyFrom8h, tickerRows, tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261118d';
+  synthesizeBeijingDailyFrom8h, tickerRows, tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261118e';
 // Candle notes (double-click a bar): the same box, key, 「注」 markers and stored file as the factor finder; the shared
 // module is why a note written on one page shows up on the other.
 import { barLabel, barsFor, createBarNoteBox, createBookPicker, barNoteBody, barNoteKey, barNoteOf, filterNoteRows,
   noteDigest, noteIdentity, noteMarkers, noteRowsFrom, noteSummary, noteTimeText, noteWhere, rememberNote, snapshotOf
-  } from './bar-notes.mjs?v=20261118d';
+  } from './bar-notes.mjs?v=20261118e';
 // The open 备注本 (`storage/labels/<book>.jsonl`): the same notebook as the factor finder, kept in one localStorage key.
-import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261118d';
+import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261118e';
 // The owner's own Deepcoin fills (T-59): 「我的成交」 marks his 开多 / 平多 / 开空 / 平空 on the candles of any crypto
 // source. The instrument mapping, the per-candle buckets, the markers and their line under the chart are pure functions
 // in market-fills.mjs; this page owns the request and the polling.
 import { FILLS_ENDPOINT, FILLS_KEY, FILLS_NOT_CONFIGURED, FILLS_POLL_MS, FILLS_WAIT_ENDPOINT, applyFillsWait,
   bucketFills, configuredOf, fillGroupsText, fillLabelsFit, fillsHave, fillsProgressText, fillsRequest, fillsStatusLine,
   fillsStreamText, fillsWaitBackoff, fillsWaitBody, mergeFillRows, mergeMarkers, parseFills }
-  from './market-fills.mjs?v=20261118d';
+  from './market-fills.mjs?v=20261118e';
 // The 价位 marks (T-62): one small triangle / circle per order at its own average price, drawn as a series primitive so
 // a mark sits on the price instead of under the candle, and switched on / off per timeframe (1h / 4h / 1D start off).
 import { FILL_PRICES_KEY, FillPricesPrimitive, fillArrowMarkers, fillPriceMarksOn, orderMarks, orderMarksText,
-  readFillPrices, toggleFillPrices } from './fill-prices.mjs?v=20261118d';
+  readFillPrices, toggleFillPrices } from './fill-prices.mjs?v=20261118e';
 // Current-candle close countdown (T-64): sits on the price axis right below the 「实时」 label.
-import { CountdownPrimitive } from './bar-countdown.mjs?v=20261118d';
+import { CountdownPrimitive } from './bar-countdown.mjs?v=20261118e';
 // Deepcoin swap positions panel (T-70): live floating PnL in the bottom-left of the sidebar.
 import {
   POSITIONS_ENDPOINT, POSITIONS_POLL_MS, POSITIONS_TICKER_MS, formatQty, formatSignedPct, formatSignedUsdt,
   missingQuoteInstIds, positionBase, summarizePositions,
-} from './market-positions.mjs?v=20261118d';
+} from './market-positions.mjs?v=20261118e';
 
 const $ = id => document.getElementById(id);
 const UP = '#16a082', DOWN = '#dd6070', SCALE_WIDTH = 72;
