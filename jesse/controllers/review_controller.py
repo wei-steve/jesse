@@ -368,6 +368,16 @@ def market_fills(request_json: MarketFillsRequestJson) -> JSONResponse:
     return JSONResponse(answer)
 
 
+@router.post('/market/positions')
+def market_positions() -> JSONResponse:
+    """The owner's open Deepcoin swap positions (read-only), or `{configured: false}`."""
+    try:
+        answer = deepcoin_private.read_positions()
+    except deepcoin_private.DeepcoinError as error:
+        return JSONResponse({'error': str(error)}, status_code=error.status_code)
+    return JSONResponse(answer)
+
+
 class MarketFillsWaitJson(BaseModel):
     """The long poll of the realtime fills (T-63): the instrument on screen and the counter the page already has.
 

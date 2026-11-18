@@ -44,6 +44,12 @@ from jesse.services import market_sources
 
 BASE = 'https://api.deepcoin.com'
 FILLS_PATH = '/deepcoin/trade/fills'
+POSITIONS_PATH = '/deepcoin/account/positions'
+INSTRUMENTS_PATH = '/deepcoin/market/instruments'
+# Whitelist of read-only GET endpoints this module may ever call: no order, no cancel, no amend.
+READ_PATHS = frozenset({FILLS_PATH, POSITIONS_PATH, INSTRUMENTS_PATH})
+POSITIONS_CACHE_TTL = 3.0
+INSTRUMENTS_CACHE_TTL = 3600.0
 # The file the owner fills in, in the project folder. Relative to the cwd of `jesse run`, like storage/ and factors/.
 ENV_FILE = '.env.deepcoin'
 ENV_KEYS = ('DEEPCOIN_API_KEY', 'DEEPCOIN_API_SECRET', 'DEEPCOIN_API_PASSPHRASE')
@@ -329,22 +335,27 @@ def bill_cursor(values, pick) -> Optional[str]:
 
 # --- The requests -------------------------------------------------------------------------------------------------
 
-def fetch_page(credentials: dict, query: str) -> list:
-    """One signed `GET /deepcoin/trade/fills` page (`query` without the `?`), as the venue's raw `data` rows.
+def check_read_path(path: str) -> str:
+    """Whitelist gate: only the known read-only GET endpoints may be requested."""
+    base = str(path or '').split('?', 1)[0]
+    if base not in READ_PATHS:
+        raise DeepcoinError(f'拒绝：路径不在只读白名单里（{base}）', status_code=400)
+    return base
 
-    The credentials go into headers only; a failure never carries them (the venue's own message is scrubbed, and a
-    transport error is reported by its type, not by its text). Raises DeepcoinError(502) with a Chinese reason.
-    """
-    request_path = f'{FILLS_PATH}?{query}'
-    timestamp = timestamp_text()
-    headers = {
-        'DC-ACCESS-KEY': credentials['DEEPCOIN_API_KEY'],
-        'DC-ACCESS-SIGN': sign(credentials['DEEPCOIN_API_SECRET'], timestamp, 'GET', request_path),
-        'DC-ACCESS-TIMESTAMP': timestamp,
-        'DC-ACCESS-PASSPHRASE': credentials['DEEPCOIN_API_PASSPHRASE'],
-        'Content-Type': 'application/json',
-        'User-Agent': USER_AGENT,
-    }
+
+def _get_json(path: str, query: str = '', credentials: Optional[dict] = None) -> list:
+    """One whitelisted read-only GET request (signed when `credentials` is given), returning `payload['data']`."""
+    base = check_read_path(path)
+    request_path = f'{base}?{query}' if query else base
+    headers = {'Content-Type': 'application/json', 'User-Agent': USER_AGENT}
+    if credentials is not None:
+        timestamp = timestamp_text()
+        headers.update({
+            'DC-ACCESS-KEY': credentials['DEEPCOIN_API_KEY'],
+            'DC-ACCESS-SIGN': sign(credentials['DEEPCOIN_API_SECRET'], timestamp, 'GET', request_path),
+            'DC-ACCESS-TIMESTAMP': timestamp,
+            'DC-ACCESS-PASSPHRASE': credentials['DEEPCOIN_API_PASSPHRASE'],
+        })
     try:
         response = requests.get(f'{BASE}{request_path}', headers=headers, timeout=TIMEOUT)
     except requests.RequestException as error:
@@ -367,6 +378,15 @@ def fetch_page(credentials: dict, query: str) -> list:
         raise DeepcoinError(_scrub(f'Deepcoin 返回错误：{code} {message}'.strip(), credentials), status_code=502)
     data = payload.get('data')
     return data if isinstance(data, list) else []
+
+
+def fetch_page(credentials: dict, query: str) -> list:
+    """One signed `GET /deepcoin/trade/fills` page (`query` without the `?`), as the venue's raw `data` rows.
+
+    The credentials go into headers only; a failure never carries them (the venue's own message is scrubbed, and a
+    transport error is reported by its type, not by its text). Raises DeepcoinError(502) with a Chinese reason.
+    """
+    return _get_json(FILLS_PATH, query, credentials=credentials)
 
 
 # --- The local store ----------------------------------------------------------------------------------------------
@@ -406,6 +426,10 @@ _SYNCED = {}
 def clear_cache() -> None:
     """Forget the recent-sync marks (tests, and a manual retry that must not wait out the 5 seconds)."""
     _SYNCED.clear()
+    _POSITIONS_CACHE['at'] = -POSITIONS_CACHE_TTL
+    _POSITIONS_CACHE['data'] = None
+    _INSTRUMENTS_CACHE['at'] = -INSTRUMENTS_CACHE_TTL
+    _INSTRUMENTS_CACHE['ct_vals'] = {}
 
 
 def read_store(inst_id: str, folder: Optional[str] = None) -> dict:
@@ -653,3 +677,114 @@ def read_fills(market, symbol, begin, end=None, have_from=None, have_to=None) ->
                         pass
             _SYNCED[inst_id] = time.monotonic()
         return store_answer(store, request, cached=cached, error=error)
+
+
+# --- Swap positions (T-70) ----------------------------------------------------------------------------------------
+
+_POSITIONS_LOCK = threading.Lock()
+_POSITIONS_CACHE = {'at': -POSITIONS_CACHE_TTL, 'data': None}
+_INSTRUMENTS_LOCK = threading.Lock()
+_INSTRUMENTS_CACHE = {'at': -INSTRUMENTS_CACHE_TTL, 'ct_vals': {}}
+
+
+def inst_id_to_symbol(inst_id: str) -> str:
+    """`BTC-USDT-SWAP` / `BTC-USDT` -> `BTCUSDT`."""
+    code = str(inst_id or '').strip().upper()
+    if code.endswith('-SWAP'):
+        code = code[:-len('-SWAP')]
+    return code.replace('-', '')
+
+
+def parse_instruments_ct_val(rows) -> dict:
+    """`{instId: ctVal}` from `/deepcoin/market/instruments?instType=SWAP`."""
+    ct_vals = {}
+    for row in rows if isinstance(rows, list) else []:
+        if not isinstance(row, dict):
+            continue
+        inst_id = str(row.get('instId') or '').strip().upper()
+        ct_val = _number(row.get('ctVal'))
+        if inst_id and ct_val is not None and ct_val > 0:
+            ct_vals[inst_id] = ct_val
+    return ct_vals
+
+
+def parse_positions(rows, ct_vals: Optional[dict] = None) -> list:
+    """Normalize Deepcoin swap position rows to a whitelisted field list.
+
+    Each item: `{inst_id, symbol, side, contracts, qty, avg_px, ct_val, lever, margin, mark_px}`.
+    Rows without a valid `instId`, positive `pos` contracts, or `posSide` in `('long', 'short')` are dropped.
+    """
+    ct_map = ct_vals if isinstance(ct_vals, dict) else {}
+    positions = []
+    for row in rows if isinstance(rows, list) else []:
+        if not isinstance(row, dict):
+            continue
+        inst_id = str(row.get('instId') or '').strip().upper()
+        side = str(row.get('posSide') or '').strip().lower()
+        contracts = _number(row.get('pos'))
+        if not inst_id or side not in ('long', 'short') or contracts is None or contracts <= 0:
+            continue
+        ct_val = _number(ct_map.get(inst_id))
+        if ct_val is not None and ct_val <= 0:
+            ct_val = None
+        qty = round(contracts * ct_val, 12) if ct_val is not None else None
+        avg_px = _number(row.get('avgPx'))
+        lever = _number(row.get('lever'))
+        margin_raw = row.get('margin') if row.get('margin') is not None else row.get('useMargin')
+        margin = _number(margin_raw)
+        mark_raw = row.get('markPx') if row.get('markPx') is not None else row.get('lastPx')
+        mark_px = _number(mark_raw)
+        positions.append({
+            'inst_id': inst_id,
+            'symbol': inst_id_to_symbol(inst_id),
+            'side': side,
+            'contracts': contracts,
+            'qty': qty,
+            'avg_px': avg_px,
+            'ct_val': ct_val,
+            'lever': lever,
+            'margin': margin,
+            'mark_px': mark_px,
+        })
+    return positions
+
+
+def fetch_swap_ct_vals() -> dict:
+    """Cached `{instId: ctVal}` map for Deepcoin SWAP contracts (refreshed hourly)."""
+    now = time.monotonic()
+    with _INSTRUMENTS_LOCK:
+        if _INSTRUMENTS_CACHE['ct_vals'] and now - _INSTRUMENTS_CACHE['at'] < INSTRUMENTS_CACHE_TTL:
+            return dict(_INSTRUMENTS_CACHE['ct_vals'])
+        try:
+            rows = _get_json(INSTRUMENTS_PATH, 'instType=SWAP')
+        except DeepcoinError:
+            # Keep stale map on transient public-endpoint errors so positions can still be shown.
+            return dict(_INSTRUMENTS_CACHE['ct_vals'])
+        parsed = parse_instruments_ct_val(rows)
+        if parsed:
+            _INSTRUMENTS_CACHE['ct_vals'] = parsed
+            _INSTRUMENTS_CACHE['at'] = time.monotonic()
+        return dict(_INSTRUMENTS_CACHE['ct_vals'])
+
+
+def fetch_positions(credentials: dict) -> list:
+    """One signed `GET /deepcoin/account/positions?instType=SWAP`, returning raw `data` rows."""
+    return _get_json(POSITIONS_PATH, 'instType=SWAP', credentials=credentials)
+
+
+def read_positions() -> dict:
+    """Normalized Deepcoin swap positions for `POST /review/market/positions`, cached for 3 seconds."""
+    credentials = read_credentials()
+    if credentials is None:
+        return {'configured': False}
+    with _POSITIONS_LOCK:
+        now = time.monotonic()
+        if _POSITIONS_CACHE['data'] is not None and now - _POSITIONS_CACHE['at'] < POSITIONS_CACHE_TTL:
+            return {**_POSITIONS_CACHE['data'], 'cached': True}
+        rows = fetch_positions(credentials)
+        ct_vals = fetch_swap_ct_vals()
+        positions = parse_positions(rows, ct_vals)
+        answer = {'configured': True, 'positions': positions, 'fetched_at': int(time.time()), 'cached': False}
+        _POSITIONS_CACHE['data'] = answer
+        _POSITIONS_CACHE['at'] = time.monotonic()
+        return answer

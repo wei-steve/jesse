@@ -7,49 +7,54 @@
 // yields have no push at all: CNBC's one-minute series and its quote are polled every 15 seconds.
 // The chart behaviour (range linking, price zoom, snapshots) and the overlays (the review page's display settings)
 // are reused from the review/finder modules instead of being reimplemented.
-import { t as createChart } from './lightweight-charts.mjs?v=20261118c';
-import { linkTimeRanges } from './data.mjs?v=20261118c';
-import { enablePriceZoom } from './pricezoom.mjs?v=20261118c';
-import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261118c';
-import { calculateIndicator, formingTail } from './indicators.mjs?v=20261118c';
-import { mountIndicatorEditor } from './controls.mjs?v=20261118c';
-import { legendItems } from './market-legend.mjs?v=20261118c';
+import { t as createChart } from './lightweight-charts.mjs?v=20261118d';
+import { linkTimeRanges } from './data.mjs?v=20261118d';
+import { enablePriceZoom } from './pricezoom.mjs?v=20261118d';
+import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261118d';
+import { calculateIndicator, formingTail } from './indicators.mjs?v=20261118d';
+import { mountIndicatorEditor } from './controls.mjs?v=20261118d';
+import { legendItems } from './market-legend.mjs?v=20261118d';
 import { klineStreamUrl, streamUrl, openTicker, openKlines, openMessages, okxCandleChannels, openOkxKlines,
-  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261118c';
-import { addSnapshotButton, addMaximizeButton, captureCard, openAnnotator, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261118c';
-import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, FIT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261118c';
+  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261118d';
+import { addSnapshotButton, addMaximizeButton, captureCard, openAnnotator, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261118d';
+import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, FIT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261118d';
 import { BINANCE_SOURCE, DAY_BOUNDARY_KEY, DAY_BOUNDARY_UTC8, DEEPCOIN_SOURCE, MARKETS, MARKET_SOURCES, OKX_SOURCE,
   YIELD_SOURCE, YIELD_INSTRUMENTS, DEFAULT_YIELD_SYMBOL, YIELD_POLL_RANGE, aggregateCandles, barOpen, candleRequest,
   cnbcSymbolOf, dayOffsetSeconds, exchangeOf, instrumentName, isYieldSource, marketLabel, marketsOf, mergeYieldBars,
   mergeYieldDailyClose, normalizeDayBoundary, normalizeMarket, normalizeYieldSymbol, parseCnbcBars, parseCnbcQuote,
   parseMarketCandles, restoreDayBoundary, restoreSource, sessionIndicator, sessionTail, signedPoints, sourceLabel,
-  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261118c';
+  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261118d';
 import { BINANCE_FAPI_MAX_LIMIT, MARKET_KEYS, MARKET_TIMEFRAMES, MAX_BARS, MAX_WATCHLIST, PRODUCT_PAGE, PROXY_CANDLES,
   PROXY_TICKERS, aggregateAnswer, addToWatchlist, cnbcChartUrl, cnbcQuoteUrl, defaultSymbolFor, endTimeBefore,
   filterProducts, klinesUrlFor, mergeCandles, miniTickerStreamUrl, minutesOf, pageSizeOf, parseKlines, parseMiniTicker,
   parseOkxCandles, proxyTickerRows, removeFromWatchlist, moveWatchItem, orderTimeframes, restoreAsideCollapsed,
   restoreAsideTab, restoreListMarket, restoreSelection, restoreTimeframes, restoreWatchlist, sameWatchItem, shiftLogical,
-  synthesizeBeijingDailyFrom8h, tickerRows, tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261118c';
+  synthesizeBeijingDailyFrom8h, tickerRows, tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261118d';
 // Candle notes (double-click a bar): the same box, key, 「注」 markers and stored file as the factor finder; the shared
 // module is why a note written on one page shows up on the other.
 import { barLabel, barsFor, createBarNoteBox, createBookPicker, barNoteBody, barNoteKey, barNoteOf, filterNoteRows,
   noteDigest, noteIdentity, noteMarkers, noteRowsFrom, noteSummary, noteTimeText, noteWhere, rememberNote, snapshotOf
-  } from './bar-notes.mjs?v=20261118c';
+  } from './bar-notes.mjs?v=20261118d';
 // The open 备注本 (`storage/labels/<book>.jsonl`): the same notebook as the factor finder, kept in one localStorage key.
-import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261118c';
+import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261118d';
 // The owner's own Deepcoin fills (T-59): 「我的成交」 marks his 开多 / 平多 / 开空 / 平空 on the candles of any crypto
 // source. The instrument mapping, the per-candle buckets, the markers and their line under the chart are pure functions
 // in market-fills.mjs; this page owns the request and the polling.
 import { FILLS_ENDPOINT, FILLS_KEY, FILLS_NOT_CONFIGURED, FILLS_POLL_MS, FILLS_WAIT_ENDPOINT, applyFillsWait,
   bucketFills, configuredOf, fillGroupsText, fillLabelsFit, fillsHave, fillsProgressText, fillsRequest, fillsStatusLine,
   fillsStreamText, fillsWaitBackoff, fillsWaitBody, mergeFillRows, mergeMarkers, parseFills }
-  from './market-fills.mjs?v=20261118c';
+  from './market-fills.mjs?v=20261118d';
 // The 价位 marks (T-62): one small triangle / circle per order at its own average price, drawn as a series primitive so
 // a mark sits on the price instead of under the candle, and switched on / off per timeframe (1h / 4h / 1D start off).
 import { FILL_PRICES_KEY, FillPricesPrimitive, fillArrowMarkers, fillPriceMarksOn, orderMarks, orderMarksText,
-  readFillPrices, toggleFillPrices } from './fill-prices.mjs?v=20261118c';
+  readFillPrices, toggleFillPrices } from './fill-prices.mjs?v=20261118d';
 // Current-candle close countdown (T-64): sits on the price axis right below the 「实时」 label.
-import { CountdownPrimitive } from './bar-countdown.mjs?v=20261118c';
+import { CountdownPrimitive } from './bar-countdown.mjs?v=20261118d';
+// Deepcoin swap positions panel (T-70): live floating PnL in the bottom-left of the sidebar.
+import {
+  POSITIONS_ENDPOINT, POSITIONS_POLL_MS, POSITIONS_TICKER_MS, formatQty, formatSignedPct, formatSignedUsdt,
+  missingQuoteInstIds, positionBase, summarizePositions,
+} from './market-positions.mjs?v=20261118d';
 
 const $ = id => document.getElementById(id);
 const UP = '#16a082', DOWN = '#dd6070', SCALE_WIDTH = 72;
@@ -157,6 +162,9 @@ const quoteSockets = new Map();
 const watchRows = new Map();
 // The product list of the venue on screen: `[{symbol, last, change, quoteVolume}]`, biggest turnover first.
 let productRows = [], productShown = PRODUCT_PAGE, productQuery = '', productError = '', productVenue = '';
+// Deepcoin positions panel (T-70): refreshed every 5s when logged in & configured; PnL recalculates on quote updates.
+let positionsConfigured = false, positionRows = [], positionTickers = new Map(), positionError = '';
+let positionsTimer = null, positionsBusy = false, lastPositionTickerAt = 0;
 // Candle notes: `bars` of POST /review/labels for the whole label file (every source and instrument; a key carries
 // the exchange and the symbol), the box under the search field of the 备注 tab, the note a list row jumped to
 // (kept so its marker stays amber across the next 3 / 15-second update), and why the last read failed (the tab says
@@ -1278,11 +1286,13 @@ function paintLastPrice() {
     $('m-last').textContent = Number.isFinite(price)
       ? `${symbol} 最新 ${fmtYield(price)}${Number.isFinite(quote?.change) ? ` · 今天 ${signedPoints(quote.change)}` : ''}`
       : symbol;
+    paintPositions();
     return;
   }
   $('m-last').textContent = Number.isFinite(price)
     ? `${symbol} 最新 ${fmtPrice(price)}${Number.isFinite(quote?.change) ? ` · 24h ${signedPercent(quote.change)}` : ''}`
     : symbol;
+  paintPositions();
 }
 
 // The last traded price as a light red dashed line with an axis label on every chart (the finder's own line).
@@ -2278,6 +2288,132 @@ function paintHeight() {
   };
 }
 
+// ---- Deepcoin positions panel (T-70) ----------------------------------------
+function paintPositions() {
+  const panel = $('positions-panel');
+  if (!panel) return;
+  if (!tokenOf() || !positionsConfigured) {
+    panel.hidden = true;
+    return;
+  }
+  panel.hidden = false;
+  const liveInstId = source === DEEPCOIN_SOURCE && market === 'swap' ? symbol : '';
+  const { rows, total } = summarizePositions(positionRows, {
+    quotes,
+    tickers: positionTickers,
+    livePrice,
+    liveInstId,
+  });
+  const listEl = $('positions-list');
+  if (positionError && !rows.length) {
+    const err = document.createElement('div');
+    err.className = 'positions-error';
+    err.textContent = positionError;
+    listEl.replaceChildren(err);
+  } else if (!rows.length) {
+    const empty = document.createElement('div');
+    empty.className = 'positions-empty';
+    empty.textContent = '当前无持仓';
+    listEl.replaceChildren(empty);
+  } else {
+    listEl.replaceChildren(...rows.map(row => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'pos-row';
+      btn.setAttribute('aria-label', `切换到 ${row.inst_id} 合约图表`);
+      btn.onclick = () => openSelection(DEEPCOIN_SOURCE, 'swap', row.inst_id);
+
+      const left = document.createElement('span');
+      left.className = 'pos-left';
+      const title = document.createElement('span');
+      title.className = 'pos-title';
+      const name = document.createElement('span');
+      name.textContent = positionBase(row.inst_id);
+      const side = document.createElement('span');
+      side.className = `pos-side ${row.side}`;
+      side.textContent = row.side === 'short' ? '空' : '多';
+      title.append(name, side);
+      const sub = document.createElement('span');
+      sub.className = 'pos-sub';
+      sub.textContent = `${formatQty(row.qty)} @ ${Number.isFinite(row.avg_px) ? fmtPrice(row.avg_px) : '—'}`;
+      left.append(title, sub);
+
+      const right = document.createElement('span');
+      right.className = 'pos-right';
+      const dir = row.pnl > 0 ? ' up' : row.pnl < 0 ? ' down' : '';
+      const pnlEl = document.createElement('span');
+      pnlEl.className = `pos-pnl${dir}`;
+      pnlEl.textContent = formatSignedUsdt(row.pnl);
+      const pctEl = document.createElement('span');
+      pctEl.className = `pos-pct${dir}`;
+      pctEl.textContent = formatSignedPct(row.pct);
+      right.append(pnlEl, pctEl);
+
+      btn.append(left, right);
+      return btn;
+    }));
+  }
+
+  const totalEl = $('positions-total');
+  const totalDir = total > 0 ? ' up' : total < 0 ? ' down' : '';
+  totalEl.className = `positions-total${totalDir}`;
+  const label = document.createElement('span');
+  label.textContent = '合计';
+  const amount = document.createElement('span');
+  amount.textContent = `${formatSignedUsdt(total)} USDT`;
+  totalEl.replaceChildren(label, amount);
+}
+
+async function refreshPositionTickers() {
+  if (document.hidden || !positionRows.length) return;
+  if (!missingQuoteInstIds(positionRows, quotes).length) return;
+  if (Date.now() - lastPositionTickerAt < POSITIONS_TICKER_MS) return;
+  lastPositionTickerAt = Date.now();
+  try {
+    const rows = await fetchProducts(DEEPCOIN_SOURCE, 'swap');
+    positionTickers = new Map(rows.map(row => [row.symbol, row.last]));
+    paintPositions();
+  } catch { /* keep previous ticker prices or mark_px fallback */ }
+}
+
+async function loadPositions() {
+  if (!tokenOf()) {
+    positionsConfigured = false;
+    positionRows = [];
+    paintPositions();
+    return;
+  }
+  if (document.hidden || positionsBusy) return;
+  positionsBusy = true;
+  try {
+    const answer = await post(POSITIONS_ENDPOINT, {});
+    if (answer?.configured === false) {
+      positionsConfigured = false;
+      positionRows = [];
+      positionError = '';
+      paintPositions();
+      return;
+    }
+    positionsConfigured = true;
+    positionRows = Array.isArray(answer?.positions) ? answer.positions : [];
+    positionError = '';
+    paintPositions();
+    await refreshPositionTickers();
+  } catch (error) {
+    if (positionsConfigured) {
+      positionError = error.message;
+      paintPositions();
+    }
+  } finally {
+    positionsBusy = false;
+  }
+}
+
+function syncPositionsPolling() {
+  if (positionsTimer) clearInterval(positionsTimer);
+  positionsTimer = setInterval(loadPositions, POSITIONS_POLL_MS);
+}
+
 function onVisibility() {
   if (document.hidden) { hiddenAt = Date.now(); return; }
   const away = hiddenAt ? Date.now() - hiddenAt : 0;
@@ -2293,6 +2429,7 @@ function onVisibility() {
   if (fillsOn && fillsCharts()) loadFills();
   // The push stops while the page is hidden (no request in the background) and comes back with the page.
   syncFillsWait();
+  loadPositions();
 }
 
 function start() {
@@ -2346,5 +2483,6 @@ function start() {
   loadNotes();
   render();
   syncPolling(); syncTickerPolling();
+  loadPositions(); syncPositionsPolling();
 }
 start();
