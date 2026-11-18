@@ -23,13 +23,14 @@ export const FILL_PRICE_MAX_ORDERS = 6;
 export const FILL_PRICE_BUY_COLOR = BUY_MARKER_COLOR;
 export const FILL_PRICE_SELL_COLOR = SELL_MARKER_COLOR;
 
-/** Minutes of a timeframe label (`'15m'`, `'4h'`, `'1D'`), null for anything else. */
+/** Minutes of a timeframe label (`'15m'`, `'4h'`, `'1D'`, `'1W'`, `'1M'`), null for anything else. */
 export function tfMinutes(tf) {
-  const match = /^(\d{1,4})([mhD])$/.exec(String(tf ?? ''));
+  const match = /^(\d{1,4})([mhDWM])$/.exec(String(tf ?? ''));
   if (!match) return null;
   const count = Number(match[1]);
   if (!Number.isFinite(count) || count <= 0) return null;
-  return match[2] === 'D' ? count * 1440 : match[2] === 'h' ? count * 60 : count;
+  const unit = { m: 1, h: 60, D: 1440, W: 10080, M: 43200 }[match[2]];
+  return count * unit;
 }
 
 /**
@@ -105,18 +106,20 @@ export function orderAction(fill) {
  * instead, so two market buys at different prices stay two marks. `time` is the candle's open time, i.e. the mark is
  * drawn in the middle of that candle. `open` is 开多 / 开空 (buy+long, sell+short); everything else closes.
  */
-export function orderMarks(fills, interval, { offsetSeconds = 0 } = {}) {
+export function orderMarks(fills, interval, { offsetSeconds = 0, barTime = null } = {}) {
   const minutes = Number(interval);
   if (!Number.isFinite(minutes) || minutes <= 0) return [];
   const width = Math.trunc(minutes) * 60;
   const offset = Number.isFinite(offsetSeconds) ? Math.trunc(offsetSeconds) : 0;
+  const resolveBar = typeof barTime === 'function' ? barTime : t => Math.floor((t + offset) / width) * width - offset;
   const groups = new Map();
   for (const fill of Array.isArray(fills) ? fills : []) {
     const time = Number(fill?.time), price = Number(fill?.price), size = Number(fill?.size);
     if (![time, price, size].every(Number.isFinite) || time <= 0 || price <= 0 || size <= 0) continue;
     const action = orderAction(fill);
     if (!action) continue;
-    const bar = Math.floor((time + offset) / width) * width - offset;
+    const bar = resolveBar(time);
+    if (!Number.isFinite(bar)) continue;
     const ordId = String(fill?.ordId ?? '');
     const key = `${bar}|${ordId ? `ord:${ordId}` : `${action.id}|${price}`}`;
     let group = groups.get(key);

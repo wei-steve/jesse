@@ -6,8 +6,8 @@ import { MARKET_SOURCES, DEFAULT_SOURCE, DEFAULT_MARKET, MARKETS, YIELD_SOURCE, 
   migrateSource, restoreSource, sourceLabel, marketsOf, hasMarkets, normalizeMarket, defaultSymbolOf,
   exchangeOf, isYieldSource, marketLabel, normalizeSymbol, normalizeInstId, symbolOf, instrumentName, candleRequest,
   BARS, YIELD_SYMBOLS, YIELD_INSTRUMENTS, DEFAULT_YIELD_SYMBOLS, normalizeYieldSymbol, cnbcSymbolOf, yieldRequest,
-  YIELD_POLL_RANGE, aggregateCandles, mergeYieldBars, mergeYieldDailyClose, parseCnbcBars, parseCnbcQuote,
-  parseMarketCandles, signedPoints, sessionIndicator, sessionTail } from
+  YIELD_POLL_RANGE, aggregateCalendarCandles, aggregateCandles, mergeYieldBars, mergeYieldDailyClose, parseCnbcBars,
+  parseCnbcQuote, parseMarketCandles, signedPoints, sessionIndicator, sessionTail, synthesizeTimeframeFromDaily } from
   '../jesse/static/review/market-sources.mjs';
 import { mergeCandles, watchKey } from '../jesse/static/review/market-data.mjs';
 
@@ -431,4 +431,78 @@ test('restoreDayBoundary defaults to utc8 and recovers from invalid saved values
   for (const bad of [null, undefined, '', 'garbage', '123', '{}']) {
     assert.equal(restoreDayBoundary(bad), DAY_BOUNDARY_UTC8, String(bad));
   }
+});
+
+test('barOpen("1W" and "1M") align to Monday and 1st-of-month in Beijing (16:00 UTC) and UTC modes', () => {
+  // 2026-11-16 is a Monday. Beijing Monday 00:00 = 2026-11-15 16:00:00 UTC.
+  const monBeijing = Date.UTC(2026, 10, 15, 16, 0, 0) / 1000;
+  const prevMonBeijing = Date.UTC(2026, 10, 8, 16, 0, 0) / 1000;
+  const monUtc = Date.UTC(2026, 10, 16, 0, 0, 0) / 1000;
+  assert.equal(dayOffsetSeconds('1W', BINANCE_SOURCE), 28800);
+  assert.equal(dayOffsetSeconds('1M', OKX_SOURCE), 28800);
+  assert.equal(dayOffsetSeconds('1W', YIELD_SOURCE), 0);
+  assert.equal(dayOffsetSeconds('1M', BINANCE_SOURCE, DAY_BOUNDARY_UTC), 0);
+
+  // Exact weekly boundary & 1 second before
+  assert.equal(barOpen(monBeijing - 1, '1W', BINANCE_SOURCE), prevMonBeijing);
+  assert.equal(barOpen(monBeijing, '1W', BINANCE_SOURCE), monBeijing);
+  assert.equal(barOpen(monBeijing + 3 * 86400, '1W', DEEPCOIN_SOURCE), monBeijing);
+  // UTC mode & yields align to Monday 00:00 UTC
+  assert.equal(barOpen(monUtc - 1, '1W', BINANCE_SOURCE, DAY_BOUNDARY_UTC), monUtc - 7 * 86400);
+  assert.equal(barOpen(monUtc, '1W', BINANCE_SOURCE, DAY_BOUNDARY_UTC), monUtc);
+  assert.equal(barOpen(monUtc, '1W', YIELD_SOURCE), monUtc);
+
+  // Monthly boundary: 2026-03-01 00:00 Beijing = 2026-02-28 16:00 UTC (28-day Feb)
+  const marBeijing = Date.UTC(2026, 1, 28, 16, 0, 0) / 1000;
+  const febBeijing = Date.UTC(2026, 0, 31, 16, 0, 0) / 1000;
+  assert.equal(barOpen(marBeijing - 1, '1M', BINANCE_SOURCE), febBeijing);
+  assert.equal(barOpen(marBeijing, '1M', BINANCE_SOURCE), marBeijing);
+  // UTC mode: 2026-03-01 00:00 UTC
+  const marUtc = Date.UTC(2026, 2, 1, 0, 0, 0) / 1000;
+  const febUtc = Date.UTC(2026, 1, 1, 0, 0, 0) / 1000;
+  assert.equal(barOpen(marUtc - 1, '1M', OKX_SOURCE, DAY_BOUNDARY_UTC), febUtc);
+  assert.equal(barOpen(marUtc, '1M', OKX_SOURCE, DAY_BOUNDARY_UTC), marUtc);
+});
+
+test('aggregateCalendarCandles and synthesizeTimeframeFromDaily build weekly/monthly OHLCV across month lengths and year-end', () => {
+  const day = (y, m, d, h = 16) => Date.UTC(y, m - 1, d, h, 0, 0) / 1000;
+  // Beijing daily bars spanning 2025-12-30..2026-04-02 (cross-year, 31-day Jan, 28-day Feb, 31-day Mar, 30-day Apr)
+  const daily = [
+    // Dec 2025 (Beijing Dec 30 = Dec 29 16:00 UTC, Dec 31 = Dec 30 16:00 UTC)
+    { time: day(2025, 12, 29), open: 100, high: 105, low: 95, close: 102, volume: 10 },
+    { time: day(2025, 12, 30), open: 102, high: 110, low: 98, close: 108, volume: 20 },
+    // Jan 2026 (Beijing Jan 1 = Dec 31 16:00 UTC)
+    { time: day(2025, 12, 31), open: 108, high: 120, low: 106, close: 115, volume: 30 },
+    // Feb 2026 (28 days: Beijing Feb 1 = Jan 31 16:00 UTC, Beijing Feb 28 = Feb 27 16:00 UTC)
+    { time: day(2026, 1, 31), open: 115, high: 118, low: 90, close: 92, volume: 15 },
+    { time: day(2026, 2, 27), open: 92, high: 125, low: 91, close: 120, volume: 25 },
+    // Mar 2026 (31 days: Beijing Mar 1 = Feb 28 16:00 UTC)
+    { time: day(2026, 2, 28), open: 120, high: 130, low: 119, close: 128, volume: 40 },
+    // Apr 2026 (30 days: Beijing Apr 1 = Mar 31 16:00 UTC)
+    { time: day(2026, 3, 31), open: 128, high: 135, low: 126, close: 132, volume: 50 },
+  ];
+
+  const monthly = aggregateCalendarCandles(daily, '1M', BINANCE_SOURCE, DAY_BOUNDARY_UTC8);
+  assert.equal(monthly.length, 5);
+  assert.deepEqual(monthly[0], { time: day(2025, 11, 30), open: 100, high: 110, low: 95, close: 108, volume: 30 });
+  assert.deepEqual(monthly[1], { time: day(2025, 12, 31), open: 108, high: 120, low: 106, close: 115, volume: 30 });
+  assert.deepEqual(monthly[2], { time: day(2026, 1, 31), open: 115, high: 125, low: 90, close: 120, volume: 40 });
+  assert.deepEqual(monthly[3], { time: day(2026, 2, 28), open: 120, high: 130, low: 119, close: 128, volume: 40 });
+  assert.deepEqual(monthly[4], { time: day(2026, 3, 31), open: 128, high: 135, low: 126, close: 132, volume: 50 });
+
+  // Forming daily bar merges into the current monthly bucket and keeps earlier months closed
+  const formingDaily = { time: day(2026, 4, 1), open: 132, high: 140, low: 125, close: 138, volume: 12 };
+  const synthMonth = synthesizeTimeframeFromDaily(daily, formingDaily, '1M', BINANCE_SOURCE, DAY_BOUNDARY_UTC8);
+  assert.equal(synthMonth.closed.length, 4);
+  assert.deepEqual(synthMonth.forming, { time: day(2026, 3, 31), open: 128, high: 140, low: 125, close: 138, volume: 62 });
+
+  // Weekly bucketing (UTC mode: 2026-11-16 is Mon, 2026-11-22 is Sun, 2026-11-23 is next Mon)
+  const utcDaily = [
+    { time: day(2026, 11, 16, 0), open: 10, high: 12, low: 9, close: 11, volume: 5 },
+    { time: day(2026, 11, 22, 0), open: 11, high: 15, low: 10, close: 14, volume: 7 },
+  ];
+  const formingUtc = { time: day(2026, 11, 23, 0), open: 14, high: 16, low: 13, close: 15, volume: 3 };
+  const synthWeek = synthesizeTimeframeFromDaily(utcDaily, formingUtc, '1W', BINANCE_SOURCE, DAY_BOUNDARY_UTC);
+  assert.deepEqual(synthWeek.closed, [{ time: day(2026, 11, 16, 0), open: 10, high: 15, low: 9, close: 14, volume: 12 }]);
+  assert.deepEqual(synthWeek.forming, { time: day(2026, 11, 23, 0), open: 14, high: 16, low: 13, close: 15, volume: 3 });
 });

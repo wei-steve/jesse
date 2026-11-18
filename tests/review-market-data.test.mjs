@@ -5,7 +5,7 @@ import { klinesUrl, endTimeBefore, parseKlines, mergeCandles, parseMiniTicker,
   orderTimeframes, shiftLogical, spotKlinesUrl, klinesUrlFor, okxCandlesUrl, tickersUrlFor, watchItem, watchKey,
   withDefaultYields, restoreSelection, defaultSymbolFor, restoreAsideTab, restoreListMarket, parseOkxCandles,
   aggregateAnswer, tickerRows, proxyTickerRows, orderProducts, filterProducts, pageSizeOf, sameWatchItem, OKX_LIMIT,
-  OKX_HISTORY_LIMIT, cnbcChartUrl, cnbcQuoteUrl, synthesizeBeijingDailyFrom8h,
+  OKX_HISTORY_LIMIT, cnbcChartUrl, cnbcQuoteUrl, MARKET_TIMEFRAMES, minutesOf, synthesizeBeijingDailyFrom8h,
   PRODUCT_PAGE, DEFAULT_WATCHLIST, DEFAULT_TIMEFRAMES, KLINE_LIMIT, MAX_BARS, MAX_WATCHLIST, MARKET_KEYS } from
   '../jesse/static/review/market-data.mjs';
 import { DEFAULT_YIELD_SYMBOLS, normalizeSymbol } from '../jesse/static/review/market-sources.mjs';
@@ -407,13 +407,17 @@ test('a quote stream is asked of the venue the row belongs to', () => {
 });
 
 test('the checked timeframes survive a reload, in ascending order', () => {
+  assert.deepEqual(MARKET_TIMEFRAMES.slice(-3), ['1D', '1W', '1M']);
+  assert.equal(minutesOf('1W'), 10080);
+  assert.equal(minutesOf('1M'), 0);
   assert.deepEqual(restoreTimeframes(JSON.stringify(['15m', '4h', '1D'])), ['15m', '4h', '1D']);
+  assert.deepEqual(restoreTimeframes(JSON.stringify(['1M', '15m', '1W', '1D'])), ['15m', '1D', '1W', '1M']);
   assert.deepEqual(restoreTimeframes(JSON.stringify(['1h', 'nonsense', '1h', '5m'])), ['5m', '1h']);
   for (const broken of [null, '', 'oops', '{}', '[]', '["45m","3h"]']) {
     assert.deepEqual(restoreTimeframes(broken), DEFAULT_TIMEFRAMES, String(broken));
   }
   assert.deepEqual(DEFAULT_TIMEFRAMES, ['4h', '1h', '15m', '5m']);
-  assert.deepEqual(orderTimeframes(['1D', '1m', '1h']), ['1m', '1h', '1D']);
+  assert.deepEqual(orderTimeframes(['1M', '1D', '1m', '1W', '1h']), ['1m', '1h', '1D', '1W', '1M']);
 });
 
 test('a chart window moves right by the bars that were prepended', () => {
