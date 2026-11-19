@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   POSITIONS_POLL_MS,
+  aggregatePositions,
   calcPositionPnl,
   createFillRefreshCoalescer,
   formatBeijingTime,
@@ -202,4 +203,23 @@ test('formatBeijingTime and formatPositionsUpdatedText format UTC+8 HH:MM:SS and
   assert.equal(formatPositionsUpdatedText(utcMidnight, true), '读取失败 · 沿用 08:05:09');
   assert.equal(formatPositionsUpdatedText(0, false), '');
   assert.equal(formatPositionsUpdatedText(0, true), '读取失败');
+});
+
+test('aggregatePositions sums coin quantity per coin and side, long first, ignoring unusable rows', () => {
+  const rows = [
+    { inst_id: 'BTC-USDT-SWAP', side: 'short', qty: 0.2 },
+    { inst_id: 'BTC-USDT-SWAP', side: 'short', qty: 0.3 },
+    { inst_id: 'ETH-USDT-SWAP', side: 'long', qty: 1.5 },
+    { inst_id: 'BTC-USDT-SWAP', side: 'long', qty: 0.1 },
+    { inst_id: 'BTC-USDT-SWAP', side: 'long', qty: 0.2 },
+    { inst_id: 'BTC-USDT-SWAP', side: 'long', qty: null },
+    { inst_id: 'SOL-USDT-SWAP', side: 'long', qty: 0 },
+  ];
+  assert.deepEqual(aggregatePositions(rows), [
+    { base: 'BTC', side: 'long', qty: 0.3 },
+    { base: 'BTC', side: 'short', qty: 0.5 },
+    { base: 'ETH', side: 'long', qty: 1.5 },
+  ]);
+  assert.deepEqual(aggregatePositions([]), []);
+  assert.deepEqual(aggregatePositions(undefined), []);
 });

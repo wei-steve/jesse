@@ -286,3 +286,11 @@ main[hidden]{display:none}
   .market.aside-collapsed .aside-toggle{right:auto;left:4px}
 }
 @media(min-width:701px) and (max-width:950px){.market main{grid-template-columns:minmax(0,1fr) 215px}.market.aside-collapsed main{grid-template-columns:minmax(0,1fr) 84px}}
+/* 总持仓: net coin size per coin and side, between the position rows and the floating-PnL total. */
+.positions-summary{display:flex;flex-direction:column;gap:2px;padding:4px 2px 2px;border-top:1px dashed var(--border-dashed);font-size:11px;font-variant-numeric:tabular-nums}
+.positions-summary[hidden]{display:none}
+.positions-summary-title{color:var(--text-meta);font-size:10px}
+.positions-summary-line{font-weight:600}
+.positions-summary-line.long{color:var(--up)}
+.positions-summary-line.short{color:var(--down)}
+@media(min-width:701px){.market.aside-collapsed .positions-summary{display:none}}

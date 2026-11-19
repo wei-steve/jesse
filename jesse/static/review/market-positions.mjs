@@ -94,6 +94,27 @@ export function calcPositionPnl(position, currentPrice) {
   return { price, pnl: diff * qty, pct: (diff / avgPx) * 100 };
 }
 
+/**
+ * 总持仓: coin quantity summed per coin and side (`[{base:'BTC', side:'short', qty:0.5}, ...]`), long before short for
+ * each coin, coins in the order they first appear. Rows with no usable quantity are ignored. Sums are rounded to 6
+ * decimals so that adding 0.1 + 0.2 does not show 0.30000000000000004.
+ */
+export function aggregatePositions(positions) {
+  const sums = new Map();
+  for (const pos of Array.isArray(positions) ? positions : []) {
+    const qty = Number(pos?.qty);
+    if (!Number.isFinite(qty) || qty <= 0) continue;
+    const side = pos?.side === 'short' ? 'short' : 'long';
+    const base = positionBase(pos?.inst_id ?? pos?.symbol);
+    const key = `${base}|${side}`;
+    sums.set(key, { base, side, qty: (sums.get(key)?.qty ?? 0) + qty });
+  }
+  const order = [...new Set([...sums.values()].map(item => item.base))];
+  return [...sums.values()]
+    .map(item => ({ ...item, qty: Math.round(item.qty * 1e6) / 1e6 }))
+    .sort((a, b) => order.indexOf(a.base) - order.indexOf(b.base) || (a.side === b.side ? 0 : a.side === 'long' ? -1 : 1));
+}
+
 /** Compute per-row PnL and total floating PnL across all positions. */
 export function summarizePositions(positions, priceSource = {}) {
   const list = Array.isArray(positions) ? positions : [];
