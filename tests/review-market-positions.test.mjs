@@ -2,13 +2,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  POSITIONS_POLL_MS,
   calcPositionPnl,
+  createFillRefreshCoalescer,
+  formatBeijingTime,
+  formatPositionsUpdatedText,
   formatQty,
   formatSignedPct,
   formatSignedUsdt,
+  isQuoteFresh,
+  mergeDeepcoinSubscriptionSymbols,
   missingQuoteInstIds,
   positionBase,
   positionWatchKey,
+  positionsNeedingTickerFallback,
   resolvePositionPrice,
   summarizePositions,
 } from '../jesse/static/review/market-positions.mjs';
@@ -93,4 +100,106 @@ test('formatting and missingQuoteInstIds helpers', () => {
     missingQuoteInstIds([{ inst_id: 'BTC-USDT-SWAP' }, { inst_id: 'ETH-USDT-SWAP' }], quotes),
     ['ETH-USDT-SWAP'],
   );
+  assert.equal(POSITIONS_POLL_MS, 3000);
+});
+
+test('mergeDeepcoinSubscriptionSymbols merges watchlist and positions and tracks additions/removals', () => {
+  const base = ['BTC-USDT-SWAP', 'SOL-USDT-SWAP'];
+  const withPositions = mergeDeepcoinSubscriptionSymbols(base, [
+    { inst_id: 'eth-usdt-swap' },
+    { inst_id: 'BTC-USDT-SWAP' },
+  ]);
+  assert.deepEqual(withPositions, ['BTC-USDT-SWAP', 'ETH-USDT-SWAP', 'SOL-USDT-SWAP']);
+
+  const afterClose = mergeDeepcoinSubscriptionSymbols(base, []);
+  assert.deepEqual(afterClose, ['BTC-USDT-SWAP', 'SOL-USDT-SWAP']);
+});
+
+test('15s stale WS fallback and price priority when WS disconnects or stalls', () => {
+  const now = 1_000_000;
+  const freshQuote = { price: 90100, updatedAt: now - 5_000 };
+  const staleQuote = { price: 90100, updatedAt: now - 16_000 };
+  const quotes = new Map([
+    [positionWatchKey('BTC-USDT-SWAP'), freshQuote],
+    [positionWatchKey('ETH-USDT-SWAP'), staleQuote],
+  ]);
+  const positions = [
+    { inst_id: 'BTC-USDT-SWAP', mark_px: 90000 },
+    { inst_id: 'ETH-USDT-SWAP', mark_px: 3000 },
+    { inst_id: 'SOL-USDT-SWAP', mark_px: 200 },
+  ];
+
+  assert.equal(isQuoteFresh(freshQuote, { wsConnected: true, now }), true);
+  assert.equal(isQuoteFresh(staleQuote, { wsConnected: true, now }), false);
+  assert.equal(isQuoteFresh(freshQuote, { wsConnected: false, now }), false);
+
+  assert.deepEqual(
+    positionsNeedingTickerFallback(positions, quotes, { wsConnected: true, now }),
+    ['ETH-USDT-SWAP', 'SOL-USDT-SWAP'],
+  );
+  assert.deepEqual(
+    positionsNeedingTickerFallback(positions, quotes, { wsConnected: false, now }),
+    ['BTC-USDT-SWAP', 'ETH-USDT-SWAP', 'SOL-USDT-SWAP'],
+  );
+
+  const tickers = new Map([
+    ['BTC-USDT-SWAP', 90200],
+    ['ETH-USDT-SWAP', 3050],
+  ]);
+  // Connected + fresh WS beats REST ticker; stale WS (>15s) yields to REST ticker.
+  assert.equal(resolvePositionPrice(positions[0], { quotes, tickers, wsConnected: true, now }), 90100);
+  assert.equal(resolvePositionPrice(positions[1], { quotes, tickers, wsConnected: true, now }), 3050);
+  // Disconnected WS yields to REST ticker even for BTC, and falls back to stale quote if REST has no entry.
+  assert.equal(resolvePositionPrice(positions[0], { quotes, tickers, wsConnected: false, now }), 90200);
+  assert.equal(resolvePositionPrice(positions[0], { quotes, tickers: new Map(), wsConnected: false, now }), 90100);
+});
+
+test('createFillRefreshCoalescer fires immediately then coalesces bursts within 500ms', () => {
+  let calls = 0;
+  let scheduled = [];
+  let nextId = 1;
+  const setTimer = (fn, ms) => {
+    const id = nextId++;
+    scheduled.push({ id, fn, ms, cleared: false });
+    return id;
+  };
+  const clearTimer = id => {
+    const item = scheduled.find(t => t.id === id);
+    if (item) item.cleared = true;
+  };
+
+  const coalescer = createFillRefreshCoalescer(() => { calls += 1; }, { windowMs: 500, setTimer, clearTimer });
+  coalescer.trigger();
+  assert.equal(calls, 1);
+  assert.equal(scheduled.length, 1);
+  assert.equal(scheduled[0].ms, 500);
+
+  // Three more fills inside the 500ms window should coalesce into one trailing call.
+  coalescer.trigger();
+  coalescer.trigger();
+  coalescer.trigger();
+  assert.equal(calls, 1);
+
+  scheduled[0].fn();
+  assert.equal(calls, 2);
+  assert.equal(scheduled.length, 2);
+
+  // No further triggers: second window expires quietly.
+  scheduled[1].fn();
+  assert.equal(calls, 2);
+
+  // Cancel clears pending timer.
+  coalescer.trigger();
+  assert.equal(calls, 3);
+  coalescer.cancel();
+  assert.equal(scheduled[2].cleared, true);
+});
+
+test('formatBeijingTime and formatPositionsUpdatedText format UTC+8 HH:MM:SS and error state', () => {
+  const utcMidnight = Date.UTC(2026, 10, 19, 0, 5, 9);
+  assert.equal(formatBeijingTime(utcMidnight), '08:05:09');
+  assert.equal(formatPositionsUpdatedText(utcMidnight, false), '更新于 08:05:09');
+  assert.equal(formatPositionsUpdatedText(utcMidnight, true), '读取失败 · 沿用 08:05:09');
+  assert.equal(formatPositionsUpdatedText(0, false), '');
+  assert.equal(formatPositionsUpdatedText(0, true), '读取失败');
 });

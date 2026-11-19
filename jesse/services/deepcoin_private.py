@@ -49,6 +49,7 @@ INSTRUMENTS_PATH = '/deepcoin/market/instruments'
 # Whitelist of read-only GET endpoints this module may ever call: no order, no cancel, no amend.
 READ_PATHS = frozenset({FILLS_PATH, POSITIONS_PATH, INSTRUMENTS_PATH})
 POSITIONS_CACHE_TTL = 3.0
+POSITIONS_FRESH_MIN_INTERVAL = 1.0
 INSTRUMENTS_CACHE_TTL = 3600.0
 # The file the owner fills in, in the project folder. Relative to the cwd of `jesse run`, like storage/ and factors/.
 ENV_FILE = '.env.deepcoin'
@@ -772,15 +773,18 @@ def fetch_positions(credentials: dict) -> list:
     return _get_json(POSITIONS_PATH, 'instType=SWAP', credentials=credentials)
 
 
-def read_positions() -> dict:
-    """Normalized Deepcoin swap positions for `POST /review/market/positions`, cached for 3 seconds."""
+def read_positions(fresh: bool = False) -> dict:
+    """Normalized Deepcoin swap positions for `POST /review/market/positions`, cached for 3s (1s min interval on fresh)."""
     credentials = read_credentials()
     if credentials is None:
         return {'configured': False}
     with _POSITIONS_LOCK:
         now = time.monotonic()
-        if _POSITIONS_CACHE['data'] is not None and now - _POSITIONS_CACHE['at'] < POSITIONS_CACHE_TTL:
-            return {**_POSITIONS_CACHE['data'], 'cached': True}
+        if _POSITIONS_CACHE['data'] is not None:
+            age = now - _POSITIONS_CACHE['at']
+            ttl = POSITIONS_FRESH_MIN_INTERVAL if fresh else POSITIONS_CACHE_TTL
+            if age < ttl:
+                return {**_POSITIONS_CACHE['data'], 'cached': True}
         rows = fetch_positions(credentials)
         ct_vals = fetch_swap_ct_vals()
         positions = parse_positions(rows, ct_vals)
