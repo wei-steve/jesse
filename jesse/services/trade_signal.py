@@ -326,6 +326,10 @@ def send_intent(intent: dict, folder: Optional[str] = None, now_ms: Optional[int
 
     if last_timeout:
         return {'configured': True, 'ok': False, 'id': payload['id'], 'status': 'unknown', 'reason': 'timeout'}
+    if sig_type in ('open', 'close_all'):
+        # A connection that dropped or an unreadable answer after the request left is ambiguous: the receiver may well
+        # have queued the order. Never tell the owner "not placed"; the page polls /signal/status by id instead.
+        return {'configured': True, 'ok': False, 'id': payload['id'], 'status': 'unknown', 'reason': 'no_reply'}
     return {'configured': True, 'ok': False, 'id': payload['id'], 'status': 'rejected', 'reason': 'offline'}
 
 

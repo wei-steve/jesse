@@ -327,3 +327,30 @@ def test_controller_routes_require_auth_and_work(monkeypatch, tmp_path):
         assert client.post('/review/market/trade/events', json={'since': 0, 'wait': 1}).json()['last_eid'] == 1
     finally:
         srv.close()
+
+
+def test_open_and_close_all_never_report_rejected_when_the_answer_is_lost(monkeypatch, tmp_path):
+    """A dropped connection / unreadable answer after the request left may still have queued the order, so open and
+    close_all must answer `unknown` (the page then polls /signal/status), never `rejected`/offline."""
+    import requests as requests_module
+
+    trade_signal.clear_cache()
+    monkeypatch.chdir(tmp_path)
+    _write_env(tmp_path, 'http://127.0.0.1:9')
+    now_ms = int(time.time() * 1000)
+
+    def drop(*_args, **_kwargs):
+        raise requests_module.ConnectionError('connection reset')
+
+    monkeypatch.setattr(trade_signal.requests, 'post', drop)
+    for body in (
+        {'type': 'open', 'id': 'lost-open', 'symbol': 'BTCUSDT', 'side': 'short', 'qty': '0.01'},
+        {'type': 'close_all', 'id': 'lost-close', 'symbol': 'BTCUSDT'},
+    ):
+        res = trade_signal.send_intent({**body, 'clicked_ms': now_ms}, now_ms=now_ms)
+        assert res['status'] == 'unknown' and res['ok'] is False
+
+    res = trade_signal.send_intent({
+        'type': 'set_qty', 'id': 'lost-qty', 'clicked_ms': now_ms, 'symbol': 'BTCUSDT', 'qty': '0.02',
+    }, now_ms=now_ms)
+    assert res['status'] == 'rejected'
