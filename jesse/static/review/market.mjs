@@ -7,55 +7,55 @@
 // yields have no push at all: CNBC's one-minute series and its quote are polled every 15 seconds.
 // The chart behaviour (range linking, price zoom, snapshots) and the overlays (the review page's display settings)
 // are reused from the review/finder modules instead of being reimplemented.
-import { t as createChart } from './lightweight-charts.mjs?v=20261118f';
-import { linkTimeRanges } from './data.mjs?v=20261118f';
-import { enablePriceZoom } from './pricezoom.mjs?v=20261118f';
-import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261118f';
-import { calculateIndicator, formingTail } from './indicators.mjs?v=20261118f';
-import { mountIndicatorEditor } from './controls.mjs?v=20261118f';
-import { legendItems } from './market-legend.mjs?v=20261118f';
+import { t as createChart } from './lightweight-charts.mjs?v=20261118g';
+import { linkTimeRanges } from './data.mjs?v=20261118g';
+import { enablePriceZoom } from './pricezoom.mjs?v=20261118g';
+import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261118g';
+import { calculateIndicator, formingTail } from './indicators.mjs?v=20261118g';
+import { mountIndicatorEditor } from './controls.mjs?v=20261118g';
+import { legendItems } from './market-legend.mjs?v=20261118g';
 import { klineStreamUrl, streamUrl, openTicker, openKlines, openMessages, okxCandleChannels, openOkxKlines,
-  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261118f';
-import { addSnapshotButton, addMaximizeButton, captureCard, openAnnotator, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261118f';
-import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, FIT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261118f';
+  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261118g';
+import { addSnapshotButton, addMaximizeButton, captureCard, openAnnotator, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261118g';
+import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, FIT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261118g';
 import { BINANCE_SOURCE, DAY_BOUNDARY_KEY, DAY_BOUNDARY_UTC8, DEEPCOIN_SOURCE, MARKETS, MARKET_SOURCES, OKX_SOURCE,
   YIELD_SOURCE, YIELD_INSTRUMENTS, DEFAULT_YIELD_SYMBOL, YIELD_POLL_RANGE, aggregateCandles, barOpen, candleRequest,
   cnbcSymbolOf, dayOffsetSeconds, exchangeOf, instrumentName, isYieldSource, marketLabel, marketsOf, mergeYieldBars,
   mergeYieldDailyClose, normalizeDayBoundary, normalizeMarket, normalizeYieldSymbol, parseCnbcBars, parseCnbcQuote,
   parseMarketCandles, restoreDayBoundary, restoreSource, sessionIndicator, sessionTail, signedPoints, sourceLabel,
-  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261118f';
-import { BINANCE_FAPI_MAX_LIMIT, MARKET_KEYS, MARKET_TIMEFRAMES, MAX_BARS, MAX_WATCHLIST, PRODUCT_PAGE, PROXY_CANDLES,
-  PROXY_TICKERS, aggregateAnswer, addToWatchlist, cnbcChartUrl, cnbcQuoteUrl, defaultSymbolFor, endTimeBefore,
-  filterProducts, klinesUrlFor, mergeCandles, miniTickerStreamUrl, minutesOf, nextTheme, pageSizeOf, parseKlines,
+  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261118g';
+import { BINANCE_FAPI_MAX_LIMIT, BREAKOUT_DAYS, MARKET_KEYS, MARKET_TIMEFRAMES, MAX_BARS, MAX_WATCHLIST, PRODUCT_PAGE, PROXY_CANDLES,
+  PROXY_TICKERS, aggregateAnswer, addToWatchlist, breakoutStatus, cnbcChartUrl, cnbcQuoteUrl, defaultSymbolFor, endTimeBefore,
+  filterProducts, isBreakoutWatched, klinesUrlFor, mergeCandles, miniTickerStreamUrl, minutesOf, nextTheme, pageSizeOf, parseKlines,
   parseMiniTicker, parseOkxCandles, proxyTickerRows, removeFromWatchlist, moveWatchItem, orderTimeframes,
   resolveTheme, restoreAsideCollapsed, restoreAsideTab, restoreListMarket, restoreSelection, restoreTheme,
   restoreTimeframes, restoreWatchlist, sameWatchItem, shiftLogical, synthesizeBeijingDailyFrom8h, tickerRows,
-  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261118f';
+  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261118g';
 // Candle notes (double-click a bar): the same box, key, 「注」 markers and stored file as the factor finder; the shared
 // module is why a note written on one page shows up on the other.
 import { barLabel, barsFor, createBarNoteBox, createBookPicker, barNoteBody, barNoteKey, barNoteOf, filterNoteRows,
   noteDigest, noteIdentity, noteMarkers, noteRowsFrom, noteSummary, noteTimeText, noteWhere, rememberNote, snapshotOf
-  } from './bar-notes.mjs?v=20261118f';
+  } from './bar-notes.mjs?v=20261118g';
 // The open 备注本 (`storage/labels/<book>.jsonl`): the same notebook as the factor finder, kept in one localStorage key.
-import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261118f';
+import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261118g';
 // The owner's own Deepcoin fills (T-59): 「我的成交」 marks his 开多 / 平多 / 开空 / 平空 on the candles of any crypto
 // source. The instrument mapping, the per-candle buckets, the markers and their line under the chart are pure functions
 // in market-fills.mjs; this page owns the request and the polling.
 import { FILLS_ENDPOINT, FILLS_KEY, FILLS_NOT_CONFIGURED, FILLS_POLL_MS, FILLS_WAIT_ENDPOINT, applyFillsWait,
   bucketFills, configuredOf, fillGroupsText, fillLabelsFit, fillsHave, fillsProgressText, fillsRequest, fillsStatusLine,
   fillsStreamText, fillsWaitBackoff, fillsWaitBody, mergeFillRows, mergeMarkers, parseFills }
-  from './market-fills.mjs?v=20261118f';
+  from './market-fills.mjs?v=20261118g';
 // The 价位 marks (T-62): one small triangle / circle per order at its own average price, drawn as a series primitive so
 // a mark sits on the price instead of under the candle, and switched on / off per timeframe (1h / 4h / 1D start off).
 import { FILL_PRICES_KEY, FillPricesPrimitive, fillArrowMarkers, fillPriceMarksOn, orderMarks, orderMarksText,
-  readFillPrices, toggleFillPrices } from './fill-prices.mjs?v=20261118f';
+  readFillPrices, toggleFillPrices } from './fill-prices.mjs?v=20261118g';
 // Current-candle close countdown (T-64): sits on the price axis right below the 「实时」 label.
-import { CountdownPrimitive } from './bar-countdown.mjs?v=20261118f';
+import { CountdownPrimitive } from './bar-countdown.mjs?v=20261118g';
 // Deepcoin swap positions panel (T-70): live floating PnL in the bottom-left of the sidebar.
 import {
   POSITIONS_ENDPOINT, POSITIONS_POLL_MS, POSITIONS_TICKER_MS, formatQty, formatSignedPct, formatSignedUsdt,
   missingQuoteInstIds, positionBase, summarizePositions,
-} from './market-positions.mjs?v=20261118f';
+} from './market-positions.mjs?v=20261118g';
 
 const $ = id => document.getElementById(id);
 const UP = '#16a082', DOWN = '#dd6070', SCALE_WIDTH = 72;
@@ -194,6 +194,10 @@ let klineKey = '', priceKey = '';
 let klineState = '', priceState = '';
 const quoteSockets = new Map();
 const watchRows = new Map();
+// Cross-market N-day breakout badges on watchlist rows (T-67): daily bars cached per watchKey, refreshed every 30m.
+const BREAKOUT_REFRESH_MS = 30 * 60 * 1000;
+const breakoutCache = new Map();
+let breakoutTimer = null, breakoutLastAt = 0, breakoutVersion = 0;
 // The product list of the venue on screen: `[{symbol, last, change, quoteVolume}]`, biggest turnover first.
 let productRows = [], productShown = PRODUCT_PAGE, productQuery = '', productError = '', productVenue = '';
 // Deepcoin positions panel (T-70): refreshed every 5s when logged in & configured; PnL recalculates on quote updates.
@@ -1076,6 +1080,17 @@ function paintWatchlist() {
     const tag = document.createElement('span');
     tag.className = 'watch-tag';
     tag.textContent = mixed ? itemTag(item) : (item.market ? marketLabel(item.market) : '美债');
+    const badge = document.createElement('span');
+    badge.className = 'watch-badge';
+    badge.hidden = true;
+    const badgeArrow = document.createElement('span');
+    badgeArrow.className = 'watch-badge-arrow';
+    const badgeText = document.createElement('span');
+    badgeText.className = 'watch-badge-text';
+    badge.append(badgeArrow, badgeText);
+    const sub = document.createElement('span');
+    sub.className = 'watch-sub';
+    sub.append(badge, tag);
     const line = document.createElement('span');
     line.className = 'watch-line';
     const name = document.createElement('strong');
@@ -1083,7 +1098,7 @@ function paintWatchlist() {
     const price = document.createElement('span'); price.className = 'watch-last';
     const change = document.createElement('span'); change.className = 'watch-change';
     line.append(name, price, change);
-    button.append(line, tag);
+    button.append(line, sub);
     button.onclick = () => openSelection(item.source, item.market, item.symbol);
     const remove = document.createElement('button');
     remove.type = 'button'; remove.className = 'watch-del'; remove.textContent = '×';
@@ -1094,10 +1109,38 @@ function paintWatchlist() {
     handle.title = '按住上下拖动，调整自选顺序';
     handle.onpointerdown = event => startWatchDrag(event, row);
     row.append(handle, button, remove);
-    watchRows.set(watchKey(item), { row, price, change, item });
+    watchRows.set(watchKey(item), { row, price, change, badge, badgeArrow, badgeText, item });
     return row;
   }));
   paintQuotes();
+}
+
+function paintBreakoutBadge(parts, quote) {
+  if (!parts.badge) return;
+  const entry = breakoutCache.get(watchKey(parts.item));
+  if (!isBreakoutWatched(parts.item) || !entry || entry.failures >= 3 || !entry.bars || !Number.isFinite(quote?.price)) {
+    parts.badge.hidden = true;
+    parts.badge.className = 'watch-badge';
+    parts.badge.removeAttribute('title');
+    return;
+  }
+  const result = breakoutStatus(entry.bars, quote.price, BREAKOUT_DAYS);
+  if (result.state === 'none') {
+    parts.badge.hidden = true;
+    parts.badge.className = 'watch-badge';
+    parts.badge.removeAttribute('title');
+    return;
+  }
+  const high = result.state === 'high';
+  parts.badgeArrow.textContent = high ? '↑' : '↓';
+  parts.badgeText.textContent = `${BREAKOUT_DAYS}日${high ? '高' : '低'}`;
+  parts.badge.className = `watch-badge ${high ? 'up' : 'down'}`;
+  const yields = parts.item.source === YIELD_SOURCE;
+  const offset = dayOffsetSeconds('1D', parts.item.source, dayBoundary);
+  const date = Number.isFinite(result.since) ? new Date((result.since + offset) * 1000).toISOString().slice(0, 10) : '';
+  const levelText = yields ? fmtYield(result.level) : fmtPrice(result.level);
+  parts.badge.title = `创 ${BREAKOUT_DAYS} 日新${high ? '高' : '低'}｜原${high ? '高' : '低'}点 ${levelText}${date ? ` · ${date}` : ''}`;
+  parts.badge.hidden = false;
 }
 
 function paintQuotes() {
@@ -1113,6 +1156,7 @@ function paintQuotes() {
     const dir = quote?.change > 0 ? ' up' : quote?.change < 0 ? ' down' : '';
     parts.price.className = `watch-last${dir}`;
     parts.change.className = `watch-change${dir}`;
+    paintBreakoutBadge(parts, quote);
   }
   paintLastPrice();
 }
@@ -1170,8 +1214,10 @@ function dropWatch(item) {
   write(MARKET_KEYS.watchlist, JSON.stringify(watchlist));
   const keys = new Set(watchlist.map(watchKey));
   quotes = new Map([...quotes].filter(([key]) => keys.has(key)));
+  for (const key of breakoutCache.keys()) { if (!keys.has(key)) breakoutCache.delete(key); }
   paintWatchlist(); paintProducts();
   syncStreams();
+  syncBreakoutPolling();
 }
 
 /** The ☆ / ★ of a product row: one click adds the row to the watchlist, the next removes it. */
@@ -1187,6 +1233,7 @@ function addWatchItem(item) {
   write(MARKET_KEYS.watchlist, JSON.stringify(watchlist));
   paintWatchlist(); paintProducts();
   syncStreams();
+  syncBreakoutPolling();
 }
 
 // ---- Product list ----------------------------------------------------------
@@ -1754,6 +1801,50 @@ async function refreshYieldQuotes() {
   if (asideTab === 'products' && source === YIELD_SOURCE) paintProducts();
 }
 
+async function fetchBreakoutItem(item) {
+  if (item.source === YIELD_SOURCE) return fetchYieldSeries(item.symbol, '6M');
+  const answer = await fetchCandles(item.source, item.market ?? 'swap', item.symbol, '1D', {
+    limit: BREAKOUT_DAYS + 10, dayBoundary });
+  if (answer.forming) return [...answer.closed, answer.forming];
+  if (!answer.closed.length) return [];
+  return [...answer.closed, { time: answer.closed.at(-1).time + 86400, close: answer.closed.at(-1).close }];
+}
+
+async function refreshBreakoutBars({ onlyCrypto = false, onlyMissing = false } = {}) {
+  const targets = watchlist.filter(item => {
+    if (!isBreakoutWatched(item)) return false;
+    if (onlyCrypto && item.source === YIELD_SOURCE) return false;
+    if (onlyMissing && breakoutCache.has(watchKey(item))) return false;
+    return true;
+  });
+  if (!targets.length) return;
+  const version = onlyCrypto ? ++breakoutVersion : breakoutVersion;
+  if (!onlyCrypto && !onlyMissing) breakoutLastAt = Date.now();
+  await Promise.allSettled(targets.map(async item => {
+    const key = watchKey(item);
+    try {
+      const bars = await fetchBreakoutItem(item);
+      if (item.source !== YIELD_SOURCE && version !== breakoutVersion) return;
+      breakoutCache.set(key, { bars, failures: 0 });
+    } catch {
+      if (item.source !== YIELD_SOURCE && version !== breakoutVersion) return;
+      const prev = breakoutCache.get(key);
+      const failures = (prev?.failures ?? 0) + 1;
+      breakoutCache.set(key, { bars: failures >= 3 ? null : (prev?.bars ?? null), failures });
+    }
+  }));
+  paintQuotes();
+}
+
+function syncBreakoutPolling() {
+  const targets = watchlist.filter(isBreakoutWatched);
+  if (targets.length && !breakoutTimer) {
+    breakoutTimer = setInterval(() => { if (!document.hidden) refreshBreakoutBars(); }, BREAKOUT_REFRESH_MS);
+  }
+  if (!targets.length && breakoutTimer) { clearInterval(breakoutTimer); breakoutTimer = null; }
+  if (targets.length) refreshBreakoutBars({ onlyMissing: true });
+}
+
 // ---- Candle notes ----------------------------------------------------------
 // The finder's candle notes on the market page too (2026-11-16): double-click any candle of any chart, write one line,
 // and it is stored as a `kind=bar` row of the same project file as the signal marks (POST /review/label). The key
@@ -2269,6 +2360,7 @@ async function switchDayBoundary(nextBoundary) {
   dayBoundary = next;
   write(DAY_BOUNDARY_KEY, dayBoundary);
   paintDayBoundary();
+  refreshBreakoutBars({ onlyCrypto: true });
   if (source === YIELD_SOURCE) return;
   syncStreams();
   const affected = panels.filter(item => item.tf === '1D' || isSynthesizedDailyTf(item.tf));
@@ -2458,6 +2550,7 @@ function onVisibility() {
   // timeframe when it was away for over a minute.
   if (source === YIELD_SOURCE) pollYields();
   else if (away > HIDDEN_REFRESH_MS) { refreshAll(); pollYields(); }
+  if (watchlist.some(isBreakoutWatched) && Date.now() - breakoutLastAt >= BREAKOUT_REFRESH_MS) refreshBreakoutBars();
   if (asideTab === 'products') loadProducts();
   // Notes and the owner's fills may have arrived while this page was in the background.
   loadNotes();
@@ -2555,7 +2648,7 @@ function start() {
   document.addEventListener('visibilitychange', onVisibility);
   loadNotes();
   render();
-  syncPolling(); syncTickerPolling();
+  syncPolling(); syncTickerPolling(); syncBreakoutPolling();
   loadPositions(); syncPositionsPolling();
 }
 start();
