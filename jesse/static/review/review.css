@@ -293,4 +293,8 @@ main[hidden]{display:none}
 .positions-summary-line{font-weight:600}
 .positions-summary-line.long{color:var(--up)}
 .positions-summary-line.short{color:var(--down)}
-@media(min-width:701px){.market.aside-collapsed .positions-summary{display:none}}
+@media(min-width:701px){
+  .market.aside-collapsed .positions-summary{border-top:0;padding:0 0 3px;gap:1px;font-size:10px;line-height:1.25;white-space:nowrap;overflow:hidden;max-width:100%}
+  .market.aside-collapsed .positions-summary-title{display:none}
+  .market.aside-collapsed .positions-summary-line{overflow:hidden;text-overflow:ellipsis}
+}
