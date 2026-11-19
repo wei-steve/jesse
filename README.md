@@ -177,6 +177,19 @@ def hyperparameters(self):
 Head over to the "getting started" section of the [documentation](https://docs.jesse.trade/docs/getting-started). The 
 documentation is **short yet very informative**. 
 
+### 看盘页下单面板（`.env.tui-signal`）
+看盘页（`review/market.html`）右栏持仓卡片下方提供「下单」卡片，后端通过 HMAC-SHA256 签名将信号中转至本机信号接收器（默认 `http://127.0.0.1:8768`，浏览器不直连、不接触密钥）：
+
+1. 在项目根目录创建 `.env.tui-signal`（不要提交到仓库）：
+   ```ini
+   TUI_SIGNAL_SECRET=你的64位十六进制共享密钥
+   # 可选，默认 http://127.0.0.1:8768
+   TUI_SIGNAL_URL=http://127.0.0.1:8768
+   ```
+2. **「实盘下单」总开关**：每次打开页面默认**关闭**（不持久化）。
+   - **演练（默认关闭）**：卡片显示「演练」角标，所有信号带 `dry_run: true`，接收器只做体检、填数量与核对，不点击任何真实下单或平仓按钮。
+   - **实盘（手动开启）**：卡片显示红色「实盘」角标，信号带 `dry_run: false`，点击「做多 / 做空 / 全平」将立即发送真实信号（无二次确认）。
+
 ## Resources
 
 - [⚡️ Website](https://jesse.trade)

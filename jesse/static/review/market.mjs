@@ -7,56 +7,63 @@
 // yields have no push at all: CNBC's one-minute series and its quote are polled every 15 seconds.
 // The chart behaviour (range linking, price zoom, snapshots) and the overlays (the review page's display settings)
 // are reused from the review/finder modules instead of being reimplemented.
-import { t as createChart } from './lightweight-charts.mjs?v=20261118k';
-import { linkTimeRanges } from './data.mjs?v=20261118k';
-import { enablePriceZoom } from './pricezoom.mjs?v=20261118k';
-import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261118k';
-import { calculateIndicator, formingTail } from './indicators.mjs?v=20261118k';
-import { mountIndicatorEditor } from './controls.mjs?v=20261118k';
-import { legendItems } from './market-legend.mjs?v=20261118k';
+import { t as createChart } from './lightweight-charts.mjs?v=20261118l';
+import { linkTimeRanges } from './data.mjs?v=20261118l';
+import { enablePriceZoom } from './pricezoom.mjs?v=20261118l';
+import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261118l';
+import { calculateIndicator, formingTail } from './indicators.mjs?v=20261118l';
+import { mountIndicatorEditor } from './controls.mjs?v=20261118l';
+import { legendItems } from './market-legend.mjs?v=20261118l';
 import { klineStreamUrl, streamUrl, openTicker, openKlines, openMessages, okxCandleChannels, openOkxKlines,
-  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261118k';
-import { addSnapshotButton, addMaximizeButton, captureCard, openAnnotator, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261118k';
-import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, FIT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261118k';
+  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261118l';
+import { addSnapshotButton, addMaximizeButton, captureCard, openAnnotator, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261118l';
+import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, FIT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261118l';
 import { BINANCE_SOURCE, DAY_BOUNDARY_KEY, DAY_BOUNDARY_UTC8, DEEPCOIN_SOURCE, MARKETS, MARKET_SOURCES, OKX_SOURCE,
   YIELD_SOURCE, YIELD_INSTRUMENTS, DEFAULT_YIELD_SYMBOL, YIELD_POLL_RANGE, aggregateCandles, barOpen, candleRequest,
   cnbcSymbolOf, dayOffsetSeconds, exchangeOf, instrumentName, isYieldSource, marketLabel, marketsOf, mergeYieldBars,
   mergeYieldDailyClose, normalizeDayBoundary, normalizeMarket, normalizeYieldSymbol, parseCnbcBars, parseCnbcQuote,
   parseMarketCandles, restoreDayBoundary, restoreSource, sessionIndicator, sessionTail, signedPoints, sourceLabel,
-  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261118k';
+  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261118l';
 import { BINANCE_FAPI_MAX_LIMIT, BREAKOUT_DAYS, MARKET_KEYS, MARKET_TIMEFRAMES, MAX_BARS, MAX_WATCHLIST, PRODUCT_PAGE, PROXY_CANDLES,
   PROXY_TICKERS, aggregateAnswer, addToWatchlist, breakoutStatus, cnbcChartUrl, cnbcQuoteUrl, defaultSymbolFor, endTimeBefore,
   filterProducts, isBreakoutWatched, klinesUrlFor, mergeCandles, miniTickerStreamUrl, minutesOf, nextTheme, pageSizeOf, parseKlines,
   parseMiniTicker, parseOkxCandles, proxyTickerRows, removeFromWatchlist, moveWatchItem, orderTimeframes,
   resolveTheme, restoreAsideCollapsed, restoreAsideTab, restoreListMarket, restoreSelection, restoreTheme,
   restoreTimeframes, restoreWatchlist, sameWatchItem, shiftLogical, synthesizeBeijingDailyFrom8h, tickerRows,
-  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261118k';
+  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261118l';
 // Candle notes (double-click a bar): the same box, key, 「注」 markers and stored file as the factor finder; the shared
 // module is why a note written on one page shows up on the other.
 import { barLabel, barsFor, createBarNoteBox, createBookPicker, barNoteBody, barNoteKey, barNoteOf, filterNoteRows,
   noteDigest, noteIdentity, noteMarkers, noteRowsFrom, noteSummary, noteTimeText, noteWhere, rememberNote, snapshotOf
-  } from './bar-notes.mjs?v=20261118k';
+  } from './bar-notes.mjs?v=20261118l';
 // The open 备注本 (`storage/labels/<book>.jsonl`): the same notebook as the factor finder, kept in one localStorage key.
-import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261118k';
+import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261118l';
 // The owner's own Deepcoin fills (T-59): 「我的成交」 marks his 开多 / 平多 / 开空 / 平空 on the candles of any crypto
 // source. The instrument mapping, the per-candle buckets, the markers and their line under the chart are pure functions
 // in market-fills.mjs; this page owns the request and the polling.
 import { FILLS_ENDPOINT, FILLS_KEY, FILLS_NOT_CONFIGURED, FILLS_POLL_MS, FILLS_WAIT_ENDPOINT, applyFillsWait,
   bucketFills, configuredOf, fillGroupsText, fillLabelsFit, fillsHave, fillsProgressText, fillsRequest, fillsStatusLine,
   fillsStreamText, fillsWaitBackoff, fillsWaitBody, mergeFillRows, mergeMarkers, parseFills }
-  from './market-fills.mjs?v=20261118k';
+  from './market-fills.mjs?v=20261118l';
 // The 价位 marks (T-62): one small triangle / circle per order at its own average price, drawn as a series primitive so
 // a mark sits on the price instead of under the candle, and switched on / off per timeframe (1h / 4h / 1D start off).
 import { FILL_PRICES_KEY, FillPricesPrimitive, fillArrowMarkers, fillPriceMarksOn, orderMarks, orderMarksText,
-  readFillPrices, toggleFillPrices } from './fill-prices.mjs?v=20261118k';
+  readFillPrices, toggleFillPrices } from './fill-prices.mjs?v=20261118l';
 // Current-candle close countdown (T-64): sits on the price axis right below the 「实时」 label.
-import { CountdownPrimitive } from './bar-countdown.mjs?v=20261118k';
+import { CountdownPrimitive } from './bar-countdown.mjs?v=20261118l';
 // Deepcoin swap positions panel (T-70, T-72): live floating PnL in the bottom-left of the sidebar.
 import {
   POSITIONS_ENDPOINT, POSITIONS_POLL_MS, POSITIONS_TICKER_MS, aggregatePositions, createFillRefreshCoalescer, formatPositionsUpdatedText,
   formatQty, formatSignedPct, formatSignedUsdt, mergeDeepcoinSubscriptionSymbols, positionBase,
   positionsNeedingTickerFallback, summarizePositions,
-} from './market-positions.mjs?v=20261118k';
+} from './market-positions.mjs?v=20261118l';
+// Trade signal panel (T-73): right-column card below positions; relays intents via Jesse backend.
+import {
+  TRADE_CLOCK_SYNC_MS, TRADE_DEBOUNCE_MS, TRADE_DEFAULT_MAX_QTY, TRADE_DEFAULT_QTY, TRADE_ENDPOINTS,
+  TRADE_HEALTH_POLL_MS, TRADE_KEYS, TRADE_LOCK_MS, TRADE_SYMBOL, TRADE_TTL_MS,
+  buildIntentBody, calcClockOffset, computeTradeButtonStates, createDebouncer, describeHealthState,
+  formatTradeStatusText, loadPendingSignals, removePendingSignal, savePendingSignal, stepQty, validateTradeQty,
+} from './market-trade.mjs?v=20261118l';
 
 const $ = id => document.getElementById(id);
 const UP = '#16a082', DOWN = '#dd6070', SCALE_WIDTH = 72;
@@ -2609,6 +2616,422 @@ function onVisibility() {
   // The push stops while the page is hidden (no request in the background) and comes back with the page.
   syncFillsWait();
   loadPositions();
+  loadTradeHealth();
+  reconcilePendingSignals();
+  syncTradeEventsLoop();
+}
+
+// ---- Trade panel (T-73) -----------------------------------------------------
+let tradeConfigured = null; // null = unknown yet, false = unconfigured, true = configured
+let tradeHealth = null;
+let tradeRttMs = null;
+let tradeConsecutiveFailures = 0;
+let tradeClockOffsetMs = 0;
+let tradeLastClockSyncAt = 0;
+let tradeHealthTimer = null;
+let tradeHealthBusy = false;
+let tradeSeq = 0;
+let tradeLiveMode = false; // Always false on page load; NEVER persisted.
+let tradeQty = read(TRADE_KEYS.qty) || TRADE_DEFAULT_QTY;
+let tradeMaxQty = read(TRADE_KEYS.maxQty) || TRADE_DEFAULT_MAX_QTY;
+const tradeLocks = {};
+let tradeLastEid = 0;
+let tradeEventsRunning = false;
+let tradeActiveSignalId = '';
+const tradeUnknownPollers = new Map();
+
+function nextTradeId() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `sig-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function setTradeStatus(text, tone = '') {
+  const el = $('trade-status');
+  if (!el) return;
+  el.textContent = text || '';
+  el.className = `trade-status${tone ? ` ${tone}` : ''}`;
+}
+
+function currentRefPrice() {
+  for (const panel of panels) {
+    if (!panel.empty && Number.isFinite(panel.lastPrice) && panel.lastPrice > 0) {
+      return panel.lastPrice;
+    }
+  }
+  return null;
+}
+
+function paintTradePanel() {
+  const panel = $('trade-panel');
+  if (!panel) return;
+  const loggedIn = Boolean(tokenOf());
+  if (!loggedIn) {
+    panel.hidden = true;
+    return;
+  }
+  panel.hidden = false;
+
+  const unconfEl = $('trade-unconfigured');
+  const bodyEl = $('trade-body');
+  if (tradeConfigured === false) {
+    unconfEl.hidden = false;
+    bodyEl.hidden = true;
+    $('trade-mode-badge').hidden = true;
+    $('trade-health-dot').className = 'trade-dot offline';
+    $('trade-health-text').textContent = '未配置';
+    $('trade-rtt').textContent = '';
+    return;
+  }
+
+  unconfEl.hidden = true;
+  bodyEl.hidden = false;
+  const badge = $('trade-mode-badge');
+  badge.hidden = false;
+  badge.textContent = tradeLiveMode ? '实盘' : '演练';
+  badge.className = `trade-badge ${tradeLiveMode ? 'live' : 'dry'}`;
+
+  const healthDesc = describeHealthState({
+    health: tradeHealth,
+    rttMs: tradeRttMs,
+    consecutiveFailures: tradeConsecutiveFailures,
+  });
+  $('trade-health-dot').className = `trade-dot ${healthDesc.state}`;
+  $('trade-health-text').textContent = healthDesc.label;
+  const rttEl = $('trade-rtt');
+  rttEl.textContent = healthDesc.rttText;
+  rttEl.className = `trade-rtt${healthDesc.rttWarn ? ' warn' : ''}`;
+
+  const qtyInput = $('trade-qty');
+  if (qtyInput && document.activeElement !== qtyInput) qtyInput.value = tradeQty;
+  const maxInput = $('trade-max-qty');
+  if (maxInput && document.activeElement !== maxInput) maxInput.value = tradeMaxQty;
+
+  const validation = validateTradeQty(tradeQty, tradeMaxQty);
+  if (qtyInput) qtyInput.classList.toggle('invalid', !validation.valid);
+
+  const btnStates = computeTradeButtonStates({
+    configured: tradeConfigured === true,
+    loggedIn,
+    health: tradeHealth,
+    rttMs: tradeRttMs,
+    consecutiveFailures: tradeConsecutiveFailures,
+    qtyValidation: validation,
+    locks: tradeLocks,
+    now: Date.now(),
+  });
+  $('trade-long').disabled = btnStates.longDisabled;
+  $('trade-short').disabled = btnStates.shortDisabled;
+  $('trade-close-all').disabled = btnStates.closeAllDisabled;
+}
+
+const sendQtyDebounced = createDebouncer(qtyStr => {
+  sendTradeSignal('set_qty', { qty: qtyStr });
+}, TRADE_DEBOUNCE_MS);
+
+function lockTradeButton(key) {
+  tradeLocks[key] = Date.now() + TRADE_LOCK_MS;
+  paintTradePanel();
+  setTimeout(() => {
+    delete tradeLocks[key];
+    paintTradePanel();
+  }, TRADE_LOCK_MS + 20);
+}
+
+function startUnknownStatusPolling(signalId, dryRun) {
+  if (!signalId || tradeUnknownPollers.has(signalId)) return;
+  let attempts = 0;
+  const timer = setInterval(async () => {
+    attempts += 1;
+    if (attempts > 30 || !tokenOf()) {
+      clearInterval(timer);
+      tradeUnknownPollers.delete(signalId);
+      return;
+    }
+    try {
+      const res = await post(TRADE_ENDPOINTS.status, { id: signalId });
+      if (res?.configured === false) {
+        clearInterval(timer);
+        tradeUnknownPollers.delete(signalId);
+        return;
+      }
+      const st = res?.status;
+      if (st && st !== 'unknown') {
+        if (tradeActiveSignalId === signalId) {
+          const tone = st === 'done' ? 'ok' : (st === 'failed' || st === 'rejected' || st === 'expired' ? 'error' : '');
+          setTradeStatus(formatTradeStatusText(st, res?.detail || res?.reason || '', { dryRun }), tone);
+        }
+        if (st === 'done' || st === 'failed' || st === 'expired' || st === 'cancelled' || st === 'rejected') {
+          removePendingSignal(sessionStorage, signalId);
+          clearInterval(timer);
+          tradeUnknownPollers.delete(signalId);
+          if (st === 'done') loadPositions({ fresh: true });
+        }
+      }
+    } catch { /* keep polling until resolved or max attempts */ }
+  }, 2000);
+  tradeUnknownPollers.set(signalId, timer);
+}
+
+async function reconcilePendingSignals() {
+  if (!tokenOf() || tradeConfigured !== true) return;
+  const pending = loadPendingSignals(sessionStorage);
+  for (const item of pending) {
+    try {
+      const res = await post(TRADE_ENDPOINTS.status, { id: item.id });
+      const st = res?.status;
+      if (st === 'done' || st === 'failed' || st === 'expired' || st === 'cancelled' || st === 'rejected') {
+        removePendingSignal(sessionStorage, item.id);
+        if (tradeActiveSignalId === item.id) {
+          setTradeStatus(formatTradeStatusText(st, res?.detail || res?.reason || ''), st === 'done' ? 'ok' : 'error');
+        }
+        if (st === 'done') loadPositions({ fresh: true });
+      } else if (st === 'unknown' || st === 'queued' || st === 'running') {
+        startUnknownStatusPolling(item.id, !tradeLiveMode);
+      }
+    } catch { /* retry on next health/reconnect */ }
+  }
+}
+
+async function sendTradeSignal(type, { side, qty, maxQty } = {}) {
+  if (!tokenOf() || tradeConfigured !== true) return;
+  const id = nextTradeId();
+  const seq = ++tradeSeq;
+  const dryRun = !tradeLiveMode;
+  const clickedMs = Date.now() + tradeClockOffsetMs;
+  const ttlMs = TRADE_TTL_MS[type] ?? 3000;
+  const body = buildIntentBody({
+    type,
+    id,
+    seq,
+    clickedMs,
+    symbol: TRADE_SYMBOL,
+    side,
+    qty,
+    maxQty,
+    refPrice: type === 'open' ? currentRefPrice() : undefined,
+    dryRun,
+  });
+
+  const trackStatus = type === 'open' || type === 'close_all';
+  if (trackStatus) {
+    tradeActiveSignalId = id;
+    savePendingSignal(sessionStorage, { id, type, ts: clickedMs, ttl_ms: ttlMs });
+    setTradeStatus(formatTradeStatusText('sent', '', { dryRun }));
+  }
+
+  let res = null;
+  while (true) {
+    try {
+      res = await post(TRADE_ENDPOINTS.intent, body);
+      break;
+    } catch {
+      const elapsed = (Date.now() + tradeClockOffsetMs) - clickedMs;
+      if (elapsed < ttlMs) {
+        await new Promise(r => setTimeout(r, 250));
+        continue;
+      }
+      if (trackStatus) {
+        setTradeStatus('状态未知，正在查询', 'warn');
+        startUnknownStatusPolling(id, dryRun);
+      }
+      return;
+    }
+  }
+
+  if (res?.configured === false) {
+    tradeConfigured = false;
+    paintTradePanel();
+    return;
+  }
+
+  if (type === 'set_limit' && !res?.ok) {
+    const serverMax = res?.limits?.max_qty ?? res?.limits?.hard_max_qty;
+    if (serverMax) {
+      tradeMaxQty = String(serverMax);
+      write(TRADE_KEYS.maxQty, tradeMaxQty);
+      paintTradePanel();
+    }
+    setTradeStatus(formatTradeStatusText(res?.status || 'rejected', res?.reason || ''), 'error');
+    return;
+  }
+
+  if (res?.status === 'unknown') {
+    if (trackStatus) {
+      setTradeStatus(formatTradeStatusText('unknown'), 'warn');
+      startUnknownStatusPolling(id, dryRun);
+    }
+    return;
+  }
+
+  if (!res?.ok) {
+    if (trackStatus) removePendingSignal(sessionStorage, id);
+    if (trackStatus || res?.reason) {
+      setTradeStatus(formatTradeStatusText(res?.status || 'rejected', res?.reason || '', { dryRun }), 'error');
+    }
+    return;
+  }
+
+  if (trackStatus) {
+    setTradeStatus(formatTradeStatusText(res?.status || 'queued', '', { dryRun }));
+  }
+}
+
+async function syncTradeEventsLoop() {
+  if (tradeEventsRunning || !tokenOf() || tradeConfigured !== true || document.hidden) return;
+  tradeEventsRunning = true;
+  try {
+    while (tokenOf() && tradeConfigured === true && !document.hidden) {
+      try {
+        const res = await post(TRADE_ENDPOINTS.events, { since: tradeLastEid, wait: 20 });
+        if (res?.configured === false) {
+          tradeConfigured = false;
+          paintTradePanel();
+          break;
+        }
+        if (Number.isFinite(Number(res?.last_eid)) && Number(res.last_eid) > tradeLastEid) {
+          tradeLastEid = Number(res.last_eid);
+        }
+        const events = Array.isArray(res?.events) ? res.events : [];
+        for (const ev of events) {
+          if (Number.isFinite(Number(ev?.eid)) && Number(ev.eid) > tradeLastEid) {
+            tradeLastEid = Number(ev.eid);
+          }
+          const st = ev?.status;
+          if (ev?.id === tradeActiveSignalId) {
+            const tone = st === 'done' ? 'ok' : (st === 'failed' || st === 'expired' || st === 'cancelled' ? 'error' : '');
+            setTradeStatus(formatTradeStatusText(st, ev?.detail || '', { dryRun: !tradeLiveMode }), tone);
+          }
+          if (st === 'done' || st === 'failed' || st === 'expired' || st === 'cancelled') {
+            removePendingSignal(sessionStorage, ev?.id);
+            if (st === 'done') loadPositions({ fresh: true });
+          }
+        }
+        if (res?.offline) await new Promise(r => setTimeout(r, 2000));
+      } catch {
+        await new Promise(r => setTimeout(r, 2000));
+      }
+    }
+  } finally {
+    tradeEventsRunning = false;
+  }
+}
+
+async function loadTradeHealth() {
+  if (!tokenOf()) {
+    tradeConfigured = null;
+    paintTradePanel();
+    return;
+  }
+  if (document.hidden || tradeHealthBusy) return;
+  tradeHealthBusy = true;
+  const sendMs = Date.now();
+  try {
+    const res = await post(TRADE_ENDPOINTS.health, {});
+    const recvMs = Date.now();
+    const clientRtt = recvMs - sendMs;
+    if (res?.configured === false) {
+      tradeConfigured = false;
+      tradeHealth = null;
+      tradeRttMs = null;
+      tradeConsecutiveFailures = 0;
+      paintTradePanel();
+      return;
+    }
+    const wasConfigured = tradeConfigured === true;
+    tradeConfigured = true;
+    tradeHealth = res;
+    tradeRttMs = clientRtt;
+    if (res?.ok === false && res?.reason === 'offline') {
+      tradeConsecutiveFailures += 1;
+    } else {
+      tradeConsecutiveFailures = 0;
+    }
+    if (Number.isFinite(Number(res?.server_ms)) && (tradeLastClockSyncAt === 0 || recvMs - tradeLastClockSyncAt >= TRADE_CLOCK_SYNC_MS)) {
+      tradeClockOffsetMs = calcClockOffset({ serverMs: res.server_ms, clientRecvMs: recvMs, rttMs: clientRtt });
+      tradeLastClockSyncAt = recvMs;
+    }
+    paintTradePanel();
+    if (!wasConfigured) {
+      reconcilePendingSignals();
+      syncTradeEventsLoop();
+    }
+  } catch {
+    tradeConsecutiveFailures += 1;
+    tradeRttMs = Date.now() - sendMs;
+    paintTradePanel();
+  } finally {
+    tradeHealthBusy = false;
+  }
+}
+
+function syncTradeHealthPolling() {
+  if (tradeHealthTimer) clearInterval(tradeHealthTimer);
+  tradeHealthTimer = setInterval(() => loadTradeHealth(), TRADE_HEALTH_POLL_MS);
+}
+
+function bindTradePanel() {
+  const liveSwitch = $('trade-live-switch');
+  if (liveSwitch) {
+    liveSwitch.checked = false; // Always OFF on page load
+    liveSwitch.onchange = () => {
+      tradeLiveMode = Boolean(liveSwitch.checked);
+      paintTradePanel();
+    };
+  }
+  const updateQty = nextVal => {
+    tradeQty = String(nextVal);
+    const v = validateTradeQty(tradeQty, tradeMaxQty);
+    if (v.valid) {
+      write(TRADE_KEYS.qty, v.qtyStr);
+      sendQtyDebounced.call(v.qtyStr);
+    } else {
+      sendQtyDebounced.cancel();
+    }
+    paintTradePanel();
+  };
+  $('trade-qty-dec').onclick = () => {
+    const next = stepQty(tradeQty, -1);
+    $('trade-qty').value = next;
+    updateQty(next);
+  };
+  $('trade-qty-inc').onclick = () => {
+    const next = stepQty(tradeQty, 1);
+    $('trade-qty').value = next;
+    updateQty(next);
+  };
+  $('trade-qty').oninput = () => updateQty($('trade-qty').value);
+  $('trade-max-qty').onchange = () => {
+    const raw = $('trade-max-qty').value.trim();
+    const v = validateTradeQty(raw, raw);
+    if (!v.valid || !v.maxQtyStr) {
+      $('trade-max-qty').classList.add('invalid');
+      setTradeStatus('单笔上限格式无效', 'error');
+      return;
+    }
+    $('trade-max-qty').classList.remove('invalid');
+    tradeMaxQty = v.maxQtyStr;
+    write(TRADE_KEYS.maxQty, tradeMaxQty);
+    paintTradePanel();
+    sendTradeSignal('set_limit', { maxQty: tradeMaxQty });
+  };
+  $('trade-long').onclick = () => {
+    const v = validateTradeQty(tradeQty, tradeMaxQty);
+    if (!v.valid) return;
+    lockTradeButton('long');
+    sendTradeSignal('open', { side: 'long', qty: v.qtyStr });
+  };
+  $('trade-short').onclick = () => {
+    const v = validateTradeQty(tradeQty, tradeMaxQty);
+    if (!v.valid) return;
+    lockTradeButton('short');
+    sendTradeSignal('open', { side: 'short', qty: v.qtyStr });
+  };
+  $('trade-close-all').onclick = () => {
+    lockTradeButton('close_all');
+    sendTradeSignal('close_all');
+  };
 }
 
 function applyTheme() {
@@ -2701,5 +3124,6 @@ function start() {
   render();
   syncPolling(); syncTickerPolling(); syncBreakoutPolling();
   loadPositions(); syncPositionsPolling();
+  bindTradePanel(); loadTradeHealth(); syncTradeHealthPolling();
 }
 start();

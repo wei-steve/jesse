@@ -1,0 +1,332 @@
+// Trade panel pure helpers for the 看行情 page (T-73).
+// No DOM, no fetch: tests/review-market-trade.test.mjs runs every function here directly with node.
+
+export const TRADE_ENDPOINTS = {
+  health: '/review/market/trade/health',
+  intent: '/review/market/trade/intent',
+  status: '/review/market/trade/status',
+  events: '/review/market/trade/events',
+};
+
+export const TRADE_KEYS = {
+  qty: 'jesse.market.trade.qty.v1',
+  maxQty: 'jesse.market.trade.maxQty.v1',
+};
+
+// sessionStorage holds ONLY {id, type, ts, ttl_ms} for in-flight signals — never account or position data.
+export const TRADE_PENDING_KEY = 'jesse.market.trade.pending.v1';
+
+export const TRADE_SYMBOL = 'BTCUSDT';
+export const TRADE_QTY_STEP = '0.001';
+export const TRADE_QTY_MIN = '0.001';
+export const TRADE_DEFAULT_QTY = '0.001';
+export const TRADE_DEFAULT_MAX_QTY = '0.3';
+
+export const TRADE_HEALTH_POLL_MS = 3000;
+export const TRADE_CLOCK_SYNC_MS = 60000;
+export const TRADE_RTT_LIMIT_MS = 1500;
+export const TRADE_DEBOUNCE_MS = 400;
+export const TRADE_LOCK_MS = 1000;
+export const TRADE_PENDING_MAX_AGE_MS = 5 * 60 * 1000;
+
+export const TRADE_TTL_MS = {
+  open: 3000,
+  set_qty: 10000,
+  close_all: 5000,
+  set_limit: 10000,
+};
+
+const SCALE = 6;
+const SCALE_FACTOR = 1_000_000;
+
+/**
+ * Parse a non-negative decimal string or number into an integer scaled by 10^6, or null if invalid.
+ * Avoids IEEE-754 float drift for inputs like `0.1 + 0.2`.
+ */
+export function parseDecimalScaled(value) {
+  if (value === null || value === undefined || typeof value === 'boolean') return null;
+  const raw = String(value).trim();
+  if (!/^\d+(?:\.\d+)?$/.test(raw)) return null;
+  const [whole, frac = ''] = raw.split('.');
+  if (frac.length > SCALE) return null;
+  const padded = frac.padEnd(SCALE, '0');
+  const scaled = Number(whole) * SCALE_FACTOR + Number(padded);
+  return Number.isSafeInteger(scaled) ? scaled : null;
+}
+
+/** Format a scaled integer back to a clean decimal string without trailing zeros. */
+export function formatScaledDecimal(scaled) {
+  if (!Number.isSafeInteger(scaled) || scaled < 0) return '';
+  const whole = Math.floor(scaled / SCALE_FACTOR);
+  const frac = scaled % SCALE_FACTOR;
+  if (frac === 0) return String(whole);
+  const fracStr = String(frac).padStart(SCALE, '0').replace(/0+$/, '');
+  return `${whole}.${fracStr}`;
+}
+
+/** Adjust `currentValue` by `deltaSteps * step`, clamping to `>= min`. Uses exact decimal arithmetic. */
+export function stepQty(currentValue, deltaSteps, { step = TRADE_QTY_STEP, min = TRADE_QTY_MIN } = {}) {
+  const stepScaled = parseDecimalScaled(step) ?? 1000;
+  const minScaled = parseDecimalScaled(min) ?? 1000;
+  const curScaled = parseDecimalScaled(currentValue);
+  const base = curScaled === null || curScaled < minScaled ? minScaled : curScaled;
+  const next = Math.max(minScaled, base + Number(deltaSteps || 0) * stepScaled);
+  return formatScaledDecimal(next);
+}
+
+/** Validate `qtyValue` against `min` (`0.001`) and `maxQtyValue` (`0.3` default). */
+export function validateTradeQty(qtyValue, maxQtyValue = TRADE_DEFAULT_MAX_QTY, { min = TRADE_QTY_MIN } = {}) {
+  const qtyScaled = parseDecimalScaled(qtyValue);
+  const maxScaled = parseDecimalScaled(maxQtyValue);
+  const minScaled = parseDecimalScaled(min) ?? 1000;
+
+  if (qtyScaled === null || qtyScaled < minScaled) {
+    return {
+      valid: false,
+      overLimit: false,
+      qtyStr: null,
+      maxQtyStr: maxScaled !== null && maxScaled > 0 ? formatScaledDecimal(maxScaled) : null,
+      reason: 'qty_invalid',
+    };
+  }
+  if (maxScaled === null || maxScaled <= 0) {
+    return {
+      valid: false,
+      overLimit: false,
+      qtyStr: formatScaledDecimal(qtyScaled),
+      maxQtyStr: null,
+      reason: 'qty_invalid',
+    };
+  }
+  const overLimit = qtyScaled > maxScaled;
+  return {
+    valid: !overLimit,
+    overLimit,
+    qtyStr: formatScaledDecimal(qtyScaled),
+    maxQtyStr: formatScaledDecimal(maxScaled),
+    reason: overLimit ? 'qty_over_limit' : '',
+  };
+}
+
+/** Compute `serverMs - localTime` offset in ms, correcting for half of RTT. */
+export function calcClockOffset({ serverMs, clientRecvMs, rttMs = 0 }) {
+  const s = Number(serverMs);
+  const r = Number(clientRecvMs);
+  const rtt = Number(rttMs);
+  if (!Number.isFinite(s) || !Number.isFinite(r)) return 0;
+  const halfRtt = Number.isFinite(rtt) && rtt > 0 ? rtt / 2 : 0;
+  return Math.round(s - (r - halfRtt));
+}
+
+/** Determine whether `做多` / `做空` / `全平` buttons should be disabled. */
+export function computeTradeButtonStates({
+  configured = false,
+  loggedIn = false,
+  health = null,
+  rttMs = null,
+  consecutiveFailures = 0,
+  qtyValidation = { valid: false },
+  locks = {},
+  now = Date.now(),
+} = {}) {
+  const baseReady = Boolean(configured && loggedIn);
+  const rttOk = rttMs === null || rttMs === undefined || (Number.isFinite(Number(rttMs)) && Number(rttMs) <= TRADE_RTT_LIMIT_MS);
+  const healthOk = Boolean(health?.ok) && rttOk && consecutiveFailures < 2;
+  const openReady = baseReady && healthOk && Boolean(qtyValidation?.valid);
+
+  const isLocked = key => Number(locks?.[key] || 0) > now;
+
+  return {
+    longDisabled: !openReady || isLocked('long'),
+    shortDisabled: !openReady || isLocked('short'),
+    // Contract §5b.6: 全平 is always clickable when logged in & configured, even on slow/offline health.
+    closeAllDisabled: !baseReady || isLocked('close_all'),
+    healthOk,
+  };
+}
+
+/** Describe health lamp state & label for the trade card header. */
+export function describeHealthState({ health = null, rttMs = null, consecutiveFailures = 0 } = {}) {
+  const rttNum = rttMs === null || rttMs === undefined ? null : Number(rttMs);
+  const rttText = Number.isFinite(rttNum) && rttNum >= 0 ? `往返 ${Math.round(rttNum)} ms` : '往返 — ms';
+  const rttWarn = Number.isFinite(rttNum) && rttNum > TRADE_RTT_LIMIT_MS;
+
+  if (!health || consecutiveFailures >= 2 || health.reason === 'offline') {
+    return { state: 'offline', label: '离线', rttText, rttWarn: true };
+  }
+  if (health.chrome === false) {
+    return { state: 'unhealthy', label: '调试 Chrome 未连', rttText, rttWarn };
+  }
+  if (health.page_ok === false) {
+    return { state: 'unhealthy', label: '页面体检未过', rttText, rttWarn };
+  }
+  if (!health.ok) {
+    return { state: 'unhealthy', label: '未就绪', rttText, rttWarn };
+  }
+  if (rttWarn) {
+    return { state: 'warn', label: '在线（延迟高）', rttText, rttWarn: true };
+  }
+  return { state: 'online', label: '在线', rttText, rttWarn: false };
+}
+
+/** Create a trailing debouncer with injectable timers for unit tests. */
+export function createDebouncer(fn, delayMs = TRADE_DEBOUNCE_MS, timers = globalThis) {
+  const setT = timers.setTimeout ?? globalThis.setTimeout;
+  const clearT = timers.clearTimeout ?? globalThis.clearTimeout;
+  let handle = null;
+  let lastArgs = null;
+
+  const cancel = () => {
+    if (handle !== null) {
+      clearT(handle);
+      handle = null;
+    }
+  };
+
+  const call = (...args) => {
+    lastArgs = args;
+    cancel();
+    handle = setT(() => {
+      handle = null;
+      const runArgs = lastArgs;
+      lastArgs = null;
+      fn(...runArgs);
+    }, delayMs);
+  };
+
+  const flush = () => {
+    if (handle === null) return;
+    cancel();
+    const runArgs = lastArgs ?? [];
+    lastArgs = null;
+    fn(...runArgs);
+  };
+
+  return { call, cancel, flush };
+}
+
+/** Build the JSON body for `POST /review/market/trade/intent`. */
+export function buildIntentBody({
+  type,
+  id,
+  seq = 0,
+  clickedMs,
+  symbol = TRADE_SYMBOL,
+  side,
+  qty,
+  maxQty,
+  refPrice,
+  dryRun = true,
+}) {
+  const body = {
+    type: String(type),
+    id: String(id),
+    seq: Number(seq) || 0,
+    clicked_ms: Math.round(Number(clickedMs)),
+    symbol: String(symbol || TRADE_SYMBOL).toUpperCase(),
+    dry_run: Boolean(dryRun),
+  };
+  if (type === 'open' || type === 'set_qty') {
+    body.qty = String(qty);
+  }
+  if (type === 'open') {
+    body.side = String(side);
+    const ref = Number(refPrice);
+    if (Number.isFinite(ref) && ref > 0) body.ref_price = ref;
+  }
+  if (type === 'set_limit') {
+    body.max_qty = String(maxQty);
+  }
+  return body;
+}
+
+const REASON_LABELS = {
+  too_slow: '网络太慢，未下单',
+  rate_limited: '已达每分钟 3 单上限',
+  qty_over_limit: '数量超过单笔上限',
+  qty_invalid: '数量格式或步长无效',
+  symbol_not_allowed: '仅支持 BTCUSDT',
+  unhealthy: '下单器未就绪（Chrome 或页面体检未过）',
+  disabled: '下单器已禁用',
+  offline: '下单器离线',
+  timeout: '请求超时',
+  expired: '信号已过期，未下单',
+  bad_sig: '签名校验失败',
+  stale_ts: '时钟偏差过大',
+};
+
+/** Translate Contract §3 / §5b rejection or failure reason into Chinese. */
+export function formatTradeReason(reason) {
+  const key = String(reason || '').trim();
+  if (!key) return '';
+  return REASON_LABELS[key] || key;
+}
+
+const STATUS_LABELS = {
+  sent: '已发送',
+  queued: '已接收',
+  duplicate: '已接收（去重）',
+  running: '执行中',
+  done: '已成交',
+  failed: '失败',
+  rejected: '已拒绝',
+  expired: '已过期',
+  cancelled: '已取消',
+  unknown: '状态未知，请到 Deepcoin 确认',
+};
+
+/** Format a status bar message for a signal status + optional reason/detail. */
+export function formatTradeStatusText(status, reason = '', { dryRun = false } = {}) {
+  const base = STATUS_LABELS[status] || String(status || '');
+  const prefix = dryRun && status === 'done' ? '演练完成' : base;
+  const reasonText = formatTradeReason(reason);
+  if (!reasonText) return prefix;
+  return `${prefix}：${reasonText}`;
+}
+
+/** Drop expired or invalid entries from the pending signal list (which stores only id, type, ts, ttl_ms). */
+export function prunePendingSignals(list, now = Date.now(), maxAgeMs = TRADE_PENDING_MAX_AGE_MS) {
+  if (!Array.isArray(list)) return [];
+  return list
+    .filter(item => item && typeof item.id === 'string' && item.id && Number.isFinite(Number(item.ts)))
+    .filter(item => now - Number(item.ts) <= maxAgeMs)
+    .map(item => ({
+      id: item.id,
+      type: String(item.type || 'open'),
+      ts: Number(item.ts),
+      ttl_ms: Number(item.ttl_ms) || TRADE_TTL_MS.open,
+    }));
+}
+
+export function loadPendingSignals(storage, now = Date.now()) {
+  try {
+    const raw = storage?.getItem(TRADE_PENDING_KEY);
+    if (!raw) return [];
+    return prunePendingSignals(JSON.parse(raw), now);
+  } catch {
+    return [];
+  }
+}
+
+export function savePendingSignal(storage, entry, now = Date.now()) {
+  const list = loadPendingSignals(storage, now).filter(item => item.id !== entry.id);
+  list.push({
+    id: String(entry.id),
+    type: String(entry.type || 'open'),
+    ts: Number(entry.ts) || now,
+    ttl_ms: Number(entry.ttl_ms) || TRADE_TTL_MS.open,
+  });
+  try {
+    storage?.setItem(TRADE_PENDING_KEY, JSON.stringify(list));
+  } catch { /* ignore storage quota errors */ }
+  return list;
+}
+
+export function removePendingSignal(storage, id, now = Date.now()) {
+  const list = loadPendingSignals(storage, now).filter(item => item.id !== id);
+  try {
+    if (list.length) storage?.setItem(TRADE_PENDING_KEY, JSON.stringify(list));
+    else storage?.removeItem(TRADE_PENDING_KEY);
+  } catch { /* ignore */ }
+  return list;
+}

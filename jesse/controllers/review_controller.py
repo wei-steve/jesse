@@ -1,3 +1,4 @@
+import asyncio
 import base64
 import binascii
 import json
@@ -12,7 +13,7 @@ from fastapi import APIRouter, Body, Depends
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from jesse.services import deepcoin_private, deepcoin_stream, market_sources
+from jesse.services import deepcoin_private, deepcoin_stream, market_sources, trade_signal
 from jesse.services.auth import require_auth
 
 router = APIRouter(prefix="/review", tags=["Review"], dependencies=[Depends(require_auth)])
@@ -426,6 +427,59 @@ async def market_fills_wait(request_json: MarketFillsWaitJson) -> JSONResponse:
                              'stream': {**deepcoin_stream.status(), 'reason': '未配置 Deepcoin API'}})
     fills, current = await deepcoin_stream.wait_fills(inst_id, after)
     return JSONResponse({'seq': current, 'fills': fills, 'stream': deepcoin_stream.status()})
+
+
+class TradeIntentJson(BaseModel):
+    """Intent payload from 看行情 trade panel (`POST /review/market/trade/intent`)."""
+    type: str
+    id: str
+    seq: int = 0
+    clicked_ms: Union[int, float]
+    symbol: str
+    side: Optional[str] = None
+    qty: Optional[Union[str, int, float]] = None
+    max_qty: Optional[Union[str, int, float]] = None
+    ref_price: Optional[Union[int, float]] = None
+    dry_run: bool = True
+
+
+class TradeStatusJson(BaseModel):
+    """Status query payload (`POST /review/market/trade/status`)."""
+    id: str
+
+
+class TradeEventsJson(BaseModel):
+    """Long-poll events payload (`POST /review/market/trade/events`)."""
+    since: Union[int, float, str] = 0
+    wait: Union[int, float, str] = 20
+
+
+@router.post('/market/trade/health')
+def market_trade_health() -> JSONResponse:
+    """Forward receiver `/health` with 1s backend cache, or `{configured: false}` / `{ok: false, reason: 'offline'}`."""
+    return JSONResponse(trade_signal.get_health())
+
+
+@router.post('/market/trade/intent')
+def market_trade_intent(request_json: TradeIntentJson) -> JSONResponse:
+    """Validate, apply Contract §5b timestamp/TTL rules, HMAC-sign, and relay signal to local receiver."""
+    payload = request_json.model_dump() if hasattr(request_json, 'model_dump') else request_json.dict()
+    return JSONResponse(trade_signal.send_intent(payload))
+
+
+@router.post('/market/trade/status')
+def market_trade_status(request_json: TradeStatusJson) -> JSONResponse:
+    """Query receiver `/signal/status?id=...`."""
+    return JSONResponse(trade_signal.get_status(request_json.id))
+
+
+@router.post('/market/trade/events')
+async def market_trade_events(request_json: Optional[TradeEventsJson] = Body(default=None)) -> JSONResponse:
+    """Long-poll receiver `/signal/events` (up to wait=20s) without blocking the event loop."""
+    since = request_json.since if request_json else 0
+    wait = request_json.wait if request_json else 20
+    answer = await asyncio.to_thread(trade_signal.get_events, since, wait)
+    return JSONResponse(answer)
 
 
 def bar_entry(row: dict) -> dict:
