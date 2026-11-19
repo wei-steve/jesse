@@ -7,7 +7,8 @@ import { klinesUrl, endTimeBefore, parseKlines, mergeCandles, parseMiniTicker,
   aggregateAnswer, tickerRows, proxyTickerRows, orderProducts, filterProducts, pageSizeOf, sameWatchItem, OKX_LIMIT,
   OKX_HISTORY_LIMIT, cnbcChartUrl, cnbcQuoteUrl, MARKET_TIMEFRAMES, minutesOf, synthesizeBeijingDailyFrom8h,
   PRODUCT_PAGE, DEFAULT_WATCHLIST, DEFAULT_TIMEFRAMES, KLINE_LIMIT, MAX_BARS, MAX_WATCHLIST, MARKET_KEYS,
-  THEME_MODES, DEFAULT_THEME, restoreTheme, resolveTheme, nextTheme } from
+  THEME_MODES, DEFAULT_THEME, restoreTheme, resolveTheme, nextTheme,
+  BREAKOUT_DAYS, breakoutStatus, isBreakoutWatched } from
   '../jesse/static/review/market-data.mjs';
 import { DEFAULT_YIELD_SYMBOLS, normalizeSymbol } from '../jesse/static/review/market-sources.mjs';
 import { chartHeightOf, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, CHART_HEIGHT_KEY } from '../jesse/static/review/finder-data.mjs';
@@ -545,4 +546,64 @@ test('nextTheme cycles light -> dark -> system -> light', () => {
   assert.equal(nextTheme('dark'), 'system');
   assert.equal(nextTheme('system'), 'light');
   assert.equal(nextTheme('invalid'), 'dark');
+});
+
+// --- Cross-market breakout badge (T-67) ---------------------------------------------------------------------------
+
+function makeDailyBars(count, base = 100) {
+  const start = 1700000000;
+  return Array.from({ length: count }, (_, index) => ({
+    time: start + index * 86400,
+    high: base + 5 + (index % 3),
+    low: base - 5 - (index % 2),
+    close: base + (index % 2),
+  }));
+}
+
+test('BREAKOUT_DAYS is 60 and isBreakoutWatched matches QQQUSDT perpetual and all US yields', () => {
+  assert.equal(BREAKOUT_DAYS, 60);
+  assert.equal(isBreakoutWatched({ source: 'binance', market: 'swap', symbol: 'QQQUSDT' }), true);
+  assert.equal(isBreakoutWatched({ source: 'us-yields', market: null, symbol: 'US10Y' }), true);
+  assert.equal(isBreakoutWatched({ source: 'us-yields', market: null, symbol: 'US02Y' }), true);
+  assert.equal(isBreakoutWatched({ source: 'binance', market: 'swap', symbol: 'BTCUSDT' }), false);
+  assert.equal(isBreakoutWatched({ source: 'binance', market: 'spot', symbol: 'QQQUSDT' }), false);
+  assert.equal(isBreakoutWatched({ source: 'okx', market: 'swap', symbol: 'QQQ-USDT-SWAP' }), false);
+  assert.equal(isBreakoutWatched(null), false);
+});
+
+test('breakoutStatus detects new high, new low, in-range, and exact boundary equality', () => {
+  const bars = makeDailyBars(65, 100);
+  // Window is the 60 closed bars before the trailing unclosed bar: indices 4..63.
+  bars[10].high = 120;
+  bars[25].low = 80;
+  assert.deepEqual(breakoutStatus(bars, 120.01), { state: 'high', level: 120, since: bars[10].time });
+  assert.deepEqual(breakoutStatus(bars, 79.99), { state: 'low', level: 80, since: bars[25].time });
+  assert.deepEqual(breakoutStatus(bars, 105), { state: 'none' });
+  // Exact equality with high/low does not count as a breakout.
+  assert.deepEqual(breakoutStatus(bars, 120), { state: 'none' });
+  assert.deepEqual(breakoutStatus(bars, 80), { state: 'none' });
+  assert.deepEqual(breakoutStatus(bars, NaN), { state: 'none' });
+});
+
+test('breakoutStatus excludes the trailing unclosed bar and respects the 60-bar window', () => {
+  const bars = makeDailyBars(70, 100);
+  // Older bar outside the 60-day window (index 0) had an extreme high, which should be ignored.
+  bars[0].high = 999;
+  // Last bar (index 69) is today's forming/unclosed bar and must be excluded.
+  bars[69].high = 500;
+  bars[69].low = 10;
+  bars[20].high = 115;
+  assert.deepEqual(breakoutStatus(bars, 116), { state: 'high', level: 115, since: bars[20].time });
+});
+
+test('breakoutStatus handles insufficient history (<20 vs 20..59 closed bars) and close-only yield bars', () => {
+  // 20 bars total -> 19 closed after dropping the trailing unclosed bar -> none.
+  assert.deepEqual(breakoutStatus(makeDailyBars(20, 100), 200), { state: 'none' });
+  // 21 bars total -> 20 closed -> evaluates on those 20 bars.
+  const partial = makeDailyBars(21, 100).map(({ time, close }) => ({ time, close }));
+  partial[5].close = 4.512;
+  assert.deepEqual(breakoutStatus(partial, 4.6, 60), { state: 'none' });
+  const yieldBars = Array.from({ length: 25 }, (_, i) => ({ time: 1700000000 + i * 86400, close: 4.0 + i * 0.01 }));
+  yieldBars[10].close = 4.512;
+  assert.deepEqual(breakoutStatus(yieldBars, 4.52), { state: 'high', level: 4.512, since: yieldBars[10].time });
 });

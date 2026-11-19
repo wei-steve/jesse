@@ -4,7 +4,7 @@
 // No DOM, no fetch, no websocket: tests/review-market-data.test.mjs runs every function in this file with node.
 import { BINANCE_SOURCE, DEFAULT_MARKET, DEFAULT_SOURCE, DEFAULT_YIELD_SYMBOLS, OKX_SOURCE, YIELD_SOURCE, MARKETS,
   aggregateCandles, barOpen, candleRequest, defaultSymbolOf, migrateSource, normalizeMarket, normalizeSymbol,
-  symbolOf } from './market-sources.mjs?v=20261118f';
+  symbolOf } from './market-sources.mjs?v=20261118g';
 
 // Binance USDTⓈ-M futures, public and CORS-open (`access-control-allow-origin: *`), so the browser talks to the
 // exchange directly: any USDT perpetual can be watched, nothing has to be imported into Jesse's database and no
@@ -526,3 +526,46 @@ export function nextTheme(mode) {
  * number of new bars — that is what keeps the picture from jumping when an earlier page lands.
  */
 export const shiftLogical = (range, added) => (range ? { from: range.from + added, to: range.to + added } : null);
+
+// --- Cross-market breakout badge ----------------------------------------------------------------------------------
+
+export const BREAKOUT_DAYS = 60;
+const BREAKOUT_MIN_BARS = 20;
+
+/** Whether a watchlist row shows the N-day high/low breakout badge (QQQ perpetual and all US treasury yields). */
+export function isBreakoutWatched(item) {
+  if (!item) return false;
+  if (item.source === YIELD_SOURCE) return true;
+  return item.source === BINANCE_SOURCE && (item.market ?? DEFAULT_MARKET) === 'swap' && item.symbol === 'QQQUSDT';
+}
+
+/**
+ * Evaluates whether `price` breaks above the highest high or below the lowest low of the last `days` closed daily
+ * bars. The trailing bar of `dailyBars` is always dropped as today's unclosed/forming bar; bars without `high`/`low`
+ * (e.g. close-only yield series) fall back to `close`. Fewer than 20 closed bars yields `{state:'none'}`.
+ */
+export function breakoutStatus(dailyBars, price, days = BREAKOUT_DAYS) {
+  if (!Number.isFinite(price)) return { state: 'none' };
+  const n = Number.isInteger(days) && days > 0 ? days : BREAKOUT_DAYS;
+  const closed = Array.isArray(dailyBars) ? dailyBars.slice(0, -1) : [];
+  const valid = [];
+  for (const bar of closed) {
+    if (!bar || !Number.isFinite(bar.time)) continue;
+    const close = Number(bar.close);
+    const high = bar.high != null && bar.high !== '' ? Number(bar.high) : close;
+    const low = bar.low != null && bar.low !== '' ? Number(bar.low) : close;
+    if (!Number.isFinite(high) || !Number.isFinite(low)) continue;
+    valid.push({ time: bar.time, high, low });
+  }
+  if (valid.length < Math.min(BREAKOUT_MIN_BARS, n)) return { state: 'none' };
+  const window = valid.slice(-n);
+  let maxHigh = -Infinity, highSince = null;
+  let minLow = Infinity, lowSince = null;
+  for (const bar of window) {
+    if (bar.high > maxHigh) { maxHigh = bar.high; highSince = bar.time; }
+    if (bar.low < minLow) { minLow = bar.low; lowSince = bar.time; }
+  }
+  if (price > maxHigh) return { state: 'high', level: maxHigh, since: highSince };
+  if (price < minLow) return { state: 'low', level: minLow, since: lowSince };
+  return { state: 'none' };
+}
