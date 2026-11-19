@@ -7,55 +7,56 @@
 // yields have no push at all: CNBC's one-minute series and its quote are polled every 15 seconds.
 // The chart behaviour (range linking, price zoom, snapshots) and the overlays (the review page's display settings)
 // are reused from the review/finder modules instead of being reimplemented.
-import { t as createChart } from './lightweight-charts.mjs?v=20261118h';
-import { linkTimeRanges } from './data.mjs?v=20261118h';
-import { enablePriceZoom } from './pricezoom.mjs?v=20261118h';
-import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261118h';
-import { calculateIndicator, formingTail } from './indicators.mjs?v=20261118h';
-import { mountIndicatorEditor } from './controls.mjs?v=20261118h';
-import { legendItems } from './market-legend.mjs?v=20261118h';
+import { t as createChart } from './lightweight-charts.mjs?v=20261118i';
+import { linkTimeRanges } from './data.mjs?v=20261118i';
+import { enablePriceZoom } from './pricezoom.mjs?v=20261118i';
+import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261118i';
+import { calculateIndicator, formingTail } from './indicators.mjs?v=20261118i';
+import { mountIndicatorEditor } from './controls.mjs?v=20261118i';
+import { legendItems } from './market-legend.mjs?v=20261118i';
 import { klineStreamUrl, streamUrl, openTicker, openKlines, openMessages, okxCandleChannels, openOkxKlines,
-  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261118h';
-import { addSnapshotButton, addMaximizeButton, captureCard, openAnnotator, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261118h';
-import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, FIT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261118h';
+  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261118i';
+import { addSnapshotButton, addMaximizeButton, captureCard, openAnnotator, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261118i';
+import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, FIT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261118i';
 import { BINANCE_SOURCE, DAY_BOUNDARY_KEY, DAY_BOUNDARY_UTC8, DEEPCOIN_SOURCE, MARKETS, MARKET_SOURCES, OKX_SOURCE,
   YIELD_SOURCE, YIELD_INSTRUMENTS, DEFAULT_YIELD_SYMBOL, YIELD_POLL_RANGE, aggregateCandles, barOpen, candleRequest,
   cnbcSymbolOf, dayOffsetSeconds, exchangeOf, instrumentName, isYieldSource, marketLabel, marketsOf, mergeYieldBars,
   mergeYieldDailyClose, normalizeDayBoundary, normalizeMarket, normalizeYieldSymbol, parseCnbcBars, parseCnbcQuote,
   parseMarketCandles, restoreDayBoundary, restoreSource, sessionIndicator, sessionTail, signedPoints, sourceLabel,
-  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261118h';
+  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261118i';
 import { BINANCE_FAPI_MAX_LIMIT, BREAKOUT_DAYS, MARKET_KEYS, MARKET_TIMEFRAMES, MAX_BARS, MAX_WATCHLIST, PRODUCT_PAGE, PROXY_CANDLES,
   PROXY_TICKERS, aggregateAnswer, addToWatchlist, breakoutStatus, cnbcChartUrl, cnbcQuoteUrl, defaultSymbolFor, endTimeBefore,
   filterProducts, isBreakoutWatched, klinesUrlFor, mergeCandles, miniTickerStreamUrl, minutesOf, nextTheme, pageSizeOf, parseKlines,
   parseMiniTicker, parseOkxCandles, proxyTickerRows, removeFromWatchlist, moveWatchItem, orderTimeframes,
   resolveTheme, restoreAsideCollapsed, restoreAsideTab, restoreListMarket, restoreSelection, restoreTheme,
   restoreTimeframes, restoreWatchlist, sameWatchItem, shiftLogical, synthesizeBeijingDailyFrom8h, tickerRows,
-  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261118h';
+  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261118i';
 // Candle notes (double-click a bar): the same box, key, 「注」 markers and stored file as the factor finder; the shared
 // module is why a note written on one page shows up on the other.
 import { barLabel, barsFor, createBarNoteBox, createBookPicker, barNoteBody, barNoteKey, barNoteOf, filterNoteRows,
   noteDigest, noteIdentity, noteMarkers, noteRowsFrom, noteSummary, noteTimeText, noteWhere, rememberNote, snapshotOf
-  } from './bar-notes.mjs?v=20261118h';
+  } from './bar-notes.mjs?v=20261118i';
 // The open 备注本 (`storage/labels/<book>.jsonl`): the same notebook as the factor finder, kept in one localStorage key.
-import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261118h';
+import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261118i';
 // The owner's own Deepcoin fills (T-59): 「我的成交」 marks his 开多 / 平多 / 开空 / 平空 on the candles of any crypto
 // source. The instrument mapping, the per-candle buckets, the markers and their line under the chart are pure functions
 // in market-fills.mjs; this page owns the request and the polling.
 import { FILLS_ENDPOINT, FILLS_KEY, FILLS_NOT_CONFIGURED, FILLS_POLL_MS, FILLS_WAIT_ENDPOINT, applyFillsWait,
   bucketFills, configuredOf, fillGroupsText, fillLabelsFit, fillsHave, fillsProgressText, fillsRequest, fillsStatusLine,
   fillsStreamText, fillsWaitBackoff, fillsWaitBody, mergeFillRows, mergeMarkers, parseFills }
-  from './market-fills.mjs?v=20261118h';
+  from './market-fills.mjs?v=20261118i';
 // The 价位 marks (T-62): one small triangle / circle per order at its own average price, drawn as a series primitive so
 // a mark sits on the price instead of under the candle, and switched on / off per timeframe (1h / 4h / 1D start off).
 import { FILL_PRICES_KEY, FillPricesPrimitive, fillArrowMarkers, fillPriceMarksOn, orderMarks, orderMarksText,
-  readFillPrices, toggleFillPrices } from './fill-prices.mjs?v=20261118h';
+  readFillPrices, toggleFillPrices } from './fill-prices.mjs?v=20261118i';
 // Current-candle close countdown (T-64): sits on the price axis right below the 「实时」 label.
-import { CountdownPrimitive } from './bar-countdown.mjs?v=20261118h';
-// Deepcoin swap positions panel (T-70): live floating PnL in the bottom-left of the sidebar.
+import { CountdownPrimitive } from './bar-countdown.mjs?v=20261118i';
+// Deepcoin swap positions panel (T-70, T-72): live floating PnL in the bottom-left of the sidebar.
 import {
-  POSITIONS_ENDPOINT, POSITIONS_POLL_MS, POSITIONS_TICKER_MS, formatQty, formatSignedPct, formatSignedUsdt,
-  missingQuoteInstIds, positionBase, summarizePositions,
-} from './market-positions.mjs?v=20261118h';
+  POSITIONS_ENDPOINT, POSITIONS_POLL_MS, POSITIONS_TICKER_MS, createFillRefreshCoalescer, formatPositionsUpdatedText,
+  formatQty, formatSignedPct, formatSignedUsdt, mergeDeepcoinSubscriptionSymbols, positionBase,
+  positionsNeedingTickerFallback, summarizePositions,
+} from './market-positions.mjs?v=20261118i';
 
 const $ = id => document.getElementById(id);
 const UP = '#16a082', DOWN = '#dd6070', SCALE_WIDTH = 72;
@@ -200,9 +201,10 @@ const breakoutCache = new Map();
 let breakoutTimer = null, breakoutLastAt = 0, breakoutVersion = 0;
 // The product list of the venue on screen: `[{symbol, last, change, quoteVolume}]`, biggest turnover first.
 let productRows = [], productShown = PRODUCT_PAGE, productQuery = '', productError = '', productVenue = '';
-// Deepcoin positions panel (T-70): refreshed every 5s when logged in & configured; PnL recalculates on quote updates.
-let positionsConfigured = false, positionRows = [], positionTickers = new Map(), positionError = '';
-let positionsTimer = null, positionsBusy = false, lastPositionTickerAt = 0;
+// Deepcoin positions panel (T-70, T-72): refreshed every 3s (and on new fills) when logged in & configured; PnL recalculates on quote updates.
+let positionsConfigured = false, positionRows = [], positionTickers = new Map(), positionError = '', positionUpdatedAt = 0;
+let positionsTimer = null, positionsBusy = false, positionsPendingFresh = false, lastPositionTickerAt = 0, positionsPaintTimer = null;
+const fillPositionRefresher = createFillRefreshCoalescer(() => loadPositions({ fresh: true }));
 // Candle notes: `bars` of POST /review/labels for the whole label file (every source and instrument; a key carries
 // the exchange and the symbol), the box under the search field of the 备注 tab, the note a list row jumped to
 // (kept so its marker stays amber across the next 3 / 15-second update), and why the last read failed (the tab says
@@ -1369,13 +1371,13 @@ function paintLastPrice() {
     $('m-last').textContent = Number.isFinite(price)
       ? `${symbol} 最新 ${fmtYield(price)}${Number.isFinite(quote?.change) ? ` · 今天 ${signedPoints(quote.change)}` : ''}`
       : symbol;
-    paintPositions();
+    schedulePaintPositions();
     return;
   }
   $('m-last').textContent = Number.isFinite(price)
     ? `${symbol} 最新 ${fmtPrice(price)}${Number.isFinite(quote?.change) ? ` · 24h ${signedPercent(quote.change)}` : ''}`
     : symbol;
-  paintPositions();
+  schedulePaintPositions();
 }
 
 // The last traded price as a light red dashed line with an axis label on every chart (the finder's own line).
@@ -1512,10 +1514,14 @@ function syncQuoteStreams() {
     socket.stop = spec.open({
       onQuote: quote => {
         quotes.set(watchKey({ source: quote.source, market: quote.market, symbol: quote.symbol }),
-          { symbol: quote.symbol, price: quote.price, change: quote.change });
+          { symbol: quote.symbol, price: quote.price, change: quote.change, updatedAt: Date.now() });
         paintQuotes();
       },
-      onState: state => { socket.state = state; paintLiveNote(); },
+      onState: state => {
+        socket.state = state;
+        paintLiveNote();
+        if (name === 'deepcoin' && positionRows.length) schedulePaintPositions();
+      },
     });
     quoteSockets.set(name, socket);
   }
@@ -1556,9 +1562,9 @@ function quoteSocketSpecs() {
       onQuote: quote => onQuote({ source: OKX_SOURCE, market: okx.get(quote.symbol) ?? 'swap', symbol: quote.symbol,
         price: quote.price, change: quote.change }) }) });
   }
-  if (deepcoin.size) {
-    const symbols = [...deepcoin].sort();
-    specs.set('deepcoin', { key: symbols.join(','), open: ({ onQuote, onState }) => openDeepcoinTickers(symbols, { onState,
+  const deepcoinSymbols = mergeDeepcoinSubscriptionSymbols(deepcoin, positionRows);
+  if (deepcoinSymbols.length) {
+    specs.set('deepcoin', { key: deepcoinSymbols.join(','), open: ({ onQuote, onState }) => openDeepcoinTickers(deepcoinSymbols, { onState,
       onQuote: quote => onQuote({ source: DEEPCOIN_SOURCE, market: 'swap', symbol: quote.symbol, price: quote.price,
         change: quote.change }) }) });
   }
@@ -2049,7 +2055,7 @@ async function runFillsWait(token) {
       fillsStream = answer?.stream ?? null;
       const merged = applyFillsWait(fillRows, answer, fillsBegin);
       fillsSeq = Math.max(fillsSeq, merged.seq);
-      if (parseFills(answer).length) { fillRows = merged.rows; paintFills(); }
+      if (parseFills(answer).length) { fillRows = merged.rows; paintFills(); fillPositionRefresher.trigger(); }
       paintFillsLine();
       // A push that cannot serve this project (no key, a deleted `.env.deepcoin`) answers at once forever: stop, and let
       // the 60-second poll show the reason and start the loop again when it can.
@@ -2417,6 +2423,14 @@ function paintHeight() {
 }
 
 // ---- Deepcoin positions panel (T-70) ----------------------------------------
+function schedulePaintPositions() {
+  if (positionsPaintTimer || !positionsConfigured) return;
+  positionsPaintTimer = setTimeout(() => {
+    positionsPaintTimer = null;
+    paintPositions();
+  }, 150);
+}
+
 function paintPositions() {
   const panel = $('positions-panel');
   if (!panel) return;
@@ -2425,12 +2439,20 @@ function paintPositions() {
     return;
   }
   panel.hidden = false;
+  const updatedEl = $('positions-updated');
+  if (updatedEl) {
+    updatedEl.textContent = formatPositionsUpdatedText(positionUpdatedAt, Boolean(positionError));
+    updatedEl.classList.toggle('error', Boolean(positionError));
+  }
   const liveInstId = source === DEEPCOIN_SOURCE && market === 'swap' ? symbol : '';
+  const wsConnected = quoteSockets.get('deepcoin')?.state === 'open';
   const { rows, total } = summarizePositions(positionRows, {
     quotes,
     tickers: positionTickers,
     livePrice,
     liveInstId,
+    wsConnected,
+    now: Date.now(),
   });
   const listEl = $('positions-list');
   if (positionError && !rows.length) {
@@ -2494,7 +2516,8 @@ function paintPositions() {
 
 async function refreshPositionTickers() {
   if (document.hidden || !positionRows.length) return;
-  if (!missingQuoteInstIds(positionRows, quotes).length) return;
+  const wsConnected = quoteSockets.get('deepcoin')?.state === 'open';
+  if (!positionsNeedingTickerFallback(positionRows, quotes, { wsConnected, now: Date.now() }).length) return;
   if (Date.now() - lastPositionTickerAt < POSITIONS_TICKER_MS) return;
   lastPositionTickerAt = Date.now();
   try {
@@ -2504,27 +2527,37 @@ async function refreshPositionTickers() {
   } catch { /* keep previous ticker prices or mark_px fallback */ }
 }
 
-async function loadPositions() {
+async function loadPositions({ fresh = false } = {}) {
   if (!tokenOf()) {
     positionsConfigured = false;
     positionRows = [];
+    positionUpdatedAt = 0;
+    syncQuoteStreams();
     paintPositions();
     return;
   }
-  if (document.hidden || positionsBusy) return;
+  if (document.hidden) return;
+  if (positionsBusy) {
+    if (fresh) positionsPendingFresh = true;
+    return;
+  }
   positionsBusy = true;
   try {
-    const answer = await post(POSITIONS_ENDPOINT, {});
+    const answer = await post(POSITIONS_ENDPOINT, fresh ? { fresh: true } : {});
     if (answer?.configured === false) {
       positionsConfigured = false;
       positionRows = [];
       positionError = '';
+      positionUpdatedAt = 0;
+      syncQuoteStreams();
       paintPositions();
       return;
     }
     positionsConfigured = true;
     positionRows = Array.isArray(answer?.positions) ? answer.positions : [];
     positionError = '';
+    positionUpdatedAt = Date.now();
+    syncQuoteStreams();
     paintPositions();
     await refreshPositionTickers();
   } catch (error) {
@@ -2534,16 +2567,20 @@ async function loadPositions() {
     }
   } finally {
     positionsBusy = false;
+    if (positionsPendingFresh && !document.hidden) {
+      positionsPendingFresh = false;
+      loadPositions({ fresh: true });
+    }
   }
 }
 
 function syncPositionsPolling() {
   if (positionsTimer) clearInterval(positionsTimer);
-  positionsTimer = setInterval(loadPositions, POSITIONS_POLL_MS);
+  positionsTimer = setInterval(() => loadPositions(), POSITIONS_POLL_MS);
 }
 
 function onVisibility() {
-  if (document.hidden) { hiddenAt = Date.now(); return; }
+  if (document.hidden) { hiddenAt = Date.now(); fillPositionRefresher.cancel(); return; }
   const away = hiddenAt ? Date.now() - hiddenAt : 0;
   hiddenAt = 0;
   // A hidden page stops polling the yields, so coming back reads them at once. The sockets keep the newest bars, but a

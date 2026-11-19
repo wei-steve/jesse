@@ -1,8 +1,12 @@
+from hashlib import sha256
 from unittest.mock import patch
 
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 import pytest
 
-from jesse.services import deepcoin_private
+from jesse.controllers import review_controller
+from jesse.services import auth, deepcoin_private
 
 
 def test_parse_positions_long_short_and_qty():
@@ -141,3 +145,96 @@ def test_get_json_scrubs_credentials_on_error():
     assert 'my-secret-key' not in msg
     assert 'my-passphrase' not in msg
     assert '***' in msg
+
+
+def test_read_positions_unconfigured_even_with_fresh(monkeypatch, tmp_path):
+    deepcoin_private.clear_cache()
+    monkeypatch.chdir(tmp_path)
+    assert deepcoin_private.read_positions(fresh=True) == {'configured': False}
+
+
+def test_read_positions_fresh_bypasses_3s_cache_and_enforces_1s_guard(monkeypatch, tmp_path):
+    deepcoin_private.clear_cache()
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / '.env.deepcoin').write_text(
+        'DEEPCOIN_API_KEY=k1\nDEEPCOIN_API_SECRET=s1\nDEEPCOIN_API_PASSPHRASE=p1\n',
+        encoding='utf-8',
+    )
+    clock = [100.0]
+    monkeypatch.setattr(deepcoin_private.time, 'monotonic', lambda: clock[0])
+
+    calls = [0]
+
+    def fake_fetch(_creds):
+        calls[0] += 1
+        return [{'instId': 'BTC-USDT-SWAP', 'posSide': 'long', 'pos': str(10 + calls[0]), 'avgPx': '90000', 'lastPx': '90500'}]
+
+    with patch.object(deepcoin_private, 'fetch_positions', side_effect=fake_fetch), \
+         patch.object(deepcoin_private, 'fetch_swap_ct_vals', return_value={'BTC-USDT-SWAP': 0.001}):
+        first = deepcoin_private.read_positions()
+        assert first['cached'] is False
+        assert first['positions'][0]['contracts'] == 11.0
+
+        # Within 1 second: even fresh=True returns cached (1s rate-limit guard).
+        clock[0] = 100.5
+        guarded = deepcoin_private.read_positions(fresh=True)
+        assert guarded['cached'] is True
+        assert guarded['positions'][0]['contracts'] == 11.0
+        assert calls[0] == 1
+
+        # At 1.2 seconds: non-fresh still uses 3s cache.
+        clock[0] = 101.2
+        still_cached = deepcoin_private.read_positions(fresh=False)
+        assert still_cached['cached'] is True
+        assert calls[0] == 1
+
+        # At 1.2 seconds: fresh=True bypasses 3s cache and refreshes cache.
+        refreshed = deepcoin_private.read_positions(fresh=True)
+        assert refreshed['cached'] is False
+        assert refreshed['positions'][0]['contracts'] == 12.0
+        assert calls[0] == 2
+
+        # Subsequent non-fresh within 3s of the fresh read sees the refreshed cache.
+        clock[0] = 102.0
+        after_fresh = deepcoin_private.read_positions(fresh=False)
+        assert after_fresh['cached'] is True
+        assert after_fresh['positions'][0]['contracts'] == 12.0
+        assert calls[0] == 2
+
+
+def test_market_positions_route_accepts_optional_fresh_and_requires_auth(monkeypatch, tmp_path):
+    deepcoin_private.clear_cache()
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setitem(auth.ENV_VALUES, 'PASSWORD', 'secret')
+    app = FastAPI()
+
+    @app.exception_handler(auth.InvalidAuthError)
+    async def invalid_auth_handler(_request, _exc):
+        return auth.unauthorized_response()
+
+    app.include_router(review_controller.router)
+    client = TestClient(app)
+    headers = {'Authorization': sha256(b'secret').hexdigest()}
+
+    assert client.post('/review/market/positions').status_code == 401
+    assert client.post('/review/market/positions', headers=headers).json() == {'configured': False}
+    assert client.post('/review/market/positions', json={'fresh': True}, headers=headers).json() == {'configured': False}
+
+    (tmp_path / '.env.deepcoin').write_text(
+        'DEEPCOIN_API_KEY=k1\nDEEPCOIN_API_SECRET=s1\nDEEPCOIN_API_PASSPHRASE=p1\n',
+        encoding='utf-8',
+    )
+    clock = [200.0]
+    monkeypatch.setattr(deepcoin_private.time, 'monotonic', lambda: clock[0])
+    raw = [{'instId': 'ETH-USDT-SWAP', 'posSide': 'short', 'pos': '5', 'avgPx': '3000', 'lastPx': '2950'}]
+    with patch.object(deepcoin_private, 'fetch_positions', return_value=raw) as mock_pos, \
+         patch.object(deepcoin_private, 'fetch_swap_ct_vals', return_value={'ETH-USDT-SWAP': 0.01}):
+        r1 = client.post('/review/market/positions', json={}, headers=headers)
+        assert r1.status_code == 200
+        assert r1.json()['cached'] is False
+
+        clock[0] = 201.5
+        r2 = client.post('/review/market/positions', json={'fresh': True}, headers=headers)
+        assert r2.status_code == 200
+        assert r2.json()['cached'] is False
+        assert mock_pos.call_count == 2

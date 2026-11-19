@@ -2,8 +2,10 @@
 // Pure functions only (no DOM, no fetch): tests/review-market-positions.test.mjs runs every function here with node.
 
 export const POSITIONS_ENDPOINT = '/review/market/positions';
-export const POSITIONS_POLL_MS = 5000;
+export const POSITIONS_POLL_MS = 3000;
 export const POSITIONS_TICKER_MS = 10000;
+export const POSITIONS_WS_STALE_MS = 15000;
+export const POSITIONS_FILL_COALESCE_MS = 500;
 
 /** `BTC-USDT-SWAP` / `BTCUSDT` -> `BTC` for the compact left-column row. */
 export function positionBase(instIdOrSymbol) {
@@ -22,24 +24,50 @@ function readPriceEntry(entry) {
   return Number.isFinite(num) && num > 0 ? num : null;
 }
 
+function readQuoteEntry(entry) {
+  const price = readPriceEntry(entry);
+  const rawAt = typeof entry === 'object' && entry !== null ? (entry.updatedAt ?? entry.ts) : null;
+  const numAt = rawAt === null || rawAt === undefined ? NaN : Number(rawAt);
+  return { price, updatedAt: Number.isFinite(numAt) ? numAt : null };
+}
+
+/** True when the WS is connected and the quote has a valid price received within `staleMs`. */
+export function isQuoteFresh(entry, { wsConnected = true, now = Date.now(), staleMs = POSITIONS_WS_STALE_MS } = {}) {
+  if (!wsConnected) return false;
+  const { price, updatedAt } = readQuoteEntry(entry);
+  if (price === null) return false;
+  if (updatedAt !== null && now - updatedAt > staleMs) return false;
+  return true;
+}
+
 /**
  * Resolve the current price for one position in priority order:
  * 1. `livePrice` if the active chart is this Deepcoin swap instrument
- * 2. `quotes` Map (live WS/watchlist quote for `deepcoin|swap|<inst_id>`)
- * 3. `tickers` Map (10-second REST fallback for instruments not in the watchlist)
- * 4. `position.mark_px` from the positions endpoint itself
+ * 2. Fresh `quotes` Map (live WS quote for `deepcoin|swap|<inst_id>`, within `staleMs` when `wsConnected` is given)
+ * 3. `tickers` Map (10-second REST fallback when WS is disconnected or stale >15s)
+ * 4. Stale `quotes` (if any) -> `position.mark_px` from the positions endpoint itself
  */
-export function resolvePositionPrice(position, { quotes, tickers, livePrice, liveInstId } = {}) {
+export function resolvePositionPrice(
+  position,
+  { quotes, tickers, livePrice, liveInstId, wsConnected, now = Date.now(), staleMs = POSITIONS_WS_STALE_MS } = {},
+) {
   const instId = String(position?.inst_id ?? '').toUpperCase().trim();
   if (instId && liveInstId === instId) {
     const live = Number(livePrice);
     if (Number.isFinite(live) && live > 0) return live;
   }
   const key = positionWatchKey(instId);
-  const fromQuotes = quotes instanceof Map ? readPriceEntry(quotes.get(key)) : readPriceEntry(quotes?.[key]);
-  if (fromQuotes !== null) return fromQuotes;
+  const rawQuote = quotes instanceof Map ? quotes.get(key) : quotes?.[key];
+  const fromQuotes = readPriceEntry(rawQuote);
   const fromTickers = tickers instanceof Map ? readPriceEntry(tickers.get(instId)) : readPriceEntry(tickers?.[instId]);
-  if (fromTickers !== null) return fromTickers;
+  if (wsConnected === undefined) {
+    if (fromQuotes !== null) return fromQuotes;
+    if (fromTickers !== null) return fromTickers;
+  } else {
+    if (isQuoteFresh(rawQuote, { wsConnected, now, staleMs })) return fromQuotes;
+    if (fromTickers !== null) return fromTickers;
+    if (fromQuotes !== null) return fromQuotes;
+  }
   const mark = Number(position?.mark_px);
   return Number.isFinite(mark) && mark > 0 ? mark : null;
 }
@@ -129,4 +157,90 @@ export function missingQuoteInstIds(positions, quotes) {
     if (price === null) missing.push(instId);
   }
   return missing;
+}
+
+/**
+ * Position `inst_id`s that need the 10s REST fallback: when the Deepcoin WS is not connected, or when a position
+ * has no WS quote or its quote is older than `staleMs` (15s).
+ */
+export function positionsNeedingTickerFallback(
+  positions,
+  quotes,
+  { wsConnected = false, now = Date.now(), staleMs = POSITIONS_WS_STALE_MS } = {},
+) {
+  const needed = [];
+  for (const pos of Array.isArray(positions) ? positions : []) {
+    const instId = String(pos?.inst_id ?? '').toUpperCase().trim();
+    if (!instId) continue;
+    const key = positionWatchKey(instId);
+    const entry = quotes instanceof Map ? quotes.get(key) : quotes?.[key];
+    if (!isQuoteFresh(entry, { wsConnected, now, staleMs })) needed.push(instId);
+  }
+  return needed;
+}
+
+/** Merge watchlist/chart Deepcoin swap symbols with open position `inst_id`s into one sorted WS subscription list. */
+export function mergeDeepcoinSubscriptionSymbols(baseSymbols, positions) {
+  const merged = new Set();
+  for (const sym of baseSymbols ?? []) {
+    const normalized = String(sym ?? '').toUpperCase().trim();
+    if (normalized) merged.add(normalized);
+  }
+  for (const pos of Array.isArray(positions) ? positions : []) {
+    const instId = String(pos?.inst_id ?? '').toUpperCase().trim();
+    if (instId) merged.add(instId);
+  }
+  return [...merged].sort();
+}
+
+/**
+ * Coalesce rapid fill-triggered position refreshes: fires immediately on the first trigger, then merges any
+ * subsequent triggers within `windowMs` (500ms) into one trailing call.
+ */
+export function createFillRefreshCoalescer(
+  onTrigger,
+  { windowMs = POSITIONS_FILL_COALESCE_MS, setTimer = setTimeout, clearTimer = clearTimeout } = {},
+) {
+  let timer = null;
+  let pending = false;
+  const trigger = () => {
+    if (timer === null) {
+      onTrigger();
+      timer = setTimer(() => {
+        timer = null;
+        if (pending) {
+          pending = false;
+          trigger();
+        }
+      }, windowMs);
+    } else {
+      pending = true;
+    }
+  };
+  const cancel = () => {
+    if (timer !== null) {
+      clearTimer(timer);
+      timer = null;
+    }
+    pending = false;
+  };
+  return { trigger, cancel };
+}
+
+/** Format epoch ms as `HH:MM:SS` in Beijing time (UTC+8). */
+export function formatBeijingTime(ms) {
+  const num = Number(ms);
+  if (!Number.isFinite(num) || num <= 0) return '';
+  const d = new Date(num + 8 * 3600 * 1000);
+  const hh = String(d.getUTCHours()).padStart(2, '0');
+  const mm = String(d.getUTCMinutes()).padStart(2, '0');
+  const ss = String(d.getUTCSeconds()).padStart(2, '0');
+  return `${hh}:${mm}:${ss}`;
+}
+
+/** Status text for the top-right of the positions panel (`更新于 HH:MM:SS` or `读取失败 · 沿用 HH:MM:SS`). */
+export function formatPositionsUpdatedText(updatedAtMs, hasError = false) {
+  const time = formatBeijingTime(updatedAtMs);
+  if (hasError) return time ? `读取失败 · 沿用 ${time}` : '读取失败';
+  return time ? `更新于 ${time}` : '';
 }

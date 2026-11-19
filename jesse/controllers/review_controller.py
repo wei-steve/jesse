@@ -8,7 +8,7 @@ import threading
 from datetime import datetime, timezone
 from typing import Optional, Union
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Body, Depends
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
@@ -368,11 +368,16 @@ def market_fills(request_json: MarketFillsRequestJson) -> JSONResponse:
     return JSONResponse(answer)
 
 
+class MarketPositionsJson(BaseModel):
+    """Optional body for `POST /review/market/positions` (`fresh: true` bypasses the 3s cache, 1s min interval)."""
+    fresh: bool = False
+
+
 @router.post('/market/positions')
-def market_positions() -> JSONResponse:
+def market_positions(request_json: Optional[MarketPositionsJson] = Body(default=None)) -> JSONResponse:
     """The owner's open Deepcoin swap positions (read-only), or `{configured: false}`."""
     try:
-        answer = deepcoin_private.read_positions()
+        answer = deepcoin_private.read_positions(fresh=bool(request_json and request_json.fresh))
     except deepcoin_private.DeepcoinError as error:
         return JSONResponse({'error': str(error)}, status_code=error.status_code)
     return JSONResponse(answer)
