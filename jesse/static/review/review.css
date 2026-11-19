@@ -273,3 +273,14 @@ main[hidden]{display:none}
 :root[data-theme="dark"] .market input:not([type="checkbox"]):not([type="color"]){background:var(--bg-subtle);color:var(--text);border:1px solid var(--border-control);border-radius:7px}
 :root[data-theme="dark"] .market #m-symbol{padding:6px 8px}
 :root[data-theme="dark"] .market input::placeholder{color:var(--text-meta)}
+/* Market page: the watchlist + positions column sits to the RIGHT of the charts (desktop/iPad widths only; phones keep
+   the stacked order). The collapse button moves to the column's left edge and its arrows point the other way. */
+@media(min-width:701px){
+  .market main{grid-template-columns:minmax(0,1fr) 240px}
+  .market .side-col{grid-column:2;grid-row:1}
+  .market main>.review{grid-column:1;grid-row:1}
+  .aside-toggle{right:auto;left:4px}
+  .market.aside-collapsed main{grid-template-columns:minmax(0,1fr) 84px}
+  .market.aside-collapsed .aside-toggle{right:auto;left:4px}
+}
+@media(min-width:701px) and (max-width:950px){.market main{grid-template-columns:minmax(0,1fr) 215px}.market.aside-collapsed main{grid-template-columns:minmax(0,1fr) 84px}}
