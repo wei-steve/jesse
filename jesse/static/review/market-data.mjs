@@ -4,7 +4,7 @@
 // No DOM, no fetch, no websocket: tests/review-market-data.test.mjs runs every function in this file with node.
 import { BINANCE_SOURCE, DEFAULT_MARKET, DEFAULT_SOURCE, DEFAULT_YIELD_SYMBOLS, OKX_SOURCE, YIELD_SOURCE, MARKETS,
   aggregateCandles, barOpen, candleRequest, defaultSymbolOf, migrateSource, normalizeMarket, normalizeSymbol,
-  symbolOf } from './market-sources.mjs?v=20261118e';
+  symbolOf } from './market-sources.mjs?v=20261118f';
 
 // Binance USDTⓈ-M futures, public and CORS-open (`access-control-allow-origin: *`), so the browser talks to the
 // exchange directly: any USDT perpetual can be watched, nothing has to be imported into Jesse's database and no
@@ -72,7 +72,8 @@ export const DEFAULT_SYMBOL = 'BTCUSDT';
 export const MARKET_KEYS = { symbol: 'jesse.market.symbol.v1', source: 'jesse.market.source.v1',
   watchlist: 'jesse.market.watchlist.v1', timeframes: 'jesse.market.timeframes.v1',
   yieldSeed: 'jesse.market.yields.v1', aside: 'jesse.market.asidetab.v1',
-  asideCollapsed: 'jesse.market.asideCollapsed.v1', listMarket: 'jesse.market.listmarket.v1' };
+  asideCollapsed: 'jesse.market.asideCollapsed.v1', listMarket: 'jesse.market.listmarket.v1',
+  theme: 'jesse.market.theme.v1' };
 
 // Binance spells the daily interval in lower case; every other timeframe of this page is the same in both.
 const INTERVALS = { '1D': '1d' };
@@ -495,6 +496,29 @@ export const restoreAsideCollapsed = serialized => String(serialized ?? '').trim
 export function restoreListMarket(serialized) {
   const raw = String(serialized ?? '').trim();
   return MARKETS.some(market => market.id === raw) ? raw : null;
+}
+
+export const THEME_MODES = ['light', 'dark', 'system'];
+export const DEFAULT_THEME = 'light';
+
+/** Parses a stored theme preference (`light` / `dark` / `system`), falling back to `light` for any invalid value. */
+export function restoreTheme(serialized) {
+  if (typeof serialized !== 'string') return DEFAULT_THEME;
+  const raw = serialized.trim().toLowerCase();
+  return THEME_MODES.includes(raw) ? raw : DEFAULT_THEME;
+}
+
+/** Resolves `light` / `dark` / `system` to the concrete `light` or `dark` theme given the OS preference. */
+export function resolveTheme(mode, systemDark = false) {
+  const normalized = restoreTheme(mode);
+  if (normalized === 'system') return systemDark ? 'dark' : 'light';
+  return normalized;
+}
+
+/** Cycles through `light` -> `dark` -> `system` -> `light`. */
+export function nextTheme(mode) {
+  const index = THEME_MODES.indexOf(restoreTheme(mode));
+  return THEME_MODES[(index + 1) % THEME_MODES.length];
 }
 
 /**
