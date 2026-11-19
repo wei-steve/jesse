@@ -5,7 +5,21 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>看行情 · Jesse</title>
   <link rel="icon" href="/favicon.ico">
-  <link rel="stylesheet" href="./review.css?v=20261118e">
+  <script>
+    (function () {
+      try {
+        var raw = localStorage.getItem('jesse.market.theme.v1');
+        var mode = raw === 'dark' || raw === 'system' ? raw : 'light';
+        var resolved = mode === 'system'
+          ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+          : mode;
+        document.documentElement.dataset.theme = resolved;
+      } catch (e) {
+        document.documentElement.dataset.theme = 'light';
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="./review.css?v=20261118f">
 </head>
 <body class="market">
   <header>
@@ -32,6 +46,7 @@
     <label class="market-fills" title="在 K 线上标出你在 Deepcoin 的成交（需要项目的 .env.deepcoin）"><input id="m-fills" type="checkbox"> 我的成交</label>
     <button id="open-settings" type="button" aria-controls="display-settings" aria-expanded="false">指标</button>
     <span id="m-live-note" class="live-note" hidden></span>
+    <button id="m-theme" type="button" class="theme-toggle toggle" aria-label="主题：浅色" title="主题：浅色（点击切换：浅色 → 深色 → 跟随系统）">☀ 浅色</button>
   </form>
   <details id="display-settings" class="display-settings">
     <summary>指标设置 <span>看盘页只显示主图指标（均线、布林带），独立保存</span></summary>
@@ -95,14 +110,14 @@
   <script type="module">
     // REVIEW_VERSION: change it (and every "?v=" in the .mjs imports and the stylesheet link) whenever
     // any file in this folder changes. tests/review-version.test.mjs checks that they all match.
-    const REVIEW_VERSION = '20261118e';
+    const REVIEW_VERSION = '20261118f';
     // 本页自带登录：没有登录凭证时，页头出现密码框，填一次（和 Jesse 登录是同一个密码、同一个凭证），不必去 Jesse 主页登录。
     // 凭证和主页共用 localStorage 的 `main` 键，所以这里登录后主页也是已登录。
     const hasToken = () => { try { return !!JSON.parse(localStorage.getItem('main') ?? '{}').authToken; } catch { return false; } };
     if (!hasToken()) {
       const form = document.createElement('form');
       form.style.cssText = 'display:flex;gap:8px;align-items:center;margin-left:auto;font-size:13px';
-      form.innerHTML = '<span>登录后可用 Deepcoin、备注、我的成交、设置同步：</span><input type="password" placeholder="Jesse 密码" aria-label="密码" size="14" autocomplete="current-password"><button type="submit">登录</button><span class="login-msg" style="color:#e5484d"></span>';
+      form.innerHTML = '<span>登录后可用 Deepcoin、备注、我的成交、设置同步：</span><input type="password" placeholder="Jesse 密码" aria-label="密码" size="14" autocomplete="current-password"><button type="submit">登录</button><span class="login-msg"></span>';
       form.addEventListener('submit', async event => {
         event.preventDefault();
         const msg = form.querySelector('.login-msg');

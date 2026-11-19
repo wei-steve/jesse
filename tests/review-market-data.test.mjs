@@ -6,7 +6,8 @@ import { klinesUrl, endTimeBefore, parseKlines, mergeCandles, parseMiniTicker,
   withDefaultYields, restoreSelection, defaultSymbolFor, restoreAsideCollapsed, restoreAsideTab, restoreListMarket, parseOkxCandles,
   aggregateAnswer, tickerRows, proxyTickerRows, orderProducts, filterProducts, pageSizeOf, sameWatchItem, OKX_LIMIT,
   OKX_HISTORY_LIMIT, cnbcChartUrl, cnbcQuoteUrl, MARKET_TIMEFRAMES, minutesOf, synthesizeBeijingDailyFrom8h,
-  PRODUCT_PAGE, DEFAULT_WATCHLIST, DEFAULT_TIMEFRAMES, KLINE_LIMIT, MAX_BARS, MAX_WATCHLIST, MARKET_KEYS } from
+  PRODUCT_PAGE, DEFAULT_WATCHLIST, DEFAULT_TIMEFRAMES, KLINE_LIMIT, MAX_BARS, MAX_WATCHLIST, MARKET_KEYS,
+  THEME_MODES, DEFAULT_THEME, restoreTheme, resolveTheme, nextTheme } from
   '../jesse/static/review/market-data.mjs';
 import { DEFAULT_YIELD_SYMBOLS, normalizeSymbol } from '../jesse/static/review/market-sources.mjs';
 import { chartHeightOf, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, CHART_HEIGHT_KEY } from '../jesse/static/review/finder-data.mjs';
@@ -514,4 +515,34 @@ test('synthesizeBeijingDailyFrom8h aggregates 8h bars into UTC+8 daily bars', ()
   assert.equal(resPaged.closed.length, 1);
   assert.equal(resPaged.closed[0].time, d1);
   assert.equal(resPaged.forming.time, d2);
+});
+
+// --- Theme preference (T-71) --------------------------------------------------------------------------------------
+
+test('restoreTheme accepts light/dark/system and falls back to light on invalid input', () => {
+  assert.equal(MARKET_KEYS.theme, 'jesse.market.theme.v1');
+  assert.equal(DEFAULT_THEME, 'light');
+  assert.deepEqual(THEME_MODES, ['light', 'dark', 'system']);
+  assert.equal(restoreTheme('light'), 'light');
+  assert.equal(restoreTheme('dark'), 'dark');
+  assert.equal(restoreTheme('system'), 'system');
+  assert.equal(restoreTheme(' DARK '), 'dark');
+  for (const bad of [null, undefined, '', 'auto', 'midnight', 123, {}, []]) {
+    assert.equal(restoreTheme(bad), 'light');
+  }
+});
+
+test('resolveTheme maps system to dark/light according to OS preference and falls back on bad mode', () => {
+  assert.equal(resolveTheme('light', true), 'light');
+  assert.equal(resolveTheme('dark', false), 'dark');
+  assert.equal(resolveTheme('system', false), 'light');
+  assert.equal(resolveTheme('system', true), 'dark');
+  assert.equal(resolveTheme('garbage', true), 'light');
+});
+
+test('nextTheme cycles light -> dark -> system -> light', () => {
+  assert.equal(nextTheme('light'), 'dark');
+  assert.equal(nextTheme('dark'), 'system');
+  assert.equal(nextTheme('system'), 'light');
+  assert.equal(nextTheme('invalid'), 'dark');
 });

@@ -7,59 +7,89 @@
 // yields have no push at all: CNBC's one-minute series and its quote are polled every 15 seconds.
 // The chart behaviour (range linking, price zoom, snapshots) and the overlays (the review page's display settings)
 // are reused from the review/finder modules instead of being reimplemented.
-import { t as createChart } from './lightweight-charts.mjs?v=20261118e';
-import { linkTimeRanges } from './data.mjs?v=20261118e';
-import { enablePriceZoom } from './pricezoom.mjs?v=20261118e';
-import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261118e';
-import { calculateIndicator, formingTail } from './indicators.mjs?v=20261118e';
-import { mountIndicatorEditor } from './controls.mjs?v=20261118e';
-import { legendItems } from './market-legend.mjs?v=20261118e';
+import { t as createChart } from './lightweight-charts.mjs?v=20261118f';
+import { linkTimeRanges } from './data.mjs?v=20261118f';
+import { enablePriceZoom } from './pricezoom.mjs?v=20261118f';
+import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261118f';
+import { calculateIndicator, formingTail } from './indicators.mjs?v=20261118f';
+import { mountIndicatorEditor } from './controls.mjs?v=20261118f';
+import { legendItems } from './market-legend.mjs?v=20261118f';
 import { klineStreamUrl, streamUrl, openTicker, openKlines, openMessages, okxCandleChannels, openOkxKlines,
-  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261118e';
-import { addSnapshotButton, addMaximizeButton, captureCard, openAnnotator, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261118e';
-import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, FIT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261118e';
+  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261118f';
+import { addSnapshotButton, addMaximizeButton, captureCard, openAnnotator, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261118f';
+import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, FIT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261118f';
 import { BINANCE_SOURCE, DAY_BOUNDARY_KEY, DAY_BOUNDARY_UTC8, DEEPCOIN_SOURCE, MARKETS, MARKET_SOURCES, OKX_SOURCE,
   YIELD_SOURCE, YIELD_INSTRUMENTS, DEFAULT_YIELD_SYMBOL, YIELD_POLL_RANGE, aggregateCandles, barOpen, candleRequest,
   cnbcSymbolOf, dayOffsetSeconds, exchangeOf, instrumentName, isYieldSource, marketLabel, marketsOf, mergeYieldBars,
   mergeYieldDailyClose, normalizeDayBoundary, normalizeMarket, normalizeYieldSymbol, parseCnbcBars, parseCnbcQuote,
   parseMarketCandles, restoreDayBoundary, restoreSource, sessionIndicator, sessionTail, signedPoints, sourceLabel,
-  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261118e';
+  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261118f';
 import { BINANCE_FAPI_MAX_LIMIT, MARKET_KEYS, MARKET_TIMEFRAMES, MAX_BARS, MAX_WATCHLIST, PRODUCT_PAGE, PROXY_CANDLES,
   PROXY_TICKERS, aggregateAnswer, addToWatchlist, cnbcChartUrl, cnbcQuoteUrl, defaultSymbolFor, endTimeBefore,
-  filterProducts, klinesUrlFor, mergeCandles, miniTickerStreamUrl, minutesOf, pageSizeOf, parseKlines, parseMiniTicker,
-  parseOkxCandles, proxyTickerRows, removeFromWatchlist, moveWatchItem, orderTimeframes, restoreAsideCollapsed,
-  restoreAsideTab, restoreListMarket, restoreSelection, restoreTimeframes, restoreWatchlist, sameWatchItem, shiftLogical,
-  synthesizeBeijingDailyFrom8h, tickerRows, tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261118e';
+  filterProducts, klinesUrlFor, mergeCandles, miniTickerStreamUrl, minutesOf, nextTheme, pageSizeOf, parseKlines,
+  parseMiniTicker, parseOkxCandles, proxyTickerRows, removeFromWatchlist, moveWatchItem, orderTimeframes,
+  resolveTheme, restoreAsideCollapsed, restoreAsideTab, restoreListMarket, restoreSelection, restoreTheme,
+  restoreTimeframes, restoreWatchlist, sameWatchItem, shiftLogical, synthesizeBeijingDailyFrom8h, tickerRows,
+  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261118f';
 // Candle notes (double-click a bar): the same box, key, 「注」 markers and stored file as the factor finder; the shared
 // module is why a note written on one page shows up on the other.
 import { barLabel, barsFor, createBarNoteBox, createBookPicker, barNoteBody, barNoteKey, barNoteOf, filterNoteRows,
   noteDigest, noteIdentity, noteMarkers, noteRowsFrom, noteSummary, noteTimeText, noteWhere, rememberNote, snapshotOf
-  } from './bar-notes.mjs?v=20261118e';
+  } from './bar-notes.mjs?v=20261118f';
 // The open 备注本 (`storage/labels/<book>.jsonl`): the same notebook as the factor finder, kept in one localStorage key.
-import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261118e';
+import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261118f';
 // The owner's own Deepcoin fills (T-59): 「我的成交」 marks his 开多 / 平多 / 开空 / 平空 on the candles of any crypto
 // source. The instrument mapping, the per-candle buckets, the markers and their line under the chart are pure functions
 // in market-fills.mjs; this page owns the request and the polling.
 import { FILLS_ENDPOINT, FILLS_KEY, FILLS_NOT_CONFIGURED, FILLS_POLL_MS, FILLS_WAIT_ENDPOINT, applyFillsWait,
   bucketFills, configuredOf, fillGroupsText, fillLabelsFit, fillsHave, fillsProgressText, fillsRequest, fillsStatusLine,
   fillsStreamText, fillsWaitBackoff, fillsWaitBody, mergeFillRows, mergeMarkers, parseFills }
-  from './market-fills.mjs?v=20261118e';
+  from './market-fills.mjs?v=20261118f';
 // The 价位 marks (T-62): one small triangle / circle per order at its own average price, drawn as a series primitive so
 // a mark sits on the price instead of under the candle, and switched on / off per timeframe (1h / 4h / 1D start off).
 import { FILL_PRICES_KEY, FillPricesPrimitive, fillArrowMarkers, fillPriceMarksOn, orderMarks, orderMarksText,
-  readFillPrices, toggleFillPrices } from './fill-prices.mjs?v=20261118e';
+  readFillPrices, toggleFillPrices } from './fill-prices.mjs?v=20261118f';
 // Current-candle close countdown (T-64): sits on the price axis right below the 「实时」 label.
-import { CountdownPrimitive } from './bar-countdown.mjs?v=20261118e';
+import { CountdownPrimitive } from './bar-countdown.mjs?v=20261118f';
 // Deepcoin swap positions panel (T-70): live floating PnL in the bottom-left of the sidebar.
 import {
   POSITIONS_ENDPOINT, POSITIONS_POLL_MS, POSITIONS_TICKER_MS, formatQty, formatSignedPct, formatSignedUsdt,
   missingQuoteInstIds, positionBase, summarizePositions,
-} from './market-positions.mjs?v=20261118e';
+} from './market-positions.mjs?v=20261118f';
 
 const $ = id => document.getElementById(id);
 const UP = '#16a082', DOWN = '#dd6070', SCALE_WIDTH = 72;
-// Same light red as the finder's live price line (虚线, 轴标「实时」).
-const LIVE_PRICE = '#f19aa4';
+// Same light red as the finder's live price line (虚线, 轴标「实时」); darkened slightly in dark mode for crisp white label text.
+const livePriceColor = resolved => (resolved === 'dark' ? '#e06c7b' : '#f19aa4');
+const THEME_META = {
+  light: { icon: '☀', label: '浅色' },
+  dark: { icon: '☾', label: '深色' },
+  system: { icon: '◐', label: '跟随系统' },
+};
+function chartThemeOptions(resolved) {
+  if (resolved === 'dark') {
+    return {
+      layout: { background: { type: 'solid', color: '#171e29' }, textColor: '#8b98ad' },
+      grid: { vertLines: { color: '#1f2838' }, horzLines: { color: '#1f2838' } },
+      rightPriceScale: { borderColor: '#263043' },
+      timeScale: { borderColor: '#263043' },
+      crosshair: {
+        vertLine: { color: '#53627a', labelBackgroundColor: '#2c3950' },
+        horzLine: { color: '#53627a', labelBackgroundColor: '#2c3950' },
+      },
+    };
+  }
+  return {
+    layout: { background: { type: 'solid', color: '#ffffff' }, textColor: '#72819a' },
+    grid: { vertLines: { color: '#f2f5fa' }, horzLines: { color: '#f2f5fa' } },
+    rightPriceScale: { borderColor: '#edf0f5' },
+    timeScale: { borderColor: '#edf0f5' },
+    crosshair: {
+      vertLine: { color: '#9598A1', labelBackgroundColor: '#131722' },
+      horzLine: { color: '#9598A1', labelBackgroundColor: '#131722' },
+    },
+  };
+}
 // Bars on screen when the page opens. Each chart keeps its own number of bars, which is what the bar-based range
 // linking needs: 4h and 5m cannot share one clock window (a 4h window of 200 bars is 33 days, which 5m cannot cover
 // inside the 5000-bar cap).
@@ -131,6 +161,10 @@ let dayBoundary = restoreDayBoundary(read(DAY_BOUNDARY_KEY));
 let asideTab = restoreAsideTab(read(MARKET_KEYS.aside));
 let asideCollapsed = restoreAsideCollapsed(read(MARKET_KEYS.asideCollapsed));
 let listMarket = normalizeMarket(source, restoreListMarket(read(MARKET_KEYS.listMarket)) ?? market);
+let themeMode = restoreTheme(read(MARKET_KEYS.theme));
+const systemDarkQuery = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+  ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+const resolvedTheme = () => resolveTheme(themeMode, !!systemDarkQuery?.matches);
 let panels = [], pointerPanel = null, rangeLink = null, syncing = false;
 // Every rebuild (source / symbol / timeframe change) bumps this: answers and socket events of an older build are dropped.
 let loadVersion = 0;
@@ -212,17 +246,18 @@ function paintClock() {
 
 // ---- Charts ----------------------------------------------------------------
 function newChart(host) {
+  const theme = chartThemeOptions(resolvedTheme());
   return createChart(host, {
     autoSize: true,
-    layout: { background: { type: 'solid', color: '#ffffff' }, textColor: '#72819a', fontSize: 10 },
-    grid: { vertLines: { color: '#f2f5fa' }, horzLines: { color: '#f2f5fa' } },
-    rightPriceScale: { borderColor: '#edf0f5', minimumWidth: SCALE_WIDTH, scaleMargins: { top: 0.1, bottom: 0.1 } },
-    timeScale: { timeVisible: true, secondsVisible: false, borderColor: '#edf0f5', minBarSpacing: 0.05 },
+    layout: { ...theme.layout, fontSize: 10 },
+    grid: theme.grid,
+    rightPriceScale: { ...theme.rightPriceScale, minimumWidth: SCALE_WIDTH, scaleMargins: { top: 0.1, bottom: 0.1 } },
+    timeScale: { timeVisible: true, secondsVisible: false, ...theme.timeScale, minBarSpacing: 0.05 },
     localization: { locale: 'zh-CN', timeFormatter: time => `${new Date(time * 1000).toISOString().replace('T', ' ').slice(0, 16)} UTC` },
     handleScroll: { mouseWheel: false, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false },
     // Normal (0) not the default Magnet: the vertical line still snaps to bars, the horizontal one follows the
     // mouse so any price level can be read off the scale.
-    crosshair: { mode: 0 },
+    crosshair: { mode: 0, ...theme.crosshair },
   });
 }
 
@@ -444,7 +479,7 @@ function makePanel(tf, answer) {
     intervalMinutes: interval,
     timeframe: tf,
     offsetSeconds: dayOffsetSeconds(tf, source, dayBoundary),
-    color: LIVE_PRICE,
+    color: livePriceColor(resolvedTheme()),
   });
   panel.series.attachPrimitive(panel.countdownPrimitive);
   enablePriceZoom(panel.chart, panel.series, host);
@@ -1307,7 +1342,7 @@ function paintLivePrice() {
       panel.livePriceLine = null;
       continue;
     }
-    const options = { price: livePrice, color: LIVE_PRICE, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title };
+    const options = { price: livePrice, color: livePriceColor(resolvedTheme()), lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title };
     if (panel.livePriceLine) panel.livePriceLine.applyOptions(options);
     else panel.livePriceLine = panel.series.createPriceLine(options);
   }
@@ -2432,7 +2467,45 @@ function onVisibility() {
   loadPositions();
 }
 
+function applyTheme() {
+  const resolved = resolvedTheme();
+  document.documentElement.dataset.theme = resolved;
+  const btn = $('m-theme');
+  if (btn) {
+    const meta = THEME_META[themeMode] ?? THEME_META.light;
+    btn.textContent = `${meta.icon} ${meta.label}`;
+    btn.title = `主题：${meta.label}（点击切换：浅色 → 深色 → 跟随系统）`;
+    btn.setAttribute('aria-label', `主题：${meta.label}`);
+  }
+  const chartOpts = chartThemeOptions(resolved);
+  const priceColor = livePriceColor(resolved);
+  for (const panel of panels) {
+    if (panel.empty || !panel.chart) continue;
+    panel.chart.applyOptions(chartOpts);
+    if (panel.livePriceLine) panel.livePriceLine.applyOptions({ color: priceColor });
+    if (panel.countdownPrimitive) {
+      panel.countdownPrimitive.color = priceColor;
+      panel.countdownPrimitive.tick();
+    }
+  }
+}
+
+function bindThemeToggle() {
+  const btn = $('m-theme');
+  if (btn) {
+    btn.onclick = () => {
+      themeMode = nextTheme(themeMode);
+      write(MARKET_KEYS.theme, themeMode);
+      applyTheme();
+    };
+  }
+  const onSystemChange = () => { if (themeMode === 'system') applyTheme(); };
+  systemDarkQuery?.addEventListener?.('change', onSystemChange);
+}
+
 function start() {
+  applyTheme();
+  bindThemeToggle();
   paintClock();
   setInterval(paintClock, 1000);
   setInterval(() => { if (!document.hidden) for (const panel of panels) panel.countdownPrimitive?.tick(); }, 1000);
