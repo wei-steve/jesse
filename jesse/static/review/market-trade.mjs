@@ -98,6 +98,17 @@ export function validateTradeQty(qtyValue, maxQtyValue = TRADE_DEFAULT_MAX_QTY, 
       reason: 'qty_invalid',
     };
   }
+  const stepScaled = parseDecimalScaled(TRADE_QTY_STEP) ?? 1000;
+  if (qtyScaled % stepScaled !== 0) {
+    // The receiver only accepts whole multiples of the contract step (0.001); stop it here instead of at the receiver.
+    return {
+      valid: false,
+      overLimit: false,
+      qtyStr: formatScaledDecimal(qtyScaled),
+      maxQtyStr: formatScaledDecimal(maxScaled),
+      reason: 'qty_invalid',
+    };
+  }
   const overLimit = qtyScaled > maxScaled;
   return {
     valid: !overLimit,
@@ -253,11 +264,14 @@ const REASON_LABELS = {
   expired: '信号已过期，未下单',
   bad_sig: '签名校验失败',
   stale_ts: '时钟偏差过大',
+  bad_request: '请求格式不对（接收器拒绝）',
+  no_reply: '没有收到回复',
 };
 
 /** Translate Contract §3 / §5b rejection or failure reason into Chinese. */
 export function formatTradeReason(reason) {
-  const key = String(reason || '').trim();
+  // The receiver writes a refused id's last state as `rejected:<reason>` (Contract v1.1 §3 / §5).
+  const key = String(reason || '').trim().replace(/^rejected:/, '');
   if (!key) return '';
   return REASON_LABELS[key] || key;
 }
@@ -329,4 +343,18 @@ export function removePendingSignal(storage, id, now = Date.now()) {
     else storage?.removeItem(TRADE_PENDING_KEY);
   } catch { /* ignore */ }
   return list;
+}
+
+/**
+ * A `duplicate` receipt means the receiver has already seen this id; its `reason` is the last state (`queued`, `done`,
+ * `rejected:rate_limited`, ...). Returns the state the status bar should show: a refused id must never read as
+ * accepted just because the retry came back `ok`.
+ */
+export function effectiveReceiptState(receipt) {
+  const status = String(receipt?.status || '');
+  if (status !== 'duplicate') return { status, reason: String(receipt?.reason || '') };
+  const last = String(receipt?.reason || '').trim();
+  if (last.startsWith('rejected:')) return { status: 'rejected', reason: last };
+  if (['queued', 'running', 'done', 'failed', 'expired', 'cancelled'].includes(last)) return { status: last, reason: '' };
+  return { status: 'queued', reason: '' };
 }

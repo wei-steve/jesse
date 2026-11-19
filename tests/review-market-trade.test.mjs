@@ -204,3 +204,26 @@ test('health state & Chinese reason labels', () => {
   assert.equal(formatTradeReason('too_slow'), '网络太慢，未下单');
   assert.match(formatTradeStatusText('unknown'), /Deepcoin/);
 });
+
+test('formatTradeReason strips the receiver\'s rejected: prefix and knows bad_request', async () => {
+  const { formatTradeReason } = await import('../jesse/static/review/market-trade.mjs');
+  assert.equal(formatTradeReason('rejected:rate_limited'), '已达每分钟 3 单上限');
+  assert.equal(formatTradeReason('bad_request'), '请求格式不对（接收器拒绝）');
+});
+
+test('validateTradeQty only accepts whole multiples of the 0.001 step', async () => {
+  const { validateTradeQty } = await import('../jesse/static/review/market-trade.mjs');
+  assert.equal(validateTradeQty('0.0015', '0.3').valid, false);
+  assert.equal(validateTradeQty('0.0015', '0.3').reason, 'qty_invalid');
+  assert.equal(validateTradeQty('0.002', '0.3').valid, true);
+  assert.equal(validateTradeQty('0.3', '0.3').valid, true);
+});
+
+test('effectiveReceiptState never lets a duplicate of a refused id read as accepted', async () => {
+  const { effectiveReceiptState } = await import('../jesse/static/review/market-trade.mjs');
+  assert.deepEqual(effectiveReceiptState({ ok: true, status: 'duplicate', reason: 'rejected:rate_limited' }),
+    { status: 'rejected', reason: 'rejected:rate_limited' });
+  assert.deepEqual(effectiveReceiptState({ ok: true, status: 'duplicate', reason: 'done' }), { status: 'done', reason: '' });
+  assert.deepEqual(effectiveReceiptState({ ok: true, status: 'duplicate', reason: '' }), { status: 'queued', reason: '' });
+  assert.deepEqual(effectiveReceiptState({ ok: true, status: 'queued', reason: '' }), { status: 'queued', reason: '' });
+});

@@ -354,3 +354,15 @@ def test_open_and_close_all_never_report_rejected_when_the_answer_is_lost(monkey
         'type': 'set_qty', 'id': 'lost-qty', 'clicked_ms': now_ms, 'symbol': 'BTCUSDT', 'qty': '0.02',
     }, now_ms=now_ms)
     assert res['status'] == 'rejected'
+
+
+def test_signature_matches_the_receiver_test_vectors():
+    """Contract v1.1 §1: the key bytes are the 64-char hex string itself (ASCII, NOT hex-decoded). The two vectors come
+    from deepcoin-trade-tui's T-18 spec 2.3 (fake key "0123456789abcdef" * 4, ts 1700000000000); both sides must agree."""
+    secret = '0123456789abcdef' * 4
+    ts = 1700000000000
+    assert hashlib.sha256(b'{"a":1}').hexdigest() == '015abd7f5cc57a2dd94b7590f04ad8084273905ee33ec5cebeae62276a97f862'
+    assert trade_signal.sign(secret, ts, 'POST', '/signal', '{"a":1}') == \
+        '0f12a36a4c893273f60cb81076066fd531f473848401228af53a75ae9e9c5f5d'
+    assert trade_signal.sign(secret, ts, 'GET', '/signal/status?id=abc', '') == \
+        '8b4d2a73b98431c626216f1fab19bf906d1cf5e0b394c2cf17f4733992dc560e'
