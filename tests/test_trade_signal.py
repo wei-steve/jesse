@@ -366,3 +366,27 @@ def test_signature_matches_the_receiver_test_vectors():
         '0f12a36a4c893273f60cb81076066fd531f473848401228af53a75ae9e9c5f5d'
     assert trade_signal.sign(secret, ts, 'GET', '/signal/status?id=abc', '') == \
         '8b4d2a73b98431c626216f1fab19bf906d1cf5e0b394c2cf17f4733992dc560e'
+
+
+def test_health_v12_fields_pass_through_unchanged(monkeypatch, tmp_path):
+    """Contract v1.2: heartbeat_age_ms / required / page_state / blocking reach the page untouched."""
+    trade_signal.clear_cache()
+    monkeypatch.chdir(tmp_path)
+    srv = _FakeReceiver()
+    try:
+        srv.health_payload.update({
+            'ok': False,
+            'heartbeat_age_ms': 900,
+            'required': {'symbol': 'BTCUSDT', 'margin_mode': '全仓', 'position_mode': '分仓', 'leverage': 'max'},
+            'page_state': {'symbol': 'BTCUSDT', 'qty': '0.05', 'lev_long': 20, 'lev_short': 125, 'lev_max': 125,
+                           'margin_mode': '全仓', 'position_mode': '分仓', 'unit': '币'},
+            'blocking': [{'code': 'lev_long_not_max', 'text': '多头杠杆 20x，应为 125x'}],
+        })
+        _write_env(tmp_path, srv.url)
+        health = trade_signal.get_health()
+        assert health['blocking'] == [{'code': 'lev_long_not_max', 'text': '多头杠杆 20x，应为 125x'}]
+        assert health['page_state']['qty'] == '0.05'
+        assert health['required']['leverage'] == 'max'
+        assert health['heartbeat_age_ms'] == 900
+    finally:
+        srv.close()

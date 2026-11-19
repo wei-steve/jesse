@@ -51,24 +51,24 @@ test('computeTradeButtonStates disables open on offline/high rtt/2 failures/inva
   const online = computeTradeButtonStates({
     configured: true,
     loggedIn: true,
-    health: { ok: true, chrome: true, page_ok: true },
+    health: { ok: true, chrome: true, page_ok: true, page_state: { qty: '0.050' } },
     rttMs: 120,
+    uiQty: '0.05',
     consecutiveFailures: 0,
     qtyValidation: validQty,
     now: 1000,
   });
-  assert.deepEqual(online, {
-    longDisabled: false,
-    shortDisabled: false,
-    closeAllDisabled: false,
-    healthOk: true,
-  });
+  assert.equal(online.longDisabled, false);
+  assert.equal(online.shortDisabled, false);
+  assert.equal(online.closeAllDisabled, false);
+  assert.equal(online.healthOk, true);
 
   // High RTT (> 1500ms) -> open disabled, closeAll still enabled
   const slow = computeTradeButtonStates({
     configured: true,
     loggedIn: true,
-    health: { ok: true },
+    health: { ok: true, page_state: { qty: '0.05' } },
+    uiQty: '0.05',
     rttMs: 1600,
     consecutiveFailures: 0,
     qtyValidation: validQty,
@@ -82,7 +82,8 @@ test('computeTradeButtonStates disables open on offline/high rtt/2 failures/inva
   const failed2 = computeTradeButtonStates({
     configured: true,
     loggedIn: true,
-    health: { ok: true },
+    health: { ok: true, page_state: { qty: '0.05' } },
+    uiQty: '0.05',
     rttMs: 50,
     consecutiveFailures: 2,
     qtyValidation: validQty,
@@ -90,13 +91,14 @@ test('computeTradeButtonStates disables open on offline/high rtt/2 failures/inva
   });
   assert.equal(failed2.longDisabled, true);
   assert.equal(failed2.shortDisabled, true);
-  assert.equal(failed2.closeAllDisabled, false);
+  assert.equal(failed2.closeAllDisabled, true); // v1.2: unreachable dims 全平 too
 
   // 1s button lock only locks that button
   const locked = computeTradeButtonStates({
     configured: true,
     loggedIn: true,
-    health: { ok: true },
+    health: { ok: true, page_state: { qty: '0.05' } },
+    uiQty: '0.05',
     rttMs: 50,
     consecutiveFailures: 0,
     qtyValidation: validQty,
@@ -199,7 +201,8 @@ test('pending signal storage saves only id/type/ts/ttl_ms and prunes expired ent
 test('health state & Chinese reason labels', () => {
   assert.equal(describeHealthState({ health: { ok: false, chrome: false }, rttMs: 10 }).label, '调试 Chrome 未连');
   assert.equal(describeHealthState({ health: { ok: false, chrome: true, page_ok: false }, rttMs: 10 }).label, '页面体检未过');
-  assert.equal(describeHealthState({ health: { ok: true }, rttMs: 1600 }).rttWarn, true);
+  assert.equal(describeHealthState({ health: { ok: true, page_state: { qty: '0.05' } },
+    uiQty: '0.05', rttMs: 1600 }).rttWarn, true);
   assert.equal(formatTradeReason('rate_limited'), '已达每分钟 3 单上限');
   assert.equal(formatTradeReason('too_slow'), '网络太慢，未下单');
   assert.match(formatTradeStatusText('unknown'), /Deepcoin/);
@@ -226,4 +229,42 @@ test('effectiveReceiptState never lets a duplicate of a refused id read as accep
   assert.deepEqual(effectiveReceiptState({ ok: true, status: 'duplicate', reason: 'done' }), { status: 'done', reason: '' });
   assert.deepEqual(effectiveReceiptState({ ok: true, status: 'duplicate', reason: '' }), { status: 'queued', reason: '' });
   assert.deepEqual(effectiveReceiptState({ ok: true, status: 'queued', reason: '' }), { status: 'queued', reason: '' });
+});
+
+
+test('contract v1.2: 9 receiver situations dim 做多/做空/全平 exactly as agreed', async () => {
+  const { computeTradeButtonStates, evaluateTradeGate, validateTradeQty } = await import('../jesse/static/review/market-trade.mjs');
+  const required = { symbol: 'BTCUSDT', margin_mode: '全仓', position_mode: '分仓', leverage: 'max' };
+  const ps = over => ({ symbol: 'BTCUSDT', qty: '0.05', lev_long: 125, lev_short: 125, lev_max: 125, margin_mode: '全仓', position_mode: '分仓', unit: '币', ...over });
+  const h = (over, blocking = []) => ({ ok: blocking.length === 0, required, page_state: ps(over), blocking });
+  const cases = [
+    ['normal', h({}), 100, 0, false, false],
+    ['lev20', h({ lev_long: 20 }, [{ code: 'lev_long_not_max', text: '多头杠杆 20x，应为 125x' }]), 100, 0, true, false],
+    ['isolated', h({ margin_mode: '逐仓' }, [{ code: 'margin_mode_mismatch', text: '逐仓，应为 全仓' }]), 100, 0, true, false],
+    ['merged', h({ position_mode: '合仓' }, [{ code: 'position_mode_mismatch', text: '合仓，应为 分仓' }]), 100, 0, true, false],
+    ['eth', h({ symbol: 'ETHUSDT' }, [{ code: 'symbol_mismatch', text: 'ETHUSDT，应为 BTCUSDT' }]), 100, 0, true, false],
+    ['qty_other', h({ qty: '0.07' }), 100, 0, true, false],
+    ['stale', h({}, [{ code: 'heartbeat_stale', text: '心跳过期' }]), 100, 0, true, false],
+    ['chrome_down', h({ qty: null }, [{ code: 'chrome_down', text: 'Chrome 未连' }]), 100, 0, true, true],
+    ['timeout', h({}), 1800, 0, true, false],
+    ['two failures', null, null, 2, true, true],
+  ];
+  for (const [name, health, rtt, fails, openDim, closeDim] of cases) {
+    const st = computeTradeButtonStates({
+      configured: true, loggedIn: true, health, rttMs: rtt, consecutiveFailures: fails,
+      qtyValidation: validateTradeQty('0.05', '0.3'), uiQty: '0.05', now: 1,
+    });
+    assert.equal(st.longDisabled, openDim, `${name} long`);
+    assert.equal(st.shortDisabled, openDim, `${name} short`);
+    assert.equal(st.closeAllDisabled, closeDim, `${name} close`);
+    if (openDim) assert.ok(st.openReasons.length > 0, `${name} shows a reason`);
+  }
+  // qty text and numeric equality
+  assert.equal(evaluateTradeGate({ health: h({ qty: '0.07' }), uiQty: '0.05' }).qtyText, '页面数量 0.07 ≠ 看盘页 0.05');
+  assert.equal(evaluateTradeGate({ health: h({ qty: null }), uiQty: '0.05' }).qtyText, '页面数量 — ≠ 看盘页 0.05');
+  assert.equal(evaluateTradeGate({ health: h({ qty: '0.050' }), uiQty: '0.05' }).qtyOk, true);
+  // check rows: lev20 flags only the long-leverage row
+  const rows = evaluateTradeGate({ health: h({ lev_long: 20 }, [{ code: 'lev_long_not_max', text: 'x' }]), uiQty: '0.05' }).checks;
+  assert.deepEqual(rows.filter(r => !r.ok).map(r => r.key), ['lev_long']);
+  assert.equal(rows.find(r => r.key === 'lev_long').expect, '最大 125x');
 });

@@ -21,6 +21,25 @@ import time
 from urllib.parse import parse_qs, urlparse
 
 
+def _blk(code, text):
+    return {'code': code, 'text': text}
+
+
+# Contract v1.2 /health scenarios. name -> (page_state overrides, blocking list, heartbeat_age_ms)
+SCENARIOS = {
+    'normal': ({}, [], 800),
+    'lev20': ({'lev_long': 20, 'lev_short': 20}, [_blk('lev_long_not_max', '多头杠杆 20x，应为 125x'), _blk('lev_short_not_max', '空头杠杆 20x，应为 125x')], 800),
+    'isolated': ({'margin_mode': '逐仓'}, [_blk('margin_mode_mismatch', '保证金模式 逐仓，应为 全仓')], 800),
+    'merged': ({'position_mode': '合仓'}, [_blk('position_mode_mismatch', '持仓模式 合仓，应为 分仓')], 800),
+    'eth': ({'symbol': 'ETHUSDT'}, [_blk('symbol_mismatch', '页面币种 ETHUSDT，应为 BTCUSDT')], 800),
+    'qty_other': ({'qty': '0.07'}, [], 800),  # no blocking: the page itself must catch the qty mismatch
+    'stale': ({}, [_blk('heartbeat_stale', '页面心跳过期 9000ms')], 9000),
+    'chrome_down': ({'symbol': None, 'qty': None, 'lev_long': None, 'lev_short': None, 'margin_mode': None, 'position_mode': None, 'lev_max': None, 'unit': None},
+                    [_blk('chrome_down', '调试 Chrome 未连')], 800),
+    'timeout': ({}, [], 800),  # handler sleeps past the backend timeout
+}
+
+
 class FakeReceiverState:
     def __init__(self, secret: str):
         self.secret = secret
@@ -31,6 +50,26 @@ class FakeReceiverState:
         self.max_qty = '0.3'
         self.hard_max_qty = '1.0'
         self.cond = threading.Condition(self.lock)
+        self.scenario = 'normal'
+        self.page_qty = '0.001'  # Deepcoin page qty box; follows set_qty after a fake heartbeat delay
+
+    def build_health(self):
+        overrides, blocking, age = SCENARIOS[self.scenario]
+        page_state = {'symbol': 'BTCUSDT', 'qty': self.page_qty, 'lev_long': 125, 'lev_short': 125, 'lev_max': 125,
+                      'margin_mode': '全仓', 'position_mode': '分仓', 'unit': '币'}
+        page_state.update(overrides)
+        return {
+            'ok': not blocking,
+            'chrome': self.scenario != 'chrome_down',
+            'page_ok': not blocking,
+            'busy': False,
+            'heartbeat_age_ms': age,
+            'required': {'symbol': 'BTCUSDT', 'margin_mode': '全仓', 'position_mode': '分仓', 'leverage': 'max'},
+            'page_state': page_state,
+            'blocking': blocking,
+            'limits': {'max_qty': self.max_qty, 'hard_max_qty': self.hard_max_qty, 'per_minute': 3},
+            'version': 'fake-1.2',
+        }
 
     def verify_sig(self, headers, method: str, path: str, body: bytes) -> bool:
         ts = headers.get('X-Signal-Ts', '')
@@ -82,19 +121,20 @@ def make_handler(state: FakeReceiverState):
             self.wfile.write(raw)
 
         def do_GET(self):
+            if self.path.startswith('/__scenario'):  # test helper, fake receiver only (127.0.0.1)
+                name = parse_qs(urlparse(self.path).query).get('name', [''])[0]
+                if name in SCENARIOS:
+                    state.scenario = name
+                self._send_json(200, {'scenario': state.scenario, 'known': sorted(SCENARIOS)})
+                return
             if not state.verify_sig(self.headers, 'GET', self.path, b''):
                 self._send_json(401, {'ok': False, 'reason': 'bad_sig'})
                 return
             parsed = urlparse(self.path)
             if parsed.path == '/health':
-                self._send_json(200, {
-                    'ok': True,
-                    'chrome': True,
-                    'page_ok': True,
-                    'busy': False,
-                    'limits': {'max_qty': state.max_qty, 'hard_max_qty': state.hard_max_qty, 'per_minute': 3},
-                    'version': 'fake-1',
-                })
+                if state.scenario == 'timeout':
+                    time.sleep(6)
+                self._send_json(200, state.build_health())
                 return
             if parsed.path == '/signal/status':
                 sig_id = parse_qs(parsed.query).get('id', [''])[0]
@@ -171,6 +211,14 @@ def make_handler(state: FakeReceiverState):
                     })
                     return
 
+            if sig_type == 'set_qty':
+                new_qty = str(data.get('qty') or '')
+
+                def _heartbeat():
+                    time.sleep(1.5)  # real receiver: the next page read (about 2 s) shows the new qty
+                    state.page_qty = new_qty
+
+                threading.Thread(target=_heartbeat, daemon=True).start()
             state.emit_event(sig_id, sig_type, 'queued', 'dry_run' if data.get('dry_run', True) else 'live')
 
             def _simulate():

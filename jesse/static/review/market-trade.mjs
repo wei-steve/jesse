@@ -22,7 +22,7 @@ export const TRADE_QTY_MIN = '0.001';
 export const TRADE_DEFAULT_QTY = '0.001';
 export const TRADE_DEFAULT_MAX_QTY = '0.3';
 
-export const TRADE_HEALTH_POLL_MS = 3000;
+export const TRADE_HEALTH_POLL_MS = 1000;
 export const TRADE_CLOCK_SYNC_MS = 60000;
 export const TRADE_RTT_LIMIT_MS = 1500;
 export const TRADE_DEBOUNCE_MS = 400;
@@ -129,7 +129,67 @@ export function calcClockOffset({ serverMs, clientRecvMs, rttMs = 0 }) {
   return Math.round(s - (r - halfRtt));
 }
 
-/** Determine whether `做多` / `做空` / `全平` buttons should be disabled. */
+/** Receiver unreachable: no answer yet, a reported offline, or 2 failed polls in a row (contract v1.2). */
+export function isHealthUnreachable({ health = null, consecutiveFailures = 0 } = {}) {
+  return !health || health.reason === 'offline' || consecutiveFailures >= 2;
+}
+
+/** Numeric (not textual) quantity comparison: "0.05" equals "0.050"; null/garbage never equals. */
+export function tradeQtyEqual(pageQty, uiQty) {
+  const a = parseDecimalScaled(pageQty);
+  const b = parseDecimalScaled(uiQty);
+  return a !== null && b !== null && a === b;
+}
+
+const TRADE_CHECK_ROWS = [
+  { key: 'symbol', label: '币种', code: 'symbol_mismatch' },
+  { key: 'qty', label: '数量', code: null },
+  { key: 'lev_long', label: '多头杠杆', code: 'lev_long_not_max' },
+  { key: 'lev_short', label: '空头杠杆', code: 'lev_short_not_max' },
+  { key: 'margin_mode', label: '全仓/逐仓', code: 'margin_mode_mismatch' },
+  { key: 'position_mode', label: '合仓/分仓', code: 'position_mode_mismatch' },
+];
+
+/**
+ * Contract v1.2 gate: one row per Deepcoin-page setting, judged ONLY from the receiver's `blocking` codes and
+ * `page_state` (the page never decides on its own whether a leverage is the maximum). The quantity row is the one
+ * check made here, because the qty box on this page is the thing being compared.
+ */
+export function evaluateTradeGate({ health = null, uiQty = '' } = {}) {
+  const state = health?.page_state && typeof health.page_state === 'object' ? health.page_state : {};
+  const required = health?.required && typeof health.required === 'object' ? health.required : {};
+  const blocking = Array.isArray(health?.blocking)
+    ? health.blocking.filter(b => b && typeof b === 'object').map(b => ({ code: String(b.code || ''), text: String(b.text || '') }))
+    : [];
+  const hasCode = code => Boolean(code) && blocking.some(b => b.code === code);
+  const show = v => (v === null || v === undefined || v === '' ? '—' : String(v));
+  const levMax = state.lev_max ?? null;
+  const levExpect = required.leverage === 'max' ? `最大${levMax !== null ? ` ${levMax}x` : ''}` : show(required.leverage);
+
+  const qtyOk = tradeQtyEqual(state.qty, uiQty);
+  const qtyText = qtyOk ? '' : `页面数量 ${show(state.qty)} ≠ 看盘页 ${show(uiQty)}`;
+  const checks = TRADE_CHECK_ROWS.map(row => {
+    let actual;
+    let expect;
+    let ok;
+    switch (row.key) {
+      case 'symbol': actual = show(state.symbol); expect = show(required.symbol); ok = !hasCode(row.code) && state.symbol != null; break;
+      case 'qty': actual = show(state.qty); expect = show(uiQty); ok = qtyOk; break;
+      case 'lev_long': actual = state.lev_long == null ? '—' : `${state.lev_long}x`; expect = levExpect; ok = !hasCode(row.code) && state.lev_long != null; break;
+      case 'lev_short': actual = state.lev_short == null ? '—' : `${state.lev_short}x`; expect = levExpect; ok = !hasCode(row.code) && state.lev_short != null; break;
+      case 'margin_mode': actual = show(state.margin_mode); expect = show(required.margin_mode); ok = !hasCode(row.code) && state.margin_mode != null; break;
+      default: actual = show(state.position_mode); expect = show(required.position_mode); ok = !hasCode(row.code) && state.position_mode != null; break;
+    }
+    return { key: row.key, label: row.label, ok, actual, expect };
+  });
+  return { blocking, checks, qtyOk, qtyText, hasCode };
+}
+
+/**
+ * Determine whether `做多` / `做空` / `全平` buttons should be disabled (contract v1.2).
+ * Open: dim on unreachable / slow health, ok == false (reasons = receiver's blocking texts), or page qty != this page's qty.
+ * 全平: dim ONLY when unreachable or Chrome is down; slow RTT and every other blocking item never stop a close.
+ */
 export function computeTradeButtonStates({
   configured = false,
   loggedIn = false,
@@ -137,22 +197,41 @@ export function computeTradeButtonStates({
   rttMs = null,
   consecutiveFailures = 0,
   qtyValidation = { valid: false },
+  uiQty = '',
   locks = {},
   now = Date.now(),
 } = {}) {
   const baseReady = Boolean(configured && loggedIn);
-  const rttOk = rttMs === null || rttMs === undefined || (Number.isFinite(Number(rttMs)) && Number(rttMs) <= TRADE_RTT_LIMIT_MS);
-  const healthOk = Boolean(health?.ok) && rttOk && consecutiveFailures < 2;
-  const openReady = baseReady && healthOk && Boolean(qtyValidation?.valid);
+  const unreachable = isHealthUnreachable({ health, consecutiveFailures });
+  const rttNum = rttMs === null || rttMs === undefined ? null : Number(rttMs);
+  const rttSlow = Number.isFinite(rttNum) && rttNum > TRADE_RTT_LIMIT_MS;
+  const gate = evaluateTradeGate({ health, uiQty });
+  const healthOk = Boolean(health?.ok) && !unreachable && !rttSlow;
+
+  const openReasons = [];
+  if (unreachable) openReasons.push('下单器不可达');
+  else {
+    if (rttSlow) openReasons.push(`往返 ${Math.round(rttNum)} ms 过慢`);
+    if (!health?.ok) {
+      if (gate.blocking.length) for (const b of gate.blocking) openReasons.push(b.text || b.code);
+      else openReasons.push('下单器未就绪');
+    }
+    if (!gate.qtyOk) openReasons.push(gate.qtyText);
+  }
+  const openReady = baseReady && openReasons.length === 0 && Boolean(qtyValidation?.valid);
+
+  const closeBlocked = unreachable || gate.hasCode('chrome_down');
+  const closeReasons = unreachable ? ['下单器不可达'] : (gate.hasCode('chrome_down') ? ['调试 Chrome 未连'] : []);
 
   const isLocked = key => Number(locks?.[key] || 0) > now;
 
   return {
     longDisabled: !openReady || isLocked('long'),
     shortDisabled: !openReady || isLocked('short'),
-    // Contract §5b.6: 全平 is always clickable when logged in & configured, even on slow/offline health.
-    closeAllDisabled: !baseReady || isLocked('close_all'),
+    closeAllDisabled: !baseReady || closeBlocked || isLocked('close_all'),
     healthOk,
+    openReasons,
+    closeReasons,
   };
 }
 
