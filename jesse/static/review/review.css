@@ -359,6 +359,16 @@ main[hidden]{display:none}
   .market.aside-collapsed .trade-head{justify-content:center}
   .market.aside-collapsed .trade-qty-input{width:100%;padding:4px 2px;font-size:11px}
 }
+.trade-expand{display:none}
+/* Phone: the trade card is a bottom bar that stays on screen while the charts scroll. Collapsed = qty + buttons + status;
+   「详情」 opens the live switch, panel tabs, limit and the Deepcoin-page checks. */
+@media(max-width:700px){
+  .market .trade-panel{position:fixed;left:0;right:0;bottom:0;z-index:50;max-width:none;border-radius:12px 12px 0 0;border-bottom:0;max-height:78vh;overflow-y:auto;padding:8px 10px calc(8px + env(safe-area-inset-bottom));box-shadow:0 -4px 18px rgba(0,0,0,.28)}
+  .market .trade-panel[hidden]{display:none}
+  .market main{padding-bottom:calc(var(--trade-bar-h,0px) + 12px)}
+  .trade-expand{display:inline-block;padding:2px 8px;font-size:11px;margin-left:auto}
+  .trade-panel:not(.expanded) .trade-meta-row,.trade-panel:not(.expanded) .trade-balance-line,.trade-panel:not(.expanded) .trade-limit-row,.trade-panel:not(.expanded) .trade-checks{display:none}
+}
 @media(max-width:700px){
   .trade-step-btn{min-height:44px;font-size:12px}
   .trade-ratio-btn{min-height:48px;font-size:15px}
