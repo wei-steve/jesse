@@ -159,7 +159,12 @@ main[hidden]{display:none}
 .watch-del:hover{color:var(--down);background:transparent}
 .market .chart-meta{font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media(max-width:950px){.market main{grid-template-columns:215px minmax(0,1fr)}}
-@media(max-width:700px){.market main{grid-template-columns:minmax(0,1fr)}.market .side-col,.market aside,.market .positions-panel,.market .trade-panel{min-width:0;max-width:100%}.market .review>.notice{display:none}#watchlist{flex-direction:row;overflow-x:auto;max-height:none}.watch-row{min-width:126px}#products{max-height:none}#notes{max-height:none}}
+@media(max-width:700px){.market main{grid-template-columns:minmax(0,1fr)}.market .side-col,.market aside,.market .positions-panel,.market .trade-panel{min-width:0;max-width:100%}.market .review>.notice{display:none}
+  header{flex-wrap:wrap;gap:8px}
+  header .login-form{flex:1 1 100%;flex-wrap:wrap;margin-left:0 !important}
+  header .login-form>span:first-child{flex:1 1 100%;font-size:12px;color:var(--text-muted)}
+  header .login-form input{flex:1 1 0;min-width:0;min-height:44px;font-size:16px;padding:6px 10px}
+  header .login-form button{min-height:44px;padding:0 18px}#watchlist{flex-direction:row;overflow-x:auto;max-height:none}.watch-row{min-width:126px}#products{max-height:none}#notes{max-height:none}}
 /* The market page lists (自选 / product list) set display:flex, which would override the hidden attribute and leave
    both lists stacked (2026-11-16): hidden always wins there. */
 .market aside [hidden],aside [hidden]{display:none !important}

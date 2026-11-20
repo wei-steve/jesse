@@ -306,6 +306,20 @@ def market_candles(request_json: MarketCandlesRequestJson) -> JSONResponse:
     return JSONResponse(answer)
 
 
+class MarketRelayJson(BaseModel):
+    url: str
+
+
+@router.post('/market/relay')
+def market_relay(request_json: MarketRelayJson) -> JSONResponse:
+    """Whitelisted public market-data GET made from this machine, for a browser that cannot reach the exchange itself."""
+    try:
+        status_code, body = market_sources.relay_get(request_json.url)
+    except market_sources.MarketSourceError as error:
+        return JSONResponse({'error': str(error)}, status_code=error.status_code)
+    return JSONResponse(body if body is not None else {}, status_code=status_code)
+
+
 @router.post('/market/tickers')
 def market_tickers(request_json: MarketTickersJson) -> JSONResponse:
     """The USDT product list of one proxied source (Deepcoin), biggest 24h turnover first.

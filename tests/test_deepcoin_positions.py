@@ -249,3 +249,13 @@ def test_parse_balance_keeps_wallet_balance_apart_from_floating_pnl():
     assert d.parse_balance([{'ccy': 'BTC', 'bal': '1'}]) is None
     assert d.parse_balance([]) is None
     assert d.BALANCES_PATH in d.READ_PATHS
+
+
+def test_relay_only_allows_whitelisted_public_market_urls():
+    import pytest
+    from jesse.services import market_sources as m
+    for bad in ('http://fapi.binance.com/fapi/v1/klines', 'https://evil.com/fapi/v1/klines',
+                'https://fapi.binance.com/fapi/v2/account', 'https://user@fapi.binance.com/fapi/v1/klines',
+                'https://fapi.binance.com:8443/fapi/v1/klines', 'file:///etc/passwd', ''):
+        with pytest.raises(m.MarketSourceError):
+            m.relay_get(bad)

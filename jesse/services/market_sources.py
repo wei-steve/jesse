@@ -474,3 +474,35 @@ def read_candles(source: str, symbol: str, interval: str, range_: Optional[str] 
             _CACHE.pop(stale, None)
     _CACHE[key] = (time.monotonic(), answer)
     return {**answer, 'cached': False}
+
+
+
+# Public market-data GETs the browser may ask Jesse to fetch when its own network cannot reach the exchange (a phone on
+# mobile data, 2026-11-20: "Failed to fetch" on Binance). Exact host + path prefix only: this is a relay for these
+# read-only endpoints, never an open proxy.
+RELAY_ALLOWED = (
+    ('fapi.binance.com', '/fapi/v1/'),
+    ('api.binance.com', '/api/v3/'),
+    ('www.okx.com', '/api/v5/market/'),
+    ('ts-api.cnbc.com', '/harmony/app/charts'),
+    ('quote.cnbc.com', '/quote-html-webservice/restQuote/'),
+)
+RELAY_TIMEOUT = 10
+
+
+def relay_get(url: str) -> tuple:
+    """One whitelisted public GET for `POST /review/market/relay`; returns (status_code, parsed_json_or_None)."""
+    from urllib.parse import urlsplit
+    parts = urlsplit(str(url or ''))
+    if parts.scheme != 'https' or parts.username or parts.password or parts.port not in (None, 443):
+        raise MarketSourceError('relay: 只允许 https 公开行情地址', status_code=400)
+    if not any(parts.hostname == host and parts.path.startswith(prefix) for host, prefix in RELAY_ALLOWED):
+        raise MarketSourceError('relay: 地址不在白名单里', status_code=400)
+    try:
+        response = requests.get(parts.geturl(), timeout=RELAY_TIMEOUT, headers={'User-Agent': 'Mozilla/5.0'})
+    except requests.RequestException as error:
+        raise MarketSourceError(f'relay: 上游请求失败（{type(error).__name__}）', status_code=502)
+    try:
+        return response.status_code, response.json()
+    except ValueError:
+        return response.status_code, None

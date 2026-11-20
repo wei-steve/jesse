@@ -7,63 +7,63 @@
 // yields have no push at all: CNBC's one-minute series and its quote are polled every 15 seconds.
 // The chart behaviour (range linking, price zoom, snapshots) and the overlays (the review page's display settings)
 // are reused from the review/finder modules instead of being reimplemented.
-import { t as createChart } from './lightweight-charts.mjs?v=20261118t';
-import { linkTimeRanges } from './data.mjs?v=20261118t';
-import { enablePriceZoom } from './pricezoom.mjs?v=20261118t';
-import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261118t';
-import { calculateIndicator, formingTail } from './indicators.mjs?v=20261118t';
-import { mountIndicatorEditor } from './controls.mjs?v=20261118t';
-import { legendItems } from './market-legend.mjs?v=20261118t';
+import { t as createChart } from './lightweight-charts.mjs?v=20261118u';
+import { linkTimeRanges } from './data.mjs?v=20261118u';
+import { enablePriceZoom } from './pricezoom.mjs?v=20261118u';
+import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261118u';
+import { calculateIndicator, formingTail } from './indicators.mjs?v=20261118u';
+import { mountIndicatorEditor } from './controls.mjs?v=20261118u';
+import { legendItems } from './market-legend.mjs?v=20261118u';
 import { klineStreamUrl, streamUrl, openTicker, openKlines, openMessages, okxCandleChannels, openOkxKlines,
-  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261118t';
-import { addSnapshotButton, addMaximizeButton, captureCard, openAnnotator, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261118t';
-import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, FIT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261118t';
+  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261118u';
+import { addSnapshotButton, addMaximizeButton, captureCard, openAnnotator, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261118u';
+import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, FIT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261118u';
 import { BINANCE_SOURCE, DAY_BOUNDARY_KEY, DAY_BOUNDARY_UTC8, DEEPCOIN_SOURCE, MARKETS, MARKET_SOURCES, OKX_SOURCE,
   YIELD_SOURCE, YIELD_INSTRUMENTS, DEFAULT_YIELD_SYMBOL, YIELD_POLL_RANGE, aggregateCandles, barOpen, candleRequest,
   cnbcSymbolOf, dayOffsetSeconds, exchangeOf, instrumentName, isYieldSource, marketLabel, marketsOf, mergeYieldBars,
   mergeYieldDailyClose, normalizeDayBoundary, normalizeMarket, normalizeYieldSymbol, parseCnbcBars, parseCnbcQuote,
   parseMarketCandles, restoreDayBoundary, restoreSource, sessionIndicator, sessionTail, signedPoints, sourceLabel,
-  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261118t';
+  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261118u';
 import { BINANCE_FAPI_MAX_LIMIT, BREAKOUT_DAYS, MARKET_KEYS, MARKET_TIMEFRAMES, MAX_BARS, MAX_WATCHLIST, PRODUCT_PAGE, PROXY_CANDLES,
   PROXY_TICKERS, aggregateAnswer, addToWatchlist, breakoutStatus, cnbcChartUrl, cnbcQuoteUrl, defaultSymbolFor, endTimeBefore,
   filterProducts, isBreakoutWatched, klinesUrlFor, mergeCandles, miniTickerStreamUrl, minutesOf, nextTheme, pageSizeOf, parseKlines,
   parseMiniTicker, parseOkxCandles, proxyTickerRows, removeFromWatchlist, moveWatchItem, orderTimeframes,
   resolveTheme, restoreAsideCollapsed, restoreAsideTab, restoreListMarket, restoreSelection, restoreTheme,
   restoreTimeframes, restoreWatchlist, sameWatchItem, shiftLogical, synthesizeBeijingDailyFrom8h, tickerRows,
-  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261118t';
+  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261118u';
 // Candle notes (double-click a bar): the same box, key, 「注」 markers and stored file as the factor finder; the shared
 // module is why a note written on one page shows up on the other.
 import { barLabel, barsFor, createBarNoteBox, createBookPicker, barNoteBody, barNoteKey, barNoteOf, filterNoteRows,
   noteDigest, noteIdentity, noteMarkers, noteRowsFrom, noteSummary, noteTimeText, noteWhere, rememberNote, snapshotOf
-  } from './bar-notes.mjs?v=20261118t';
+  } from './bar-notes.mjs?v=20261118u';
 // The open 备注本 (`storage/labels/<book>.jsonl`): the same notebook as the factor finder, kept in one localStorage key.
-import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261118t';
+import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261118u';
 // The owner's own Deepcoin fills (T-59): 「我的成交」 marks his 开多 / 平多 / 开空 / 平空 on the candles of any crypto
 // source. The instrument mapping, the per-candle buckets, the markers and their line under the chart are pure functions
 // in market-fills.mjs; this page owns the request and the polling.
 import { FILLS_ENDPOINT, FILLS_KEY, FILLS_NOT_CONFIGURED, FILLS_POLL_MS, FILLS_WAIT_ENDPOINT, applyFillsWait,
   bucketFills, configuredOf, fillGroupsText, fillLabelsFit, fillsHave, fillsProgressText, fillsRequest, fillsStatusLine,
   fillsStreamText, fillsWaitBackoff, fillsWaitBody, mergeFillRows, mergeMarkers, parseFills }
-  from './market-fills.mjs?v=20261118t';
+  from './market-fills.mjs?v=20261118u';
 // The 价位 marks (T-62): one small triangle / circle per order at its own average price, drawn as a series primitive so
 // a mark sits on the price instead of under the candle, and switched on / off per timeframe (1h / 4h / 1D start off).
 import { FILL_PRICES_KEY, FillPricesPrimitive, fillArrowMarkers, fillPriceMarksOn, orderMarks, orderMarksText,
-  readFillPrices, toggleFillPrices } from './fill-prices.mjs?v=20261118t';
+  readFillPrices, toggleFillPrices } from './fill-prices.mjs?v=20261118u';
 // Current-candle close countdown (T-64): sits on the price axis right below the 「实时」 label.
-import { CountdownPrimitive } from './bar-countdown.mjs?v=20261118t';
+import { CountdownPrimitive } from './bar-countdown.mjs?v=20261118u';
 // Deepcoin swap positions panel (T-70, T-72): live floating PnL in the bottom-left of the sidebar.
 import {
   POSITIONS_ENDPOINT, POSITIONS_POLL_MS, POSITIONS_TICKER_MS, aggregatePositions, createFillRefreshCoalescer, formatPositionsUpdatedText,
   formatQty, formatSignedPct, formatSignedUsdt, mergeDeepcoinSubscriptionSymbols, positionBase,
   positionsNeedingTickerFallback, summarizePositions,
-} from './market-positions.mjs?v=20261118t';
+} from './market-positions.mjs?v=20261118u';
 // Trade signal panel (T-73): right-column card below positions; relays intents via Jesse backend.
 import {
   TRADE_CLOCK_SYNC_MS, TRADE_DEBOUNCE_MS, TRADE_DEFAULT_MAX_QTY, TRADE_DEFAULT_QTY, TRADE_ENDPOINTS,
   TRADE_HEALTH_POLL_MS, TRADE_KEYS, TRADE_LOCK_MS, TRADE_SYMBOL, TRADE_TTL_MS,
   buildIntentBody, calcClockOffset, computeTradeButtonStates, ratioQty, restoreTradePanel, TRADE_BALANCE_ENDPOINT, TRADE_BALANCE_POLL_MS, TRADE_PANEL_KEY, createDebouncer, describeHealthState, effectiveReceiptState, evaluateTradeGate,
   formatTradeStatusText, loadPendingSignals, removePendingSignal, savePendingSignal, stepQty, validateTradeQty,
-} from './market-trade.mjs?v=20261118t';
+} from './market-trade.mjs?v=20261118u';
 
 const $ = id => document.getElementById(id);
 const UP = '#16a082', DOWN = '#dd6070', SCALE_WIDTH = 72;
@@ -670,15 +670,32 @@ function yieldBarsOf(raw, aggregate, tf = '') {
 async function fetchYieldSeries(symbolName, range) {
   const code = cnbcSymbolOf(symbolName);
   if (!code) throw new Error(`${symbolName} 不是 CNBC 有的美债品种。`);
-  const response = await fetch(cnbcChartUrl(code, range));
+  const response = await fetchPublic(cnbcChartUrl(code, range));
   if (!response.ok) throw new Error(`CNBC 美债行情请求失败（HTTP ${response.status}），稍后再试。`);
   const bars = parseCnbcBars(await response.json());
   if (!bars.length) throw new Error(`CNBC 没有返回 ${symbolName} 的美债行情，稍后再试。`);
   return bars;
 }
 
+/**
+ * Direct browser GET of a public market-data URL; when the browser's own network cannot reach it (a phone on mobile
+ * data: "Failed to fetch") and this page is logged in, the same GET is made by Jesse on the Mac and relayed.
+ */
+async function fetchPublic(url) {
+  try {
+    return await fetch(url);
+  } catch (error) {
+    if (!tokenOf()) throw new Error('这个网络连不上行情源；登录 Jesse 后可以经电脑中转（页面右上角输入密码）。');
+    const response = await fetch('/review/market/relay', { method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: tokenOf() }, body: JSON.stringify({ url }),
+      credentials: 'same-origin' });
+    if (response.status === 401) throw new Error('登录已失效：请在页面右上角重新输入密码。');
+    return response;
+  }
+}
+
 async function fetchExchangeJson(url, sourceId, symbolName) {
-  const response = await fetch(url);
+  const response = await fetchPublic(url);
   if (!response.ok) {
     if (response.status === 400) {
       throw new Error(`${sourceLabel(sourceId)}没有「${symbolName}」这个交易对。输入 btc、BTC-USDT 或 BTC-USDT-SWAP 都可以。`);
@@ -1364,7 +1381,7 @@ async function fetchProducts(sourceId, marketId) {
   if (sourceId === DEEPCOIN_SOURCE) {
     return proxyTickerRows(await post(PROXY_TICKERS, { source: DEEPCOIN_SOURCE, market: marketId }));
   }
-  const response = await fetch(tickersUrlFor(sourceId, marketId));
+  const response = await fetchPublic(tickersUrlFor(sourceId, marketId));
   if (!response.ok) throw new Error(`${sourceLabel(sourceId)} 产品列表请求失败（HTTP ${response.status}），稍后再试。`);
   return tickerRows(sourceId, marketId, await response.json());
 }
@@ -1805,7 +1822,7 @@ async function pollYieldPanels(version) {
 async function refreshYieldQuotes() {
   const url = cnbcQuoteUrl(yieldSymbolsToQuote().map(cnbcSymbolOf).filter(Boolean));
   if (!url) return;
-  const response = await fetch(url);
+  const response = await fetchPublic(url);
   if (!response.ok) throw new Error(`CNBC 美债报价请求失败（HTTP ${response.status}），稍后再试。`);
   for (const quote of parseCnbcQuote(await response.json())) {
     quotes.set(watchKey({ source: YIELD_SOURCE, market: null, symbol: quote.symbol }),
