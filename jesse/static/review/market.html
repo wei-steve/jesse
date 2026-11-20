@@ -19,7 +19,7 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="./review.css?v=20261118o">
+  <link rel="stylesheet" href="./review.css?v=20261118p">
 </head>
 <body class="market">
   <header>
@@ -116,21 +116,28 @@
         </div>
       </div>
       <div id="trade-unconfigured" class="trade-unconfigured" hidden>下单器未配置</div>
-      <div id="trade-body" class="trade-body">
+      <div id="trade-body" class="trade-body" data-panel="standard">
         <div class="trade-meta-row">
           <span class="trade-symbol">BTCUSDT 永续</span>
+          <span class="trade-panel-switch" role="group" aria-label="数量面板">
+            <button type="button" id="trade-panel-standard" class="trade-panel-tab" data-panel="standard">标准</button>
+            <button type="button" id="trade-panel-ratio" class="trade-panel-tab" data-panel="ratio">按资金</button>
+          </span>
           <label class="trade-live-toggle">
             <input id="trade-live-switch" type="checkbox">
             <span>实盘下单</span>
           </label>
         </div>
         <div class="trade-qty-row">
-          <button type="button" class="trade-step-btn" data-step="-0.1" aria-label="减少 0.1">−0.1</button>
-          <button type="button" class="trade-step-btn" data-step="-0.01" aria-label="减少 0.01">−0.01</button>
+          <button type="button" class="trade-step-btn std-only" data-step="-0.1" aria-label="减少 0.1">−0.1</button>
+          <button type="button" class="trade-step-btn std-only" data-step="-0.01" aria-label="减少 0.01">−0.01</button>
           <input id="trade-qty" class="trade-qty-input" type="text" inputmode="decimal" value="0.001" aria-label="下单数量 (BTC)" autocomplete="off" spellcheck="false">
-          <button type="button" class="trade-step-btn" data-step="0.01" aria-label="增加 0.01">+0.01</button>
-          <button type="button" class="trade-step-btn" data-step="0.1" aria-label="增加 0.1">+0.1</button>
+          <button type="button" class="trade-step-btn std-only" data-step="0.01" aria-label="增加 0.01">+0.01</button>
+          <button type="button" class="trade-step-btn std-only" data-step="0.1" aria-label="增加 0.1">+0.1</button>
+          <button type="button" id="trade-half" class="trade-step-btn ratio-only" aria-label="半量">半量</button>
+          <button type="button" id="trade-full" class="trade-step-btn ratio-only" aria-label="全量">全量</button>
         </div>
+        <div id="trade-balance-line" class="trade-balance-line ratio-only"></div>
         <div class="trade-limit-row">
           <label class="trade-limit-label">单笔上限 (BTC) <input id="trade-max-qty" class="trade-limit-input" type="text" inputmode="decimal" value="0.3" aria-label="单笔上限 (BTC)" autocomplete="off" spellcheck="false"></label>
         </div>
@@ -153,7 +160,7 @@
   <script type="module">
     // REVIEW_VERSION: change it (and every "?v=" in the .mjs imports and the stylesheet link) whenever
     // any file in this folder changes. tests/review-version.test.mjs checks that they all match.
-    const REVIEW_VERSION = '20261118o';
+    const REVIEW_VERSION = '20261118p';
     // 本页自带登录：没有登录凭证时，页头出现密码框，填一次（和 Jesse 登录是同一个密码、同一个凭证），不必去 Jesse 主页登录。
     // 凭证和主页共用 localStorage 的 `main` 键，所以这里登录后主页也是已登录。
     const hasToken = () => { try { return !!JSON.parse(localStorage.getItem('main') ?? '{}').authToken; } catch { return false; } };

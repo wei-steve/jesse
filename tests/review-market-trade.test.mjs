@@ -268,3 +268,20 @@ test('contract v1.2: 9 receiver situations dim 做多/做空/全平 exactly as a
   assert.deepEqual(rows.filter(r => !r.ok).map(r => r.key), ['lev_long']);
   assert.equal(rows.find(r => r.key === 'lev_long').expect, '最大 125x');
 });
+
+test('ratioQty: every 100U = 0.01 BTC, truncated to 0.01, never rounded up', async () => {
+  const { ratioQty, restoreTradePanel } = await import('../jesse/static/review/market-trade.mjs');
+  assert.equal(ratioQty('3080', 'full'), '0.3');
+  assert.equal(ratioQty('3080', 'half'), '0.15');
+  assert.equal(ratioQty('3080.99', 'full'), '0.3');
+  assert.equal(ratioQty('3735.93', 'full'), '0.37');
+  assert.equal(ratioQty('3735.93', 'half'), '0.18'); // 18.67 -> 18, not 19
+  assert.equal(ratioQty('2880', 'full'), '0.28');
+  assert.equal(ratioQty('99.99', 'full'), '');
+  assert.equal(ratioQty('199.99', 'half'), '');
+  assert.equal(ratioQty(null, 'full'), '');
+  assert.equal(ratioQty('abc', 'half'), '');
+  assert.equal(restoreTradePanel({ getItem: () => 'ratio' }), 'ratio');
+  assert.equal(restoreTradePanel({ getItem: () => 'x' }), 'standard');
+  assert.equal(restoreTradePanel({ getItem: () => { throw new Error('blocked'); } }), 'standard');
+});

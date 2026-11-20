@@ -437,3 +437,35 @@ export function effectiveReceiptState(receipt) {
   if (['queued', 'running', 'done', 'failed', 'expired', 'cancelled'].includes(last)) return { status: last, reason: '' };
   return { status: 'queued', reason: '' };
 }
+
+
+// ---- Ratio panel (全量 / 半量) ---------------------------------------------------------------------------------
+export const TRADE_PANEL_KEY = 'jesse.market.trade.panel.v1';
+export const TRADE_BALANCE_ENDPOINT = '/review/market/balance';
+export const TRADE_BALANCE_POLL_MS = 15000;
+/** Owner's rule: every 100 USDT of capital buys 0.01 BTC; the result is truncated (never rounded up) to 0.01 BTC. */
+const RATIO_UNIT_SCALED = 100 * 1_000_000;
+
+/**
+ * Quantity for the ratio panel from the wallet balance `bal` (floating P&L excluded by the caller's choice of field).
+ * full = floor(bal / 100) * 0.01; half = floor(bal / 200) * 0.01, so 3080 -> 0.30 / 0.15 and 3735.93 -> 0.37 / 0.18.
+ * Integer arithmetic on the scaled decimal: no float drift, never rounds up. Returns '' when no valid balance
+ * or the result is below the 0.001 minimum.
+ */
+export function ratioQty(balance, mode) {
+  const scaled = parseDecimalScaled(balance);
+  if (scaled === null) return '';
+  const divisor = mode === 'half' ? 2 * RATIO_UNIT_SCALED : RATIO_UNIT_SCALED;
+  const hundredths = Math.floor(scaled / divisor);
+  if (hundredths < 1) return '';
+  return formatScaledDecimal(hundredths * 10_000);
+}
+
+/** The panel remembered by `restorePanel` is only ever 'standard' or 'ratio'. */
+export function restoreTradePanel(storage) {
+  try {
+    return storage?.getItem(TRADE_PANEL_KEY) === 'ratio' ? 'ratio' : 'standard';
+  } catch {
+    return 'standard';
+  }
+}

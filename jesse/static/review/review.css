@@ -322,6 +322,12 @@ main[hidden]{display:none}
 .trade-qty-row{display:flex;align-items:stretch;gap:4px}
 .trade-step-btn{flex:1 1 0;min-width:0;padding:4px 0;font-weight:600;font-size:11px;font-variant-numeric:tabular-nums;line-height:1;background:var(--bg-subtle)}
 .trade-qty-input,.trade-limit-input{min-width:0;border:1px solid var(--border-control);border-radius:7px;background:var(--bg-subtle);color:var(--text);padding:5px 7px;font:inherit;font-variant-numeric:tabular-nums}
+.trade-body[data-panel="standard"] .ratio-only,.trade-body[data-panel="ratio"] .std-only{display:none}
+.trade-panel-switch{display:inline-flex;border:1px solid var(--border-control);border-radius:7px;overflow:hidden}
+.trade-panel-tab{border:0;border-radius:0;padding:2px 8px;font-size:11px;background:var(--bg-subtle);color:var(--text-muted)}
+.trade-panel-tab.active{background:var(--accent,#2962ff);color:#fff}
+.trade-balance-line{font-size:11px;line-height:1.4;color:var(--text-muted);word-break:break-word}
+.trade-balance-line.bad{color:var(--warn)}
 .trade-qty-input{flex:1.4 1 0;text-align:center;font-weight:600}
 .trade-qty-input.invalid,.trade-limit-input.invalid{border-color:var(--error);background:var(--bg-error);color:var(--error)}
 .trade-limit-row{display:flex;align-items:center}

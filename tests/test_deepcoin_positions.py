@@ -238,3 +238,14 @@ def test_market_positions_route_accepts_optional_fresh_and_requires_auth(monkeyp
         assert r2.status_code == 200
         assert r2.json()['cached'] is False
         assert mock_pos.call_count == 2
+
+
+def test_parse_balance_keeps_wallet_balance_apart_from_floating_pnl():
+    from jesse.services import deepcoin_private as d
+    rows = [{'ccy': 'USDT', 'bal': '3735.93', 'frozenBal': '0', 'availBal': '3065.93',
+             'unrealizedProfit': '-1189.2277', 'equity': '2546.7023'}]
+    got = d.parse_balance(rows)
+    assert got['bal'] == '3735.93' and got['equity'] == '2546.7023' and got['unrealized'] == '-1189.2277'
+    assert d.parse_balance([{'ccy': 'BTC', 'bal': '1'}]) is None
+    assert d.parse_balance([]) is None
+    assert d.BALANCES_PATH in d.READ_PATHS

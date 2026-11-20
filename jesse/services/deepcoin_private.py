@@ -46,8 +46,10 @@ BASE = 'https://api.deepcoin.com'
 FILLS_PATH = '/deepcoin/trade/fills'
 POSITIONS_PATH = '/deepcoin/account/positions'
 INSTRUMENTS_PATH = '/deepcoin/market/instruments'
+BALANCES_PATH = '/deepcoin/account/balances'
 # Whitelist of read-only GET endpoints this module may ever call: no order, no cancel, no amend.
-READ_PATHS = frozenset({FILLS_PATH, POSITIONS_PATH, INSTRUMENTS_PATH})
+READ_PATHS = frozenset({FILLS_PATH, POSITIONS_PATH, INSTRUMENTS_PATH, BALANCES_PATH})
+BALANCE_CACHE_TTL = 5.0
 POSITIONS_CACHE_TTL = 3.0
 POSITIONS_FRESH_MIN_INTERVAL = 1.0
 INSTRUMENTS_CACHE_TTL = 3600.0
@@ -431,6 +433,7 @@ def clear_cache() -> None:
     _POSITIONS_CACHE['data'] = None
     _INSTRUMENTS_CACHE['at'] = -INSTRUMENTS_CACHE_TTL
     _INSTRUMENTS_CACHE['ct_vals'] = {}
+    _BALANCE_CACHE['data'] = None
 
 
 def read_store(inst_id: str, folder: Optional[str] = None) -> dict:
@@ -791,4 +794,41 @@ def read_positions(fresh: bool = False) -> dict:
         answer = {'configured': True, 'positions': positions, 'fetched_at': int(time.time()), 'cached': False}
         _POSITIONS_CACHE['data'] = answer
         _POSITIONS_CACHE['at'] = time.monotonic()
+        return answer
+
+
+_BALANCE_LOCK = threading.Lock()
+_BALANCE_CACHE = {'data': None, 'at': 0.0}
+
+
+def parse_balance(rows) -> Optional[dict]:
+    """The USDT row of `GET /deepcoin/account/balances?instType=SWAP`, numbers kept as the exchange's exact strings.
+
+    Measured 2026-11-20 on the owner's account: `bal` is the wallet balance WITHOUT floating profit (it does not move
+    when a position is opened or marked to market; only fees, realized P&L and deposits change it), while
+    `equity = bal + unrealizedProfit`. The ratio-quantity panel sizes orders from `bal`, so a floating loss does not
+    shrink the next order."""
+    for row in rows or []:
+        if isinstance(row, dict) and str(row.get('ccy') or '').upper() == 'USDT':
+            def text(key):
+                value = row.get(key)
+                return None if value in (None, '') else str(value)
+            return {'ccy': 'USDT', 'bal': text('bal'), 'avail': text('availBal'), 'unrealized': text('unrealizedProfit'),
+                    'equity': text('equity')}
+    return None
+
+
+def read_balance() -> dict:
+    """Account balance for `POST /review/market/balance`, cached 5s (it only changes on fees / realized P&L / transfers)."""
+    credentials = read_credentials()
+    if credentials is None:
+        return {'configured': False}
+    with _BALANCE_LOCK:
+        now = time.monotonic()
+        if _BALANCE_CACHE['data'] is not None and now - _BALANCE_CACHE['at'] < BALANCE_CACHE_TTL:
+            return {**_BALANCE_CACHE['data'], 'cached': True}
+        balance = parse_balance(_get_json(BALANCES_PATH, 'instType=SWAP', credentials=credentials))
+        answer = {'configured': True, 'balance': balance, 'fetched_at': int(time.time()), 'cached': False}
+        _BALANCE_CACHE['data'] = answer
+        _BALANCE_CACHE['at'] = time.monotonic()
         return answer

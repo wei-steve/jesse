@@ -384,6 +384,16 @@ def market_positions(request_json: Optional[MarketPositionsJson] = Body(default=
     return JSONResponse(answer)
 
 
+@router.post('/market/balance')
+def market_balance() -> JSONResponse:
+    """The owner's Deepcoin USDT swap balance (read-only; `bal` excludes floating P&L), or `{configured: false}`."""
+    try:
+        answer = deepcoin_private.read_balance()
+    except deepcoin_private.DeepcoinError as error:
+        return JSONResponse({'error': str(error)}, status_code=error.status_code)
+    return JSONResponse(answer)
+
+
 class MarketFillsWaitJson(BaseModel):
     """The long poll of the realtime fills (T-63): the instrument on screen and the counter the page already has.
 
