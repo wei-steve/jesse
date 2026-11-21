@@ -469,3 +469,18 @@ export function restoreTradePanel(storage) {
     return 'standard';
   }
 }
+
+
+/**
+ * Shift+Q = 全平 (owner's shortcut). True only for a bare Shift+Q that is not auto-repeat and not typed into a field,
+ * so typing a capital Q in the quantity / limit / note boxes never closes the account.
+ */
+export function isCloseAllShortcut(event) {
+  if (!event || event.repeat || event.isComposing) return false;
+  if (!event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return false;
+  if (String(event.code) !== 'KeyQ') return false;
+  const target = event.target;
+  const tag = String(target?.tagName || '').toUpperCase();
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) return false;
+  return true;
+}

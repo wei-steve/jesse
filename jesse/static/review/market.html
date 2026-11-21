@@ -19,7 +19,7 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="./review.css?v=20261118u">
+  <link rel="stylesheet" href="./review.css?v=20261118v">
 </head>
 <body class="market">
   <header>
@@ -147,7 +147,7 @@
         <div class="trade-actions">
           <button type="button" id="trade-long" class="trade-btn long">做多</button>
           <button type="button" id="trade-short" class="trade-btn short">做空</button>
-          <button type="button" id="trade-close-all" class="trade-btn close-all"><span>全平</span><small>全账户</small></button>
+          <button type="button" id="trade-close-all" class="trade-btn close-all" title="快捷键 Shift+Q"><span>全平</span><small>全账户 ⇧Q</small></button>
         </div>
         <div id="trade-gate" class="trade-gate" role="status"></div>
         <ul id="trade-checks" class="trade-checks" aria-label="下单器状态对照"></ul>
@@ -163,7 +163,7 @@
   <script type="module">
     // REVIEW_VERSION: change it (and every "?v=" in the .mjs imports and the stylesheet link) whenever
     // any file in this folder changes. tests/review-version.test.mjs checks that they all match.
-    const REVIEW_VERSION = '20261118u';
+    const REVIEW_VERSION = '20261118v';
     // 本页自带登录：没有登录凭证时，页头出现密码框，填一次（和 Jesse 登录是同一个密码、同一个凭证），不必去 Jesse 主页登录。
     // 凭证和主页共用 localStorage 的 `main` 键，所以这里登录后主页也是已登录。
     const hasToken = () => { try { return !!JSON.parse(localStorage.getItem('main') ?? '{}').authToken; } catch { return false; } };

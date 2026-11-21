@@ -285,3 +285,18 @@ test('ratioQty: every 100U = 0.01 BTC, truncated to 0.01, never rounded up', asy
   assert.equal(restoreTradePanel({ getItem: () => 'x' }), 'standard');
   assert.equal(restoreTradePanel({ getItem: () => { throw new Error('blocked'); } }), 'standard');
 });
+
+test('Shift+Q shortcut: only a bare Shift+Q outside input fields, no key repeat', async () => {
+  const { isCloseAllShortcut } = await import('../jesse/static/review/market-trade.mjs');
+  const ev = (over = {}) => ({ code: 'KeyQ', shiftKey: true, ctrlKey: false, metaKey: false, altKey: false, repeat: false, target: { tagName: 'BODY' }, ...over });
+  assert.equal(isCloseAllShortcut(ev()), true);
+  assert.equal(isCloseAllShortcut(ev({ shiftKey: false })), false);
+  assert.equal(isCloseAllShortcut(ev({ metaKey: true })), false);
+  assert.equal(isCloseAllShortcut(ev({ ctrlKey: true })), false);
+  assert.equal(isCloseAllShortcut(ev({ altKey: true })), false);
+  assert.equal(isCloseAllShortcut(ev({ repeat: true })), false);
+  assert.equal(isCloseAllShortcut(ev({ code: 'KeyW' })), false);
+  assert.equal(isCloseAllShortcut(ev({ target: { tagName: 'INPUT' } })), false);
+  assert.equal(isCloseAllShortcut(ev({ target: { tagName: 'TEXTAREA' } })), false);
+  assert.equal(isCloseAllShortcut(ev({ target: { tagName: 'DIV', isContentEditable: true } })), false);
+});
