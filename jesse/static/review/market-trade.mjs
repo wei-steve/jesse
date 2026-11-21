@@ -332,7 +332,7 @@ export function buildIntentBody({
 
 const REASON_LABELS = {
   too_slow: '网络太慢，未下单',
-  rate_limited: '已达每分钟 3 单上限',
+  rate_limited: '已达每分钟开仓数上限',
   qty_over_limit: '数量超过单笔上限',
   qty_invalid: '数量格式或步长无效',
   symbol_not_allowed: '仅支持 BTCUSDT',

@@ -203,14 +203,14 @@ test('health state & Chinese reason labels', () => {
   assert.equal(describeHealthState({ health: { ok: false, chrome: true, page_ok: false }, rttMs: 10 }).label, '页面体检未过');
   assert.equal(describeHealthState({ health: { ok: true, page_state: { qty: '0.05' } },
     uiQty: '0.05', rttMs: 1600 }).rttWarn, true);
-  assert.equal(formatTradeReason('rate_limited'), '已达每分钟 3 单上限');
+  assert.equal(formatTradeReason('rate_limited'), '已达每分钟开仓数上限');
   assert.equal(formatTradeReason('too_slow'), '网络太慢，未下单');
   assert.match(formatTradeStatusText('unknown'), /Deepcoin/);
 });
 
 test('formatTradeReason strips the receiver\'s rejected: prefix and knows bad_request', async () => {
   const { formatTradeReason } = await import('../jesse/static/review/market-trade.mjs');
-  assert.equal(formatTradeReason('rejected:rate_limited'), '已达每分钟 3 单上限');
+  assert.equal(formatTradeReason('rejected:rate_limited'), '已达每分钟开仓数上限');
   assert.equal(formatTradeReason('bad_request'), '请求格式不对（接收器拒绝）');
 });
 
