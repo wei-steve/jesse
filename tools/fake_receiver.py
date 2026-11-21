@@ -67,7 +67,7 @@ class FakeReceiverState:
             'required': {'symbol': 'BTCUSDT', 'margin_mode': '全仓', 'position_mode': '分仓', 'leverage': 'max'},
             'page_state': page_state,
             'blocking': blocking,
-            'limits': {'max_qty': self.max_qty, 'hard_max_qty': self.hard_max_qty, 'per_minute': 3},
+            'limits': {'max_qty': self.max_qty, 'hard_max_qty': self.hard_max_qty, 'per_minute': 20},
             'version': 'fake-1.2',
         }
 
@@ -184,7 +184,7 @@ def make_handler(state: FakeReceiverState):
                         'status': 'duplicate',
                         'reason': '',
                         'queue_depth': 0,
-                        'limits': {'max_qty': state.max_qty, 'per_minute': 3},
+                        'limits': {'max_qty': state.max_qty, 'per_minute': 20},
                     })
                     return
 
@@ -196,7 +196,7 @@ def make_handler(state: FakeReceiverState):
                             'id': sig_id,
                             'status': 'rejected',
                             'reason': 'qty_over_limit',
-                            'limits': {'max_qty': state.max_qty, 'hard_max_qty': state.hard_max_qty, 'per_minute': 3},
+                            'limits': {'max_qty': state.max_qty, 'hard_max_qty': state.hard_max_qty, 'per_minute': 20},
                         })
                         return
                     state.max_qty = str(data.get('max_qty'))
@@ -207,7 +207,7 @@ def make_handler(state: FakeReceiverState):
                         'id': sig_id,
                         'status': 'rejected',
                         'reason': 'qty_over_limit',
-                        'limits': {'max_qty': state.max_qty, 'per_minute': 3},
+                        'limits': {'max_qty': state.max_qty, 'per_minute': 20},
                     })
                     return
 
@@ -234,7 +234,7 @@ def make_handler(state: FakeReceiverState):
                 'status': 'queued',
                 'reason': '',
                 'queue_depth': 1,
-                'limits': {'max_qty': state.max_qty, 'per_minute': 3},
+                'limits': {'max_qty': state.max_qty, 'per_minute': 20},
             })
 
     return Handler
