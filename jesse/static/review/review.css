@@ -345,6 +345,7 @@ main[hidden]{display:none}
 .trade-btn.long{background:var(--up);color:var(--text-on-accent)}
 .trade-btn.short{background:var(--down);color:var(--text-on-accent)}
 .trade-btn.close-all{grid-column:1 / -1;background:var(--bg-subtle);color:var(--accent);border-color:var(--border-control)}
+.trade-btn.long small,.trade-btn.short small{font-size:10px;font-weight:400;opacity:.8}
 .trade-btn.close-all small{font-size:10px;font-weight:400;color:var(--text-muted)}
 .trade-btn:not(:disabled):hover{filter:brightness(1.06)}
 .trade-gate{font-size:11px;line-height:1.4;color:var(--warn);word-break:break-word}

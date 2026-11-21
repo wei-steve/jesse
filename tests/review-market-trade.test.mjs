@@ -300,3 +300,16 @@ test('Shift+Q shortcut: only a bare Shift+Q outside input fields, no key repeat'
   assert.equal(isCloseAllShortcut(ev({ target: { tagName: 'TEXTAREA' } })), false);
   assert.equal(isCloseAllShortcut(ev({ target: { tagName: 'DIV', isContentEditable: true } })), false);
 });
+
+test('Shift+W / Shift+E map to long / short with the same input-field and repeat guards', async () => {
+  const { tradeShortcutAction } = await import('../jesse/static/review/market-trade.mjs');
+  const ev = (code, over = {}) => ({ code, shiftKey: true, ctrlKey: false, metaKey: false, altKey: false, repeat: false, target: { tagName: 'BODY' }, ...over });
+  assert.equal(tradeShortcutAction(ev('KeyW')), 'long');
+  assert.equal(tradeShortcutAction(ev('KeyE')), 'short');
+  assert.equal(tradeShortcutAction(ev('KeyQ')), 'close_all');
+  assert.equal(tradeShortcutAction(ev('KeyR')), null);
+  assert.equal(tradeShortcutAction(ev('KeyW', { shiftKey: false })), null);
+  assert.equal(tradeShortcutAction(ev('KeyW', { repeat: true })), null);
+  assert.equal(tradeShortcutAction(ev('KeyE', { target: { tagName: 'INPUT' } })), null);
+  assert.equal(tradeShortcutAction(ev('KeyE', { metaKey: true })), null);
+});

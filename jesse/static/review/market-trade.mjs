@@ -471,16 +471,22 @@ export function restoreTradePanel(storage) {
 }
 
 
+export const TRADE_SHORTCUTS = { KeyQ: 'close_all', KeyW: 'long', KeyE: 'short' };
+
 /**
- * Shift+Q = 全平 (owner's shortcut). True only for a bare Shift+Q that is not auto-repeat and not typed into a field,
- * so typing a capital Q in the quantity / limit / note boxes never closes the account.
+ * Owner's shortcuts: Shift+Q = 全平, Shift+W = 做多, Shift+E = 做空. Returns the action for a bare Shift+<key> that is
+ * not auto-repeat and not typed into a field (typing a capital letter in the quantity / limit / note boxes must never
+ * trade), else null.
  */
-export function isCloseAllShortcut(event) {
-  if (!event || event.repeat || event.isComposing) return false;
-  if (!event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return false;
-  if (String(event.code) !== 'KeyQ') return false;
+export function tradeShortcutAction(event) {
+  if (!event || event.repeat || event.isComposing) return null;
+  if (!event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return null;
+  const action = TRADE_SHORTCUTS[String(event.code)];
+  if (!action) return null;
   const target = event.target;
   const tag = String(target?.tagName || '').toUpperCase();
-  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) return false;
-  return true;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) return null;
+  return action;
 }
+
+export const isCloseAllShortcut = event => tradeShortcutAction(event) === 'close_all';
