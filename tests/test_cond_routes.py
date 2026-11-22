@@ -13,7 +13,9 @@ from fastapi.testclient import TestClient
 
 from jesse.controllers import review_controller
 from jesse.services import auth, cond_engine, cond_model, deepcoin_ticker
+from jesse.services.cond_candles import CondCandles
 from jesse.services.cond_store import CondStore, CondStoreError
+from tests.cond_fakes import FakeDeepcoin
 
 PASSWORD = 'cond-routes-password'
 HEADERS = {'Authorization': sha256(PASSWORD.encode('utf-8')).hexdigest()}
@@ -266,6 +268,110 @@ def test_preview_reports_price_target_and_distance_without_starting_anything(cli
 def test_preview_without_a_price_is_feed_down(client, engine):
     data = post(client, 'preview', {'condition': {'kind': 'price', 'direction': 'up', 'price': '93500'}}).json()
     assert data['ok'] is False and data['reason'] == 'feed_down'
+
+
+# --- indicator conditions (C8) ------------------------------------------------------------------------------------
+# A fake Deepcoin on the real clock with every close at 90000: SMA20 with the price 93000 as the forming close is
+# (19 * 90000 + 93000) / 20 = 90150.
+@pytest.fixture
+def venue(engine):
+    fake = FakeDeepcoin(time.time)
+    engine.candles = CondCandles(fetch=fake.fetch)
+    return fake
+
+
+def sma20_at(price):
+    total = 0.0
+    for value in [90000.0] * 19 + [price]:
+        total += value
+    return total / 20
+
+
+def indicator_condition(direction='down', **over):
+    condition = {'kind': 'indicator', 'direction': direction, 'source': 'deepcoin', 'market': 'swap',
+                 'symbol': 'BTC-USDT-SWAP', 'timeframe': '15m', 'indicator': {'type': 'SMA', 'period': 20},
+                 'tail_bars': 110, 'offset': {'mode': 'touch'}}
+    condition.update(over)
+    return condition
+
+
+def indicator_body(client_id='ind-0001', **over):
+    return {'client_id': client_id, 'condition': indicator_condition(**over),
+            'action': {'type': 'open', 'side': 'short', 'qty_mode': 'fixed', 'qty': '0.05'}, 'dry_run': True}
+
+
+def test_preview_of_an_indicator_line(client, engine, venue, monkeypatch):
+    monkeypatch.setattr(deepcoin_ticker, 'fetch_rest_price', lambda symbol='BTCUSDT': 93000.0)
+    condition = indicator_condition(offset={'mode': 'above', 'unit': 'abs', 'value': '100'})
+    data = post(client, 'preview', {'condition': condition}).json()
+    assert data['ok'] is True
+    assert data['line_value'] == sma20_at(93000.0) and data['target'] == sma20_at(93000.0) + 100
+    assert data['distance'] == pytest.approx(93000.0 - (sma20_at(93000.0) + 100))
+    assert data['side'] == 'above' and data['crossed'] is False and data['bars_used'] == 110
+    assert data['line'] == 'SMA:20' and data['label'] == 'SMA(20) · 15m' and data['tail_bars'] == 110
+    assert data['forming_time'] % 900 == 0
+    assert engine.state == 'stopped'  # preview reads the candles, it starts nothing
+
+
+def test_preview_refuses_a_line_of_another_source(client, engine, venue, monkeypatch):
+    monkeypatch.setattr(deepcoin_ticker, 'fetch_rest_price', lambda symbol='BTCUSDT': 93000.0)
+    data = post(client, 'preview', {'condition': indicator_condition(source='binance')}).json()
+    assert data['ok'] is False and data['reason'] == 'indicator_unsupported' and 'Deepcoin' in data['message']
+    assert venue.calls == []
+
+
+def test_preview_with_too_little_history(client, engine, venue, monkeypatch):
+    monkeypatch.setattr(deepcoin_ticker, 'fetch_rest_price', lambda symbol='BTCUSDT': 93000.0)
+    venue.history_bars = 60
+    data = post(client, 'preview', {'condition': indicator_condition()}).json()
+    assert data['ok'] is False and data['reason'] == 'candles_short' and 'K 线不足' in data['message']
+
+
+def test_preview_when_candles_cannot_be_read(client, engine, venue, monkeypatch):
+    monkeypatch.setattr(deepcoin_ticker, 'fetch_rest_price', lambda symbol='BTCUSDT': 93000.0)
+    venue.fail = RuntimeError('从 Deepcoin 取数据失败（HTTP 502）')
+    data = post(client, 'preview', {'condition': indicator_condition()}).json()
+    assert data['ok'] is False and data['reason'] == 'candles_failed' and 'HTTP 502' in data['message']
+
+
+def test_create_indicator_order_armed_against_the_engines_line(client, engine, venue):
+    data = post(client, 'create', indicator_body()).json()  # down cross; price 93000 is above the line
+    assert data['ok'] is True
+    assert data['line_value'] == sma20_at(93000.0) and data['target'] == sma20_at(93000.0)
+    assert data['bars_used'] == 110 and data['dry_run'] is True
+    order = data['order']
+    assert order['condition']['line'] == 'SMA:20' and order['armed'] is True
+    assert order['summary'].startswith('SMA(20) · 15m 下穿 → 市价做空 0.05 BTC')
+    # Once the engine has judged a price, the list shows the line it follows right now.
+    engine._on_price(92000.0, 'ws')
+    listed = post(client, 'list').json()['orders'][0]
+    assert listed['runtime']['line_value'] == sma20_at(92000.0) and listed['runtime']['paused'] is None
+    assert listed['runtime']['target'] == sma20_at(92000.0)
+
+
+def test_create_indicator_already_crossed(client, engine, venue):
+    data = post(client, 'create', indicator_body(direction='up')).json()
+    assert data['ok'] is False and data['reason'] == 'already_crossed'
+    assert 'SMA(20) · 15m 的触发价' in data['message'] and '上方' in data['message']
+    assert data['line_value'] == sma20_at(93000.0)
+    assert engine.store.list_orders() == []
+
+
+def test_create_indicator_refused_without_usable_candles(client, engine, venue):
+    venue.history_bars = 60
+    short = post(client, 'create', indicator_body()).json()
+    assert short['ok'] is False and short['reason'] == 'candles_short'
+    venue.history_bars, venue.fail = 20000, RuntimeError('timeout')
+    engine.candles = CondCandles(fetch=venue.fetch)
+    failed = post(client, 'create', indicator_body('ind-0002')).json()
+    assert failed['ok'] is False and failed['reason'] == 'candles_failed'
+    assert engine.store.list_orders() == []
+
+
+def test_create_indicator_with_a_stale_tail_bars(client, engine, venue):
+    data = post(client, 'create', indicator_body(tail_bars=100)).json()
+    assert data['ok'] is False and data['reason'] == 'invalid_tail_bars'
+    assert engine.state == 'stopped'
 
 
 # --- wait ---------------------------------------------------------------------------------------------------------

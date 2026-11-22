@@ -174,3 +174,83 @@ def forming_tail(candles: list, forming: Optional[Candle], config: Config, inter
     count = _tail_bars(config) if bars is None else bars
     window = list(candles[max(0, len(candles) - count):]) + [forming]
     return [line[-1] if line else None for line in _calculate(window, config, interval)]
+
+
+# --- one line, every price (C8) -----------------------------------------------------------------------------------
+# The condition engine needs one line's newest value on every accepted price, for up to 20 orders. `forming_tail`
+# recomputes every line over the whole window (an SMA200 window of 650 bars is ~90k additions in pure Python), which
+# would hold the engine thread for a good part of a second. `forming_line_value` returns the same number with only the
+# arithmetic of the last point: only the trailing gap-free run decides it (`_calculate` restarts a segment at a gap),
+# a rolling line's last point is the mean of the last `period` values of that run, and an EMA's last point is one step
+# from the EMA of the closed part, which is memoized. Each expression is the same as in the full calculation, so the
+# result is identical bit for bit, not merely close; tests/test_cond_candles.py checks this against `forming_tail` on
+# the parity fixture with `==`.
+_MEMO_MAX = 256
+BOLL_BANDS = ('upper', 'mid', 'lower')  # the order of `calculate_lines` for BOLL
+
+
+def _line_spec(config: Config, line: int) -> tuple:
+    """`(kind, period)` of line `line` of an already normalized config; kind is 'SMA', 'EMA' or a BOLL band."""
+    kind = config['type']
+    if kind == 'MAGROUP':
+        if not 0 <= line < len(config['periods']):
+            raise ValueError('MA group line index out of range')
+        return config['mode'], config['periods'][line]
+    if kind == 'BOLL':
+        if not 0 <= line < len(BOLL_BANDS):
+            raise ValueError('BOLL line index out of range')
+        return BOLL_BANDS[line], config['period']
+    if line != 0:
+        raise ValueError('SMA / EMA have a single line')
+    return kind, config['period']
+
+
+def forming_line_value(candles: list, forming: Optional[Candle], config: Config, interval: int, line: int,
+                       bars: Optional[int] = None, memo: Optional[dict] = None) -> Optional[float]:
+    """`forming_tail(candles, forming, config, interval, bars)[line]`, computed for that one line only.
+
+    `memo` (optional, owned by the caller) keeps the EMA of the closed part between calls. It is keyed by the times of
+    the bars it covers, so the caller must clear it whenever the closes of already seen times may change (a reload).
+    """
+    config = _normalize(config)
+    kind, period = _line_spec(config, line)
+    time = None if forming is None else forming.get('time')
+    if isinstance(time, bool) or not isinstance(time, (int, float)) or not math.isfinite(time):
+        return None
+    count = _tail_bars(config) if bars is None else bars
+    window = candles[max(0, len(candles) - count):]
+    step = interval * 60
+    # The trailing run: walk back while each bar is exactly one interval before the next (the `_calculate` split rule).
+    start, expected = len(window), time
+    while start > 0 and window[start - 1]['time'] + step == expected:
+        start -= 1
+        expected = window[start]['time']
+    closes = [c['close'] for c in window[start:]]
+    price = forming['close']
+
+    if kind == 'EMA':
+        if not closes:
+            value = price  # the seed: the first value of an EMA is that bar's close
+        else:
+            key = ('ema', period, window[start]['time'], window[-1]['time'], len(closes))
+            previous = memo.get(key) if memo is not None else None
+            if previous is None:
+                previous = _ema(closes, period)[-1]
+                if memo is not None:
+                    if len(memo) >= _MEMO_MAX:
+                        memo.clear()
+                    memo[key] = previous
+            value = previous + 2 / (period + 1) * (price - previous)
+    else:
+        values = closes + [price]
+        if len(values) < period:
+            return None
+        windowed = values[len(values) - period:]
+        mid = _mean(windowed)
+        if kind in ('SMA', 'mid'):
+            value = mid
+        else:
+            deviation = _population_sd(windowed)
+            k = config['deviation']
+            value = mid + k * deviation if kind == 'upper' else mid - k * deviation
+    return value if math.isfinite(value) else None

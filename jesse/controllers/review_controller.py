@@ -571,10 +571,26 @@ def _cond_store_refusal(error: CondStoreError, **extra) -> JSONResponse:
     return _cond_refuse('store_error', f'条件单文件无法读取，请检查后再试（{error}）', **extra)
 
 
-def _cond_decorate(order: dict, now_ms: int) -> dict:
-    """A copy for the page with the Chinese summary and status label; the stored order is left untouched."""
-    return {**order, 'summary': cond_model.describe_order(order, now_ms),
-            'status_label': cond_model.STATUS_LABELS.get(order.get('status'), order.get('status'))}
+def _cond_decorate(order: dict, now_ms: int, engine=None) -> dict:
+    """A copy for the page with the Chinese summary and status label; the stored order is left untouched.
+
+    An active indicator order also carries `runtime`: the engine's last line value / trigger price, or why it is
+    paused (memory only, null right after a start)."""
+    out = {**order, 'summary': cond_model.describe_order(order, now_ms),
+           'status_label': cond_model.STATUS_LABELS.get(order.get('status'), order.get('status'))}
+    if engine is not None and (order.get('condition') or {}).get('kind') == 'indicator' \
+            and order.get('status') == cond_model.ACTIVE:
+        out['runtime'] = engine.order_runtime(order.get('id'))
+    return out
+
+
+async def _cond_indicator_answer(engine, condition: dict, price: float) -> dict:
+    """The engine's evaluation of an indicator condition at `price`, reading the chart first when needed (in a worker
+    thread: a first read pages Deepcoin's history and must not block the event loop)."""
+    try:
+        return await asyncio.to_thread(engine.evaluate_condition, condition, price, _cond_now_ms(), True)
+    except Exception as error:  # an unexpected failure is a refusal with a reason, never a 500
+        return {'ok': False, 'reason': 'candles_failed', 'message': f'K 线读取失败：{type(error).__name__}'}
 
 
 def _cond_now_ms() -> int:
@@ -613,8 +629,8 @@ async def _cond_current_price(engine, wait_seconds: float) -> Optional[dict]:
     return {'price': price, 'source': 'rest', 'age_ms': 0} if price else None
 
 
-def _cond_side_text(direction: str, price: Decimal, target: Decimal) -> str:
-    return f'现价 {price:,.1f} 已在触发价 {target:,.1f} ' + ('上方，上穿' if direction == 'up' else '下方，下穿')
+def _cond_side_text(direction: str, price: Decimal, target: Decimal, what: str = '触发价') -> str:
+    return f'现价 {price:,.1f} 已在{what} {target:,.1f} ' + ('上方，上穿' if direction == 'up' else '下方，下穿')
 
 
 @router.post('/market/cond/list')
@@ -628,7 +644,8 @@ def market_cond_list(request_json: Optional[CondListJson] = Body(default=None)) 
         orders = engine.store.list_orders(request_json.include_closed, limit)
     except CondStoreError as error:
         return _cond_store_refusal(error, orders=[], engine=engine.status())
-    return JSONResponse({'ok': True, 'orders': [_cond_decorate(o, now_ms) for o in orders], 'engine': engine.status()})
+    return JSONResponse({'ok': True, 'orders': [_cond_decorate(o, now_ms, engine) for o in orders],
+                         'engine': engine.status()})
 
 
 @router.post('/market/cond/create')
@@ -674,13 +691,29 @@ async def market_cond_create(request_json: CondCreateJson) -> JSONResponse:
     if snapshot is None:
         return _cond_refuse('feed_down', '行情中断，暂时拿不到现价，不能建条件单', engine=engine.status())
 
-    price, target = Decimal(str(snapshot['price'])), Decimal(candidate['condition']['price'])
-    direction = candidate['condition']['direction']
-    if cond_model.is_crossed(direction, price, target):
+    condition = candidate['condition']
+    direction = condition['direction']
+    price = Decimal(str(snapshot['price']))
+    line_answer = None
+    if condition['kind'] == 'indicator':
+        # Armed against the line the engine itself computes now (design §5.2), never against the page's number.
+        line_answer = await _cond_indicator_answer(engine, condition, float(snapshot['price']))
+        if not line_answer['ok']:
+            return _cond_refuse(line_answer['reason'], line_answer['message'], price=snapshot['price'],
+                                engine=engine.status())
+        target = Decimal(repr(line_answer['target']))
+        crossed = cond_model.is_crossed_float(direction, float(snapshot['price']), line_answer['target'])
+        what = f"{condition['label']} 的触发价"
+    else:
+        target = Decimal(condition['price'])
+        crossed = cond_model.is_crossed(direction, price, target)
+        what = '触发价'
+    if crossed:
         return _cond_refuse(
             'already_crossed',
-            f'{_cond_side_text(direction, price, target)}会立刻成立。要现在下单请直接用下单按钮；或改成下穿/调整价格',
-            price=snapshot['price'], engine=engine.status())
+            f'{_cond_side_text(direction, price, target, what)}会立刻成立。要现在下单请直接用下单按钮；或改成下穿/调整价格',
+            price=snapshot['price'], engine=engine.status(),
+            **({'line_value': line_answer['line_value'], 'target': line_answer['target']} if line_answer else {}))
 
     try:
         answer = await asyncio.to_thread(engine.store.create, body, now_ms)
@@ -690,8 +723,11 @@ async def market_cond_create(request_json: CondCreateJson) -> JSONResponse:
         return _cond_refuse(answer['reason'], answer['message'])
 
     response = {'ok': True, 'existing': bool(answer.get('existing')),
-                'order': _cond_decorate(answer['order'], now_ms), 'dry_run': answer['order'].get('dry_run', True),
+                'order': _cond_decorate(answer['order'], now_ms, engine), 'dry_run': answer['order'].get('dry_run', True),
                 'forced_dry_run': not live_allowed, 'price': snapshot, 'engine': engine.status()}
+    if line_answer is not None:
+        response.update({'line_value': line_answer['line_value'], 'target': line_answer['target'],
+                         'bars_used': line_answer['bars_used']})
     if abs(price - target) / target < COND_NEAR_FRACTION:
         response['warning'] = '离现价很近，可能马上触发'
     return JSONResponse(response)
@@ -713,7 +749,12 @@ def market_cond_cancel(request_json: CondCancelJson) -> JSONResponse:
 @router.post('/market/cond/preview')
 async def market_cond_preview(request_json: CondPreviewJson) -> JSONResponse:
     """Current price, trigger price and the distance between them for the create dialog. Starts nothing: it reads the
-    engine's price when the engine runs, else one REST ticker."""
+    engine's price when the engine runs, else one REST ticker.
+
+    For an indicator condition the line value is the engine's own computation (design §7: also the parity entry for
+    the C10 comparison against the page's legend), `bars_used` the closed bars of the window, `forming_time` the open
+    time (seconds) of the bar it was computed for. When the line cannot be computed the answer is `ok: false` with a
+    Chinese reason: `candles_loading / candles_failed / candles_stale / candles_short`."""
     try:
         # Only the condition is judged here; the dummy action/client_id exist so the shared validator can run.
         condition = cond_model.validate_create(
@@ -725,6 +766,20 @@ async def market_cond_preview(request_json: CondPreviewJson) -> JSONResponse:
     snapshot = await _cond_current_price(engine, 0)
     if snapshot is None:
         return _cond_refuse('feed_down', '行情中断，暂时拿不到现价', engine=engine.status())
+    if condition['kind'] == 'indicator':
+        answer = await _cond_indicator_answer(engine, condition, float(snapshot['price']))
+        if not answer['ok']:
+            return _cond_refuse(answer['reason'], answer['message'], price=snapshot['price'],
+                                source=snapshot['source'])
+        price, target = float(snapshot['price']), answer['target']
+        distance = abs(price - target)
+        return JSONResponse({'ok': True, 'price': snapshot['price'], 'line_value': answer['line_value'],
+                             'target': target, 'side': 'below' if price < target else 'above',
+                             'distance': distance, 'distance_pct': distance / target * 100,
+                             'bars_used': answer['bars_used'], 'forming_time': answer['forming_time'],
+                             'crossed': cond_model.is_crossed_float(condition['direction'], price, target),
+                             'source': snapshot['source'], 'line': condition['line'], 'label': condition['label'],
+                             'tail_bars': condition['tail_bars']})
     price, target = Decimal(str(snapshot['price'])), Decimal(condition['price'])
     distance = abs(price - target)
     return JSONResponse({'ok': True, 'price': snapshot['price'], 'line_value': float(target), 'target': float(target),

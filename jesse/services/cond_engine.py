@@ -1,5 +1,7 @@
 """
-Conditional order engine (C3): watches the Deepcoin last price in the backend and fires `kind == "price"` orders once.
+Conditional order engine (C3, C8): watches the Deepcoin last price in the backend and fires each order once. A price
+order (`kind == "price"`) has a fixed trigger price; an indicator order (`kind == "indicator"`, C8) follows a line of
+the Deepcoin BTC perpetual chart plus an offset, recomputed on every price from the candle cache (`cond_candles`).
 
 Design: `jesse-project/docs/DESIGN-conditional-orders.md` §4.2 (threads), §5 (crossing, gaps, restarts), §6 (dispatch),
 §8 (failures) and the owner's decisions at its end. The rules that protect money, in the order they apply:
@@ -18,9 +20,16 @@ Design: `jesse-project/docs/DESIGN-conditional-orders.md` §4.2 (threads), §5 (
    (`get_health` / `send_intent` / `get_status`), so its validation, TTL, position cap, signing and dry-run handling stay
    the only implementation. Any failure ends the order as `failed` with a Chinese reason; it is never resent.
 
+Indicator orders (design §4.4, §5.4): the line value L is the page's tail value with the forming bar's close = the
+price being judged, so the trigger price T = L + offset moves with every price and jumps when a bar closes. Crossing
+is judged like a price order (`armed` + "price on the after side"), the trigger records L and T, and `cause` says
+whether the price crossed the line (`price`) or a new bar moved the line across a still price (`bar_roll`). While the
+candles of that chart cannot be trusted (read failure, a close not yet filled, too little history) the order is not
+judged at all; that time counts as a blind period per order, so the long-gap rule (`missed`) applies to it too.
+
 Threads: one engine thread owns the price feed and judges every price; one dispatch thread sends (closes are queued
 ahead of opens); one tracking thread polls `/signal/status`, so a 60-second status wait never delays another order's
-send. Every clock, the feed, the receiver, the balance/position reads, the voice notifier and `caffeinate` are injected,
+send; one candle thread keeps the indicator charts current (network reads never block judging). Every clock, the feed, the receiver, the balance/position reads, the voice notifier and `caffeinate` are injected,
 which is how the tests run without a network, a real receiver, MQTT or `caffeinate`.
 """
 import itertools
@@ -35,7 +44,8 @@ from decimal import Decimal, InvalidOperation
 from typing import Callable, Optional
 
 import jesse.helpers as jh
-from jesse.services import cond_model, deepcoin_ticker
+from jesse.services import cond_candles, cond_model, deepcoin_ticker
+from jesse.services.cond_candles import CondCandles
 from jesse.services.cond_store import CondStore, CondStoreError
 
 # Phase 1/2 safety switch: False forces every trigger into a dry run. Only task C14, after the owner's written
@@ -61,6 +71,8 @@ IDLE_STOP_SECONDS = 300.0
 SHUTDOWN_SECONDS = 3.0
 # The page long-poll (design §4.2) keeps this many recent events in memory.
 MAX_EVENTS = 200
+# The candle thread checks whether a chart bar closed (and needs its fill) this often.
+CANDLE_REFRESH_SECONDS = 1.0
 
 # Receiver `/signal/status` values (contract §3) and what they make of an order.
 RECEIVER_FINAL = {'done': cond_model.DONE, 'failed': cond_model.FAILED, 'expired': cond_model.FAILED,
@@ -268,8 +280,10 @@ class CondEngine:
                  read_balance: Callable = _read_balance, read_positions: Callable = _read_positions,
                  notify: Callable[[str], None] = mqtt_notify, keep_awake=None,
                  now_ms: Callable[[], int] = None, monotonic: Callable[[], float] = time.monotonic,
-                 wait: Optional[Callable[[float], bool]] = None, threaded: bool = True):
+                 wait: Optional[Callable[[float], bool]] = None, threaded: bool = True,
+                 candles: Optional[CondCandles] = None):
         self.store = store or CondStore()
+        self.candles = candles or CondCandles()
         self._ticker_factory = ticker_factory
         self._signal = signal or _signal_module()
         self._read_balance = read_balance
@@ -306,6 +320,11 @@ class CondEngine:
         self._store_error: Optional[str] = None
         self._cache_key = None
         self._cache_orders: list = []
+        # Indicator orders, memory only (design §3.2: never written per price). `_ind_state[id]` is the last judged
+        # evaluation (wall ms, price, target, line, forming bar); `_ind_pause[id]` why the order is not judged now.
+        self._ind_state: dict = {}
+        self._ind_pause: dict = {}
+        self._preexisting: set = set()  # ids of the unfinished orders found on disk when this run started
 
         self.seq = 0
         self._events: deque = deque(maxlen=MAX_EVENTS)
@@ -333,6 +352,9 @@ class CondEngine:
             self._last_housekeeping = None
             self._idle_since = None
             self._cache_key = None
+            # A fresh start knows nothing about what the lines did meanwhile: every indicator order begins with the
+            # restart rule, exactly like the price orders (`_last_judged_ms` above).
+            self._ind_state, self._ind_pause = {}, {}
             self._ticker = self._ticker_factory(self._on_price)
             self.state = 'running'
             self._active = True
@@ -341,7 +363,8 @@ class CondEngine:
             self._recover()
             if self._threaded:
                 self._workers = [threading.Thread(target=self._dispatch_worker, name='cond-dispatch', daemon=True),
-                                 threading.Thread(target=self._track_worker, name='cond-track', daemon=True)]
+                                 threading.Thread(target=self._track_worker, name='cond-track', daemon=True),
+                                 threading.Thread(target=self._candle_worker, name='cond-candles', daemon=True)]
                 for worker in self._workers:
                     worker.start()
                 self._thread = threading.Thread(target=self._run, name='cond-engine', daemon=True)
@@ -496,9 +519,22 @@ class CondEngine:
                 if order.get('status') != cond_model.ACTIVE:
                     continue
                 condition = order.get('condition') or {}
-                if condition.get('kind') != 'price':
-                    continue  # indicator orders arrive with phase 2 (C8)
                 if now_ms >= order.get('expires_ms', 0):
+                    continue
+                if condition.get('kind') == 'indicator':
+                    try:
+                        trigger = self._judge_indicator(order, float(price), text, source, now_ms)
+                    except CondStoreError:
+                        raise
+                    except Exception as error:  # one bad row must not stop the others; logged once, not per price
+                        self._note_pause(order.get('id'), {'reason': 'error', 'message':
+                                         f'指标线判定出错（{type(error).__name__}: {error}），此单暂停判定'}, now_ms)
+                        continue
+                    if trigger is not None and self._transition(order['id'], cond_model.TRIGGERING, now_ms,
+                                                                '已触发，正在下单', trigger=trigger):
+                        fired.append(order)
+                    continue
+                if condition.get('kind') != 'price':
                     continue
                 try:
                     crossed = cond_model.is_crossed(condition.get('direction'), text, condition.get('price'))
@@ -538,6 +574,140 @@ class CondEngine:
                 self._enqueue_dispatch(order)
         return [order['id'] for order in fired]
 
+    # --- indicator orders (C8) -----------------------------------------------------------------------------------
+    def evaluate_condition(self, condition: dict, price: float, now_ms: int, load: bool = False) -> dict:
+        """Line value and trigger price of a validated indicator condition at `price`, or why it cannot be judged.
+
+        `{'ok': True, 'line_value', 'target', 'forming_time', 'bars_used', 'series'}` or `{'ok': False, 'reason',
+        'message', 'series'}`. `load=True` (create / preview, run in a worker thread) reads the chart first when it is
+        not cached or not current; the engine thread never does (no network on the judging path).
+        """
+        config, line, tail = cond_model.indicator_calc(condition['indicator'])
+        key = cond_candles.series_key(condition['timeframe'], condition.get('day_boundary', 'utc8'))
+        if load:
+            self.candles.ensure(key, tail, now_ms)
+        answer = self.candles.evaluate(key, tail, config, line, price, now_ms)
+        answer['series'] = key
+        if answer['ok']:
+            answer['target'] = cond_model.indicator_target(condition['offset'], answer['line_value'])
+        return answer
+
+    def _judge_indicator(self, order: dict, price: float, text: str, source: str, now_ms: int) -> Optional[dict]:
+        """One price against one active indicator order; the trigger record when it fires, else None.
+
+        Same rules as a price order (design §5.1, §5.5), with the blind period measured per order: since its last
+        judged price, or since its creation when it has never been judged (an order created before this engine
+        started gets the restart rule). Time spent paused on unusable candles therefore counts as blind time.
+        """
+        order_id = order['id']
+        condition = order['condition']
+        direction = condition.get('direction')
+        answer = self.evaluate_condition(condition, price, now_ms)
+        if not answer['ok']:
+            self._note_pause(order_id, answer, now_ms)
+            return None
+        self._note_pause(order_id, None, now_ms)
+        target = answer['target']
+        crossed = cond_model.is_crossed_float(direction, price, target)
+        previous = self._ind_state.get(order_id)
+        self._ind_state[order_id] = {'at_ms': now_ms, 'price': price, 'target': target,
+                                     'line_value': answer['line_value'], 'forming_time': answer['forming_time'],
+                                     'bars_used': answer['bars_used']}
+        # Restart rule only for orders that were already on disk when this run started (`_recover`). An order created
+        # through the route right after the route started the engine has a `created_ms` before the start too, but it
+        # was checked against a fresh price at creation, so its blind time is measured from its creation instead.
+        restart = previous is None and order_id in self._preexisting
+        since = previous['at_ms'] if previous is not None else order.get('created_ms', now_ms)
+        gap_ms = max(0, now_ms - since)
+        if restart or gap_ms > LONG_GAP_SECONDS * 1000:
+            # Owner decision 2: after a restart or a blind period of more than a minute, an order already past its
+            # trigger is written off, never fired.
+            if crossed:
+                detail = ('重启期间价格已越过触发价，此单未执行' if restart
+                          else f'行情或 K 线中断超过 {LONG_GAP_SECONDS} 秒，期间价格已越过触发价，此单未执行')
+                self._transition(order_id, cond_model.MISSED, now_ms, detail)
+            elif not order.get('armed'):
+                self.store.patch(order_id, now_ms, armed=True)
+            return None
+        if not order.get('armed'):
+            if not crossed:
+                self.store.patch(order_id, now_ms, armed=True)
+            return None
+        if not crossed:
+            return None
+        # bar_roll: a new bar moved the line across the price - the previous price is already past the *new*
+        # target (design §5.4). Otherwise the price itself crossed the line.
+        rolled = (previous is not None and previous['forming_time'] != answer['forming_time']
+                  and cond_model.is_crossed_float(direction, previous['price'], target))
+        trigger = {'at_ms': now_ms, 'price': text, 'target': price_text(target),
+                   'line_value': price_text(answer['line_value']), 'offset': dict(condition.get('offset') or {}),
+                   'line': condition.get('line'), 'timeframe': condition.get('timeframe'),
+                   'forming_time': answer['forming_time'], 'bars_used': answer['bars_used'], 'feed': source,
+                   'cause': 'bar_roll' if rolled else 'price', 'intent_id': cond_model.signal_id(order_id),
+                   'intent_type': (order.get('action') or {}).get('type')}
+        if gap_ms > LATE_SECONDS * 1000:
+            trigger['late_ms'] = gap_ms
+        return trigger
+
+    def _note_pause(self, order_id: str, answer: Optional[dict], now_ms: int) -> None:
+        """Remember (and journal on change) why an indicator order is not judged; None = judged again."""
+        current = self._ind_pause.get(order_id)
+        if answer is None:
+            if current is not None:
+                del self._ind_pause[order_id]
+                self.store.journal('candles_resumed', now_ms, id=order_id)
+                jh.debug(f'条件单 {order_id}：K 线恢复，继续判定')
+            return
+        if current is not None and current['reason'] == answer['reason']:
+            return
+        self._ind_pause[order_id] = {'reason': answer['reason'], 'message': answer['message'], 'since_ms': now_ms}
+        # Loading right after a start is routine; every other pause is worth a journal line.
+        if answer['reason'] != 'candles_loading':
+            self.store.journal('candles_paused', now_ms, id=order_id, reason=answer['reason'],
+                               detail=answer['message'])
+            jh.debug(f"条件单 {order_id}：{answer['message']}")
+
+    def order_runtime(self, order_id: str) -> Optional[dict]:
+        """What the engine currently knows of an indicator order (memory only), for the order list."""
+        state = self._ind_state.get(order_id)
+        pause = self._ind_pause.get(order_id)
+        if state is None and pause is None:
+            return None
+        out = {'paused': dict(pause) if pause else None}
+        if state is not None:
+            out.update({'line_value': state['line_value'], 'target': state['target'], 'price': state['price'],
+                        'at_ms': state['at_ms'], 'forming_time': state['forming_time'],
+                        'bars_used': state['bars_used']})
+        return out
+
+    @staticmethod
+    def _indicator_needs(orders: list) -> dict:
+        """Chart series -> longest window of the active indicator orders on it."""
+        needs = {}
+        for order in orders:
+            condition = order.get('condition') or {}
+            if order.get('status') != cond_model.ACTIVE or condition.get('kind') != 'indicator':
+                continue
+            try:
+                _, _, tail = cond_model.indicator_calc(condition['indicator'])
+                key = cond_candles.series_key(condition['timeframe'], condition.get('day_boundary', 'utc8'))
+            except Exception:
+                continue  # a damaged row is reported when it is judged
+            needs[key] = max(needs.get(key, 0), tail)
+        return needs
+
+    def _refresh_candles(self, now_ms: int) -> None:
+        try:
+            self.candles.refresh(now_ms)
+        except Exception as error:
+            jh.debug(f'条件单 K 线刷新出错 {type(error).__name__}: {error}')
+
+    def _candle_worker(self) -> None:
+        while not self._stop.is_set():
+            self._refresh_candles(self._now_ms())
+            if self._stop.wait(CANDLE_REFRESH_SECONDS):
+                break
+
     def _transition(self, order_id: str, status: str, now_ms: int, detail: str, **fields) -> Optional[dict]:
         """Store transition that treats a lost race (the order was cancelled/expired meanwhile) as "not moved"."""
         try:
@@ -561,6 +731,13 @@ class CondEngine:
         orders = self._unfinished(fresh=True)
         if orders is not None:
             self._keep_awake.set(bool(orders))
+            self.candles.want(self._indicator_needs(orders), now_ms)
+            active = {order.get('id') for order in orders if order.get('status') == cond_model.ACTIVE}
+            for memory in (self._ind_state, self._ind_pause):
+                for order_id in [key for key in memory if key not in active]:
+                    memory.pop(order_id, None)
+            if not self._threaded:
+                self._refresh_candles(now_ms)  # tests: the candle thread's work, done in this thread
         feed_down = self._ticker is not None and self._ticker.state() == 'feed_down'
         if feed_down != self._feed_was_down:
             self._feed_was_down = feed_down
@@ -578,6 +755,7 @@ class CondEngine:
     def _recover(self) -> None:
         """Orders left in `triggering` / `sent` by a previous process: query the receiver only (design §3.3)."""
         orders = self._unfinished(fresh=True)
+        self._preexisting = {order.get('id') for order in orders or []}
         for order in orders or []:
             if order.get('status') in (cond_model.TRIGGERING, cond_model.SENT):
                 jh.debug(f"条件单 {order['id']}：上次停在 {order['status']}，只查回执，不重发")
@@ -834,7 +1012,7 @@ class CondEngine:
                 'price': price[0] if price else None,
                 'price_age_ms': self._now_ms() - price[2] if price else None,
                 'live_allowed': LIVE_ALLOWED, 'seq': self.seq,
-                'store_error': self._store_error}
+                'store_error': self._store_error, 'candles': self.candles.snapshot()}
 
 
 # --- process-wide engine (used by app.py lifespan and, in C4, by the routes) ---------------------------------------

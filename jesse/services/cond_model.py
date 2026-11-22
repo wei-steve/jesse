@@ -4,15 +4,19 @@ Conditional order ("条件单") data model: field validation, state machine, qua
 Pure functions only (no I/O, no clock reads that tests cannot inject). The design lives in
 `jesse-project/docs/DESIGN-conditional-orders.md` (§3 data model and state machine, §7 validation rules).
 
-Phase 1 accepts `kind == "price"` only. The order dict already has the slots the indicator phase needs
-(`condition.timeframe / indicator / tail_bars / offset / label`), so adding `kind == "indicator"` later does not change
-the stored shape or the file version.
+Phase 2 (C8) adds `kind == "indicator"`: the trigger price is an indicator line of the Deepcoin BTC perpetual chart
+(MA group line / SMA / EMA / BOLL band, design §2, §3.2, §4.5) plus an offset. The page's indicator settings live only
+in the browser, so the order keeps a full snapshot of them, and `tail_bars` is recomputed here and compared with the
+page's value so the two sides cannot silently drift apart.
 """
 from decimal import Decimal, InvalidOperation
+import math
 import re
 import secrets
 import string
 from typing import Optional
+
+from jesse.services import cond_indicators
 
 ORDER_VERSION = 1
 
@@ -35,7 +39,7 @@ SYMBOL = 'BTCUSDT'
 INST_ID = 'BTC-USDT-SWAP'
 
 KINDS = ('price', 'indicator')
-SUPPORTED_KINDS = frozenset({'price'})  # phase 1
+SUPPORTED_KINDS = frozenset({'price', 'indicator'})  # phase 2 (C8)
 DIRECTIONS = ('up', 'down')
 ACTION_TYPES = ('open', 'close_all', 'close_position')
 SIDES = ('long', 'short')
@@ -184,6 +188,228 @@ def ratio_qty(balance, mode: str) -> str:
     return _plain(Decimal(hundredths) / Decimal(100))
 
 
+# --- indicator conditions (design §2, §3.2, §4.4, §4.5) -----------------------------------------------------------
+# The chart timeframes an indicator order may use (design §2). 1W / 1M are left out: the page builds them with a
+# separate session algorithm. 3m and the UTC day are aggregated by the page (from 1m and 4H, Deepcoin has neither bar);
+# cond_candles aggregates them the same way, so they are allowed.
+INDICATOR_TIMEFRAMES = {'1m': 1, '3m': 3, '5m': 5, '15m': 15, '30m': 30, '1h': 60, '4h': 240, '1D': 1440}
+DAY_BOUNDARIES = ('utc8', 'utc')
+INDICATOR_TYPES = ('MAGROUP', 'SMA', 'EMA', 'BOLL')
+MA_MODES = ('SMA', 'EMA')
+BOLL_BANDS = cond_indicators.BOLL_BANDS
+BOLL_BAND_LABELS = {'upper': '上轨', 'mid': '中轨', 'lower': '下轨'}
+# The page lets a period go up to 5000, but it loads at most 1000 bars per request, so a longer window could never
+# match what the chart shows (design §4.4): tail_bars <= 3050, i.e. the slowest period <= 1000.
+MAX_INDICATOR_PERIOD = 1000
+MAX_TAIL_BARS = MAX_INDICATOR_PERIOD * 3 + cond_indicators.TAIL_MARGIN
+MAX_MA_LINES = 12  # the page's MA group has exactly 12 lines (settings.mjs MA_LINE_COUNT)
+MAX_BOLL_DEVIATION = 10  # same bound as settings.mjs validateIndicator
+OFFSET_MODES = ('touch', 'above', 'below')
+# `abs` = a price difference in USDT, `pct` = a percentage of the line value. `diff` is accepted as another spelling
+# of `abs` (task C8 used that word) and stored as `abs`.
+OFFSET_UNITS = ('abs', 'pct')
+OFFSET_UNIT_ALIASES = {'diff': 'abs'}
+MAX_OFFSET_PCT = Decimal('50')
+MAX_OFFSET_PCT_DECIMALS = 3
+# The only chart an indicator order may be drawn from (design §2): the engine reads exactly this series.
+INDICATOR_SOURCE = 'deepcoin'
+INDICATOR_MARKET = 'swap'
+
+
+def _period(value, what: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        _fail('invalid_indicator', f'{what}必须是正整数')
+    if value > MAX_INDICATOR_PERIOD:
+        _fail('tail_too_long', f'{what}最大 {MAX_INDICATOR_PERIOD}（页面一次最多加载 1000 根 K 线，再长对不上图上的线）')
+    return value
+
+
+def _number_text(value) -> str:
+    """2 -> '2', 2.5 -> '2.5' (the BOLL multiplier in labels and line ids)."""
+    return _plain(Decimal(repr(float(value))))
+
+
+def _validate_indicator(raw) -> dict:
+    """The page's indicator settings snapshot, narrowed to the one line the order follows.
+
+    Shapes (what is stored):
+      MA group: {"type": "MAGROUP", "mode": "SMA|EMA", "periods": [enabled periods in page order], "line_period": 20}
+                (the page's own `lines: [{enabled, period, ...}]` is accepted instead of `periods`)
+      SMA/EMA:  {"type": "EMA", "period": 20}
+      BOLL:     {"type": "BOLL", "period": 20, "deviation": 2, "band": "upper|mid|lower"}
+    The whole MA group is kept because its slowest enabled period sets the page's tail window (`tail_bars`).
+    """
+    if not isinstance(raw, dict):
+        _fail('invalid_indicator', '缺少指标线设置')
+    kind = raw.get('type')
+    if kind not in INDICATOR_TYPES:
+        _fail('indicator_unsupported', '指标线只支持 MA 均线组、SMA、EMA、BOLL')
+    if kind == 'MAGROUP':
+        mode = raw.get('mode', 'SMA')
+        if mode not in MA_MODES:
+            _fail('invalid_indicator', '均线组算法必须是 SMA 或 EMA')
+        periods = raw.get('periods')
+        if periods is None and isinstance(raw.get('lines'), list):
+            periods = [line.get('period') for line in raw['lines'] if isinstance(line, dict) and line.get('enabled')]
+        if not isinstance(periods, list) or not periods or len(periods) > MAX_MA_LINES:
+            _fail('invalid_indicator', f'均线组要有 1~{MAX_MA_LINES} 条启用的线')
+        periods = [_period(p, '均线周期') for p in periods]
+        line_period = raw.get('line_period')
+        if isinstance(line_period, bool) or not isinstance(line_period, int) or line_period not in periods:
+            _fail('invalid_indicator', '选中的均线不在均线组的启用线里')
+        return {'type': 'MAGROUP', 'mode': mode, 'periods': periods, 'line_period': line_period}
+    period = _period(raw.get('period'), '指标周期')
+    if kind in ('SMA', 'EMA'):
+        return {'type': kind, 'period': period}
+    deviation = raw.get('deviation', 2)
+    if (isinstance(deviation, bool) or not isinstance(deviation, (int, float)) or not math.isfinite(deviation)
+            or deviation <= 0 or deviation > MAX_BOLL_DEVIATION):
+        _fail('invalid_indicator', f'BOLL 标准差倍数要大于 0 且不超过 {MAX_BOLL_DEVIATION}')
+    band = raw.get('band')
+    if band not in BOLL_BANDS:
+        _fail('invalid_indicator', 'BOLL 要选上轨、中轨或下轨')
+    return {'type': 'BOLL', 'period': period, 'deviation': deviation, 'band': band}
+
+
+def indicator_calc(indicator: dict) -> tuple:
+    """`(config, line, tail_bars)` for cond_indicators from a stored indicator snapshot.
+
+    `config` holds only the followed line (the other MA lines do not change its value); `tail_bars` is the page's
+    window for the whole snapshot, which is what the line has to be computed over.
+    """
+    kind = indicator['type']
+    if kind == 'MAGROUP':
+        group = {'type': 'MAGROUP', 'mode': indicator['mode'],
+                 'lines': [{'period': p, 'enabled': True} for p in indicator['periods']]}
+        config = {'type': 'MAGROUP', 'mode': indicator['mode'],
+                  'lines': [{'period': indicator['line_period'], 'enabled': True}]}
+        return config, 0, cond_indicators.tail_bars(group)
+    if kind == 'BOLL':
+        config = {'type': 'BOLL', 'period': indicator['period'], 'deviation': indicator['deviation']}
+        return config, BOLL_BANDS.index(indicator['band']), cond_indicators.tail_bars(config)
+    config = {'type': kind, 'period': indicator['period']}
+    return config, 0, cond_indicators.tail_bars(config)
+
+
+def line_id(indicator: dict) -> str:
+    """Stable identifier of the followed line: `MAGROUP:EMA:20`, `SMA:20`, `EMA:200`, `BOLL:20:2:upper`."""
+    kind = indicator['type']
+    if kind == 'MAGROUP':
+        return f"MAGROUP:{indicator['mode']}:{indicator['line_period']}"
+    if kind == 'BOLL':
+        return f"BOLL:{indicator['period']}:{_number_text(indicator['deviation'])}:{indicator['band']}"
+    return f"{kind}:{indicator['period']}"
+
+
+def line_name(indicator: dict) -> str:
+    """The line as the page's legend names it: `EMA20` (MA group), `SMA(20)`, `EMA(20)`, `BOLL(20,2) 上轨`."""
+    kind = indicator['type']
+    if kind == 'MAGROUP':
+        return f"{indicator['mode']}{indicator['line_period']}"
+    if kind == 'BOLL':
+        return (f"BOLL({indicator['period']},{_number_text(indicator['deviation'])}) "
+                f"{BOLL_BAND_LABELS[indicator['band']]}")
+    return f"{kind}({indicator['period']})"
+
+
+def timeframe_label(timeframe: str, day_boundary: str) -> str:
+    if timeframe != '1D':
+        return timeframe
+    return '1D(UTC)' if day_boundary == 'utc' else '1D(北京)'
+
+
+def _validate_offset(raw) -> dict:
+    if raw is None:
+        raw = {'mode': 'touch'}
+    if not isinstance(raw, dict):
+        _fail('invalid_offset', '偏移格式不对')
+    mode = raw.get('mode', 'touch')
+    if mode not in OFFSET_MODES:
+        _fail('invalid_offset', '偏移要选触碰、上浮或下浮')
+    unit = OFFSET_UNIT_ALIASES.get(raw.get('unit'), raw.get('unit', 'abs'))
+    if unit not in OFFSET_UNITS:
+        _fail('invalid_offset', '偏移单位要选价差或百分比')
+    if mode == 'touch':
+        value = raw.get('value', '0')
+        dec = _decimal(value)
+        if dec is None or dec != 0:
+            _fail('invalid_offset', '触碰不带偏移（数值必须为 0）；要偏移请选上浮或下浮')
+        return {'mode': 'touch', 'unit': unit, 'value': '0'}
+    dec = _decimal(raw.get('value'))
+    if dec is None or dec <= 0:
+        _fail('invalid_offset', '上浮/下浮的数值要大于 0（不偏移请选触碰）')
+    exponent = -dec.normalize().as_tuple().exponent
+    if unit == 'abs':
+        if exponent > MAX_PRICE_DECIMALS or len(format(dec.normalize(), 'f').split('.')[0]) > MAX_PRICE_INT_DIGITS:
+            _fail('invalid_offset', f'价差最多 {MAX_PRICE_DECIMALS} 位小数')
+    else:
+        if exponent > MAX_OFFSET_PCT_DECIMALS or dec > MAX_OFFSET_PCT:
+            _fail('invalid_offset', f'百分比要在 0~{_plain(MAX_OFFSET_PCT)} 之间，最多 {MAX_OFFSET_PCT_DECIMALS} 位小数')
+    return {'mode': mode, 'unit': unit, 'value': _plain(dec)}
+
+
+def offset_text(offset: dict) -> str:
+    """`触碰`, `上浮 0.2%`, `下浮 50`."""
+    if offset.get('mode') == 'touch':
+        return '触碰'
+    word = '上浮' if offset.get('mode') == 'above' else '下浮'
+    return f"{word} {offset.get('value')}{'%' if offset.get('unit') == 'pct' else ''}"
+
+
+def indicator_target(offset: dict, line_value: float) -> float:
+    """Design §4.5: touch T = L; above T = L + v or L * (1 + v/100); below T = L - v or L * (1 - v/100). Floats, like
+    the line itself (design §5.1: indicator orders compare in floating point without an extra tolerance)."""
+    mode = offset.get('mode')
+    if mode == 'touch':
+        return line_value
+    value = float(Decimal(str(offset.get('value'))))
+    sign = 1 if mode == 'above' else -1
+    if offset.get('unit') == 'pct':
+        return line_value * (1 + sign * value / 100)
+    return line_value + sign * value
+
+
+def is_crossed_float(direction: str, price: float, target: float) -> bool:
+    """`is_crossed` for indicator orders: plain float comparison (equal counts as touched)."""
+    return price >= target if direction == 'up' else price <= target
+
+
+def _validate_indicator_condition(raw: dict, direction: str) -> dict:
+    # Only the Deepcoin BTC perpetual chart can be followed: a Binance / OKX line is computed from other candles and the
+    # backend could never reproduce it (design §2).
+    source = raw.get('source')
+    if source != INDICATOR_SOURCE:
+        _fail('indicator_unsupported', '指标线条件单只能用 Deepcoin BTC 永续的 K 线，请把看行情页切到 Deepcoin BTC 永续')
+    market = raw.get('market', INDICATOR_MARKET)
+    symbol = str(raw.get('symbol', INST_ID) or '').strip().upper()
+    if market != INDICATOR_MARKET or symbol not in (INST_ID, SYMBOL):
+        _fail('indicator_unsupported', '指标线条件单只支持 Deepcoin BTC 永续（BTC-USDT-SWAP）')
+    timeframe = raw.get('timeframe')
+    if timeframe not in INDICATOR_TIMEFRAMES:
+        _fail('indicator_unsupported',
+              f'指标线条件单的周期只能是 {" / ".join(INDICATOR_TIMEFRAMES)}（1W、1M 不支持）')
+    day_boundary = raw.get('day_boundary', 'utc8')
+    if day_boundary not in DAY_BOUNDARIES:
+        _fail('invalid_indicator', '日界只能是 utc8（北京）或 utc')
+    if timeframe != '1D':
+        day_boundary = 'utc8'  # the day boundary only moves daily bars; intraday bars are UTC-aligned either way
+    indicator = _validate_indicator(raw.get('indicator'))
+    _, _, expected_tail = indicator_calc(indicator)
+    if expected_tail > MAX_TAIL_BARS:
+        _fail('tail_too_long', f'指标窗口 {expected_tail} 根超过上限 {MAX_TAIL_BARS} 根')
+    tail = raw.get('tail_bars')
+    if isinstance(tail, bool) or not isinstance(tail, int):
+        _fail('invalid_tail_bars', '缺少指标窗口长度 tail_bars')
+    if tail != expected_tail:
+        _fail('invalid_tail_bars', f'页面与后端算出的指标窗口不一致（页面 {tail} 根，后端 {expected_tail} 根），'
+                                   '请刷新看行情页后再试')
+    offset = _validate_offset(raw.get('offset'))
+    label = f'{line_name(indicator)} · {timeframe_label(timeframe, day_boundary)}'
+    return {'kind': 'indicator', 'direction': direction, 'source': INDICATOR_SOURCE, 'market': INDICATOR_MARKET,
+            'symbol': INST_ID, 'timeframe': timeframe, 'day_boundary': day_boundary, 'indicator': indicator,
+            'line': line_id(indicator), 'tail_bars': tail, 'offset': offset, 'label': label}
+
+
 # --- create validation --------------------------------------------------------------------------------------------
 def _fail(reason: str, message: str):
     raise CondValidationError(reason, message)
@@ -200,6 +426,8 @@ def _validate_condition(raw) -> dict:
     direction = raw.get('direction')
     if direction not in DIRECTIONS:
         _fail('invalid_direction', '方向要选上穿或下穿')
+    if kind == 'indicator':
+        return _validate_indicator_condition(raw, direction)
     price = normalize_price(raw.get('price'))
     if price is None:
         _fail('invalid_price', f'触发价必须是正数，整数部分最多 {MAX_PRICE_INT_DIGITS} 位、小数最多 {MAX_PRICE_DECIMALS} 位')
@@ -340,11 +568,17 @@ def is_crossed(direction: str, price, target) -> bool:
 
 # --- description --------------------------------------------------------------------------------------------------
 def describe_order(order: dict, now_ms: Optional[int] = None) -> str:
-    """One Chinese sentence for lists and journal lines, e.g. `价格上穿 93500.5 → 市价做多 0.05 BTC · 演练`."""
+    """One Chinese sentence for lists and journal lines, e.g. `价格上穿 93500.5 → 市价做多 0.05 BTC · 演练` or
+    `EMA20 · 15m 上浮 0.2% 上穿 → 市价做多 0.05 BTC · 演练`."""
     condition = order.get('condition') or {}
     action = order.get('action') or {}
     direction = '上穿' if condition.get('direction') == 'up' else '下穿'
-    when = f"价格{direction} {condition.get('price')}"
+    if condition.get('kind') == 'indicator':
+        offset = condition.get('offset') or {}
+        shift = '' if offset.get('mode') == 'touch' else f' {offset_text(offset)}'
+        when = f"{condition.get('label')}{shift} {direction}"
+    else:
+        when = f"价格{direction} {condition.get('price')}"
 
     side_text = {'long': '多', 'short': '空'}.get(action.get('side'), '')
     kind = action.get('type')

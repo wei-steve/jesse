@@ -90,10 +90,126 @@ def test_direction_side_kind_errors():
     assert reason_of(body) == 'invalid_action'
 
 
-def test_indicator_kind_is_reserved_not_accepted():
-    body = request()
-    body['condition'] = {'kind': 'indicator', 'direction': 'up'}
-    assert reason_of(body) == 'indicator_unsupported'
+# --- indicator conditions (C8) ------------------------------------------------------------------------------------
+def indicator(**over):
+    condition = {'kind': 'indicator', 'direction': 'up', 'source': 'deepcoin', 'market': 'swap',
+                 'symbol': 'BTC-USDT-SWAP', 'timeframe': '15m', 'day_boundary': 'utc8',
+                 'indicator': {'type': 'MAGROUP', 'mode': 'EMA', 'periods': [5, 7, 10, 20, 30], 'line_period': 20},
+                 'tail_bars': 140, 'offset': {'mode': 'above', 'unit': 'pct', 'value': '0.2'}}
+    condition.update(over)
+    return request(condition=condition)
+
+
+def test_valid_indicator_order_shape():
+    order = m.validate_create(indicator(), NOW, 'abcdefgh1234')
+    assert order['condition'] == {
+        'kind': 'indicator', 'direction': 'up', 'source': 'deepcoin', 'market': 'swap', 'symbol': 'BTC-USDT-SWAP',
+        'timeframe': '15m', 'day_boundary': 'utc8',
+        'indicator': {'type': 'MAGROUP', 'mode': 'EMA', 'periods': [5, 7, 10, 20, 30], 'line_period': 20},
+        'line': 'MAGROUP:EMA:20', 'tail_bars': 140, 'offset': {'mode': 'above', 'unit': 'pct', 'value': '0.2'},
+        'label': 'EMA20 · 15m'}
+    assert m.describe_order(order) == 'EMA20 · 15m 上浮 0.2% 上穿 → 市价做多 0.05 BTC · 演练'
+
+
+def test_indicator_accepts_the_pages_own_ma_group_shape():
+    lines = [{'enabled': p in (5, 20, 200), 'period': p, 'color': '#000000'}
+             for p in (5, 7, 10, 14, 20, 30, 50, 60, 100, 120, 150, 200)]
+    order = m.validate_create(indicator(indicator={'type': 'MAGROUP', 'mode': 'SMA', 'lines': lines,
+                                                   'line_period': 200}, tail_bars=650), NOW, 'abcdefgh1234')
+    assert order['condition']['indicator'] == {'type': 'MAGROUP', 'mode': 'SMA', 'periods': [5, 20, 200],
+                                               'line_period': 200}
+    assert order['condition']['line'] == 'MAGROUP:SMA:200' and order['condition']['label'] == 'SMA200 · 15m'
+
+
+@pytest.mark.parametrize('snapshot, tail, line, label', [
+    ({'type': 'SMA', 'period': 20}, 110, 'SMA:20', 'SMA(20) · 1h'),
+    ({'type': 'EMA', 'period': 200}, 650, 'EMA:200', 'EMA(200) · 1h'),
+    ({'type': 'BOLL', 'period': 20, 'deviation': 2, 'band': 'upper'}, 110, 'BOLL:20:2:upper', 'BOLL(20,2) 上轨 · 1h'),
+    ({'type': 'BOLL', 'period': 50, 'deviation': 2.5, 'band': 'lower'}, 200, 'BOLL:50:2.5:lower',
+     'BOLL(50,2.5) 下轨 · 1h'),
+    ({'type': 'BOLL', 'period': 20, 'deviation': 2, 'band': 'mid'}, 110, 'BOLL:20:2:mid', 'BOLL(20,2) 中轨 · 1h'),
+])
+def test_indicator_lines(snapshot, tail, line, label):
+    condition = m.validate_create(indicator(indicator=snapshot, tail_bars=tail, timeframe='1h'), NOW,
+                                  'abcdefgh1234')['condition']
+    assert condition['line'] == line and condition['label'] == label
+
+
+def test_day_boundary_only_matters_for_the_day_bar():
+    utc_day = m.validate_create(indicator(timeframe='1D', day_boundary='utc'), NOW, 'abcdefgh1234')['condition']
+    assert utc_day['day_boundary'] == 'utc' and utc_day['label'] == 'EMA20 · 1D(UTC)'
+    intraday = m.validate_create(indicator(timeframe='5m', day_boundary='utc'), NOW, 'abcdefgh1234')['condition']
+    assert intraday['day_boundary'] == 'utc8'
+
+
+@pytest.mark.parametrize('over, reason', [
+    ({'source': 'binance'}, 'indicator_unsupported'),
+    ({'source': None}, 'indicator_unsupported'),
+    ({'symbol': 'ETH-USDT-SWAP'}, 'indicator_unsupported'),
+    ({'market': 'spot'}, 'indicator_unsupported'),
+    ({'timeframe': '1W'}, 'indicator_unsupported'),
+    ({'timeframe': '2h'}, 'indicator_unsupported'),
+    ({'day_boundary': 'tokyo'}, 'invalid_indicator'),
+    ({'indicator': {'type': 'RSI', 'period': 14}}, 'indicator_unsupported'),
+    ({'indicator': None}, 'invalid_indicator'),
+    ({'indicator': {'type': 'MAGROUP', 'mode': 'EMA', 'periods': [5, 20], 'line_period': 30}}, 'invalid_indicator'),
+    ({'indicator': {'type': 'MAGROUP', 'mode': 'WMA', 'periods': [5], 'line_period': 5}}, 'invalid_indicator'),
+    ({'indicator': {'type': 'SMA', 'period': 0}}, 'invalid_indicator'),
+    ({'indicator': {'type': 'SMA', 'period': 2.5}}, 'invalid_indicator'),
+    ({'indicator': {'type': 'SMA', 'period': 1001}, 'tail_bars': 3053}, 'tail_too_long'),
+    ({'indicator': {'type': 'BOLL', 'period': 20, 'deviation': 0, 'band': 'upper'}}, 'invalid_indicator'),
+    ({'indicator': {'type': 'BOLL', 'period': 20, 'deviation': 11, 'band': 'upper'}}, 'invalid_indicator'),
+    ({'indicator': {'type': 'BOLL', 'period': 20, 'deviation': 2, 'band': 'top'}}, 'invalid_indicator'),
+    ({'tail_bars': 141}, 'invalid_tail_bars'),
+    ({'tail_bars': None}, 'invalid_tail_bars'),
+    ({'tail_bars': '140'}, 'invalid_tail_bars'),
+    ({'offset': {'mode': 'touch', 'value': '5'}}, 'invalid_offset'),
+    ({'offset': {'mode': 'above', 'unit': 'abs', 'value': '0'}}, 'invalid_offset'),
+    ({'offset': {'mode': 'above', 'unit': 'abs', 'value': '-5'}}, 'invalid_offset'),
+    ({'offset': {'mode': 'above', 'unit': 'abs', 'value': '1.234'}}, 'invalid_offset'),
+    ({'offset': {'mode': 'below', 'unit': 'pct', 'value': '51'}}, 'invalid_offset'),
+    ({'offset': {'mode': 'below', 'unit': 'pct', 'value': '0.0001'}}, 'invalid_offset'),
+    ({'offset': {'mode': 'sideways'}}, 'invalid_offset'),
+    ({'offset': {'mode': 'above', 'unit': 'bps', 'value': '1'}}, 'invalid_offset'),
+])
+def test_indicator_validation(over, reason):
+    assert reason_of(indicator(**over)) == reason
+
+
+def test_tail_bars_is_recomputed_from_the_whole_ma_group():
+    # The slowest enabled line (30) sets the window, not the followed one (20): 30 * 3 + 50 = 140.
+    message = None
+    try:
+        m.validate_create(indicator(tail_bars=110), NOW, 'abcdefgh1234')
+    except m.CondValidationError as error:
+        message = error.message
+    assert message == '页面与后端算出的指标窗口不一致（页面 110 根，后端 140 根），请刷新看行情页后再试'
+    # The longest window allowed: period 1000 -> 3050 bars.
+    m.validate_create(indicator(indicator={'type': 'EMA', 'period': 1000}, tail_bars=3050), NOW, 'abcdefgh1234')
+
+
+def test_offset_spellings_and_targets():
+    touch = m.validate_create(indicator(offset=None), NOW, 'abcdefgh1234')['condition']['offset']
+    assert touch == {'mode': 'touch', 'unit': 'abs', 'value': '0'}
+    diff = m.validate_create(indicator(offset={'mode': 'below', 'unit': 'diff', 'value': '50.50'}), NOW,
+                             'abcdefgh1234')['condition']['offset']
+    assert diff == {'mode': 'below', 'unit': 'abs', 'value': '50.5'}
+    assert m.indicator_target(touch, 90000.0) == 90000.0
+    assert m.indicator_target(diff, 90000.0) == 90000.0 - 50.5
+    assert m.indicator_target({'mode': 'above', 'unit': 'abs', 'value': '50'}, 90000.0) == 90050.0
+    assert m.indicator_target({'mode': 'above', 'unit': 'pct', 'value': '0.2'}, 90000.0) == 90000.0 * (1 + 0.2 / 100)
+    assert m.indicator_target({'mode': 'below', 'unit': 'pct', 'value': '1'}, 90000.0) == 90000.0 * (1 - 1 / 100)
+    assert m.offset_text(diff) == '下浮 50.5' and m.offset_text(touch) == '触碰'
+
+
+def test_touch_description_has_no_offset_word():
+    order = m.validate_create(indicator(offset={'mode': 'touch'}, direction='down'), NOW, 'abcdefgh1234')
+    assert m.describe_order(order).startswith('EMA20 · 15m 下穿 → ')
+
+
+def test_float_crossing_counts_equal_as_touched():
+    assert m.is_crossed_float('up', 90000.0, 90000.0) and m.is_crossed_float('down', 90000.0, 90000.0)
+    assert not m.is_crossed_float('up', 89999.99, 90000.0) and not m.is_crossed_float('down', 90000.01, 90000.0)
 
 
 def test_half_full_modes_need_no_qty():

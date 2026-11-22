@@ -9,9 +9,12 @@ import time
 
 import pytest
 
+from jesse.services import cond_candles
 from jesse.services import cond_engine as ce
 from jesse.services import cond_model as m
+from jesse.services.cond_candles import CondCandles
 from jesse.services.cond_store import CondStore
+from tests.cond_fakes import FakeDeepcoin
 
 T0 = 1_763_800_000_000
 
@@ -204,15 +207,19 @@ def test_unarmed_order_arms_on_the_before_side_first(h):
     assert h.status(order_id) == m.DONE
 
 
-def test_only_price_orders_are_judged(h):
+def test_a_damaged_indicator_row_is_skipped_and_the_others_still_fire(h):
     order_id = started(h)
+    other = h.create(price='94000', n=2)
     with open(h.store.orders_path, encoding='utf-8') as file:
         data = json.load(file)
-    data['orders'][0]['condition']['kind'] = 'indicator'
+    data['orders'][0]['condition']['kind'] = 'indicator'  # an indicator order without its indicator snapshot
     with open(h.store.orders_path, 'w', encoding='utf-8') as file:
         json.dump(data, file)
-    h.price(95000.0)
-    assert h.status(order_id) == m.ACTIVE and h.signal.sent == []
+    h.price(93800.0)
+    h.price(94100.0)
+    assert h.status(order_id) == m.ACTIVE
+    assert h.status(other) == m.DONE and len(h.signal.sent) == 1
+    assert h.engine.order_runtime(order_id)['paused']['reason'] == 'error'
 
 
 def test_triggering_is_saved_before_anything_is_sent(h):
@@ -800,3 +807,226 @@ def test_shutdown_returns_within_three_seconds(tmp_path):
     assert store.get(order_id)['status'] == m.SENT  # left for the next start to query, never resent
     assert signal.sent == []
     assert CondStore(store.storage_dir).acquire_engine_lock()  # lock released
+
+
+# --- indicator orders (C8) --------------------------------------------------------------------------------------------
+# Fake Deepcoin 15m history at 90000, so SMA20 with the forming close p is L = (19 * 90000 + p) / 20.
+# T0 is 700 s into a 15m bar: the bar closes at BAR_CLOSE_MS.
+BAR_OPEN_S = T0 // 1000 - (T0 // 1000) % 900
+BAR_CLOSE_MS = (BAR_OPEN_S + 900) * 1000
+
+
+def sma20(p):
+    total = 0.0
+    for value in [90000.0] * 19 + [p]:  # left to right, like the page
+        total += value
+    return total / 20
+
+
+def indicator_condition(direction='up', indicator=None, offset=None, timeframe='15m'):
+    indicator = indicator or {'type': 'SMA', 'period': 20}
+    _, _, tail = m.indicator_calc(m._validate_indicator(indicator))
+    return {'kind': 'indicator', 'direction': direction, 'source': 'deepcoin', 'timeframe': timeframe,
+            'indicator': indicator, 'tail_bars': tail, 'offset': offset or {'mode': 'touch'}}
+
+
+@pytest.fixture
+def hi(tmp_path):
+    harness = Harness(tmp_path)
+    harness.venue = FakeDeepcoin(lambda: harness.clock.ms / 1000)
+    harness.kwargs['candles'] = CondCandles(fetch=harness.venue.fetch)
+    yield harness
+    if harness.engine is not None:
+        harness.engine.stop(0.1)
+
+
+def create_indicator(h, n=1, action=None, **condition):
+    body = {'client_id': f'ind-{n:04d}', 'condition': indicator_condition(**condition),
+            'action': action or {'type': 'open', 'side': 'long', 'qty_mode': 'fixed', 'qty': '0.05'},
+            'dry_run': True}
+    result = h.store.create(body, h.clock.ms)
+    assert result['ok'], result
+    return result['order']['id']
+
+
+def started_indicator(h, first_price, **condition):
+    """Create an indicator order, start the engine, load its candles, judge a first price on the before side."""
+    order_id = create_indicator(h, **condition)
+    h.clock.advance(1)
+    h.start()
+    h.engine.housekeeping()  # the candle thread's first refresh: history read
+    h.price(first_price)
+    assert h.status(order_id) == m.ACTIVE
+    return order_id
+
+
+def walk(h, price, until_ms, every=5.0):
+    """Keep the feed alive at `price` (and the housekeeping/candle refresh running) until the clock reaches until_ms."""
+    while h.clock.ms < until_ms:
+        h.price(price, after=every)
+        h.engine.housekeeping()
+
+
+def test_indicator_order_fires_when_the_price_crosses_the_line(hi):
+    order_id = started_indicator(hi, 89900.0)
+    assert hi.engine.order_runtime(order_id)['line_value'] == sma20(89900.0)
+    hi.price(89999.0)
+    assert hi.status(order_id) == m.ACTIVE
+    hi.price(90000.0)  # L = 90000 = p: touched
+    order = hi.order(order_id)
+    assert order['status'] == m.DONE
+    trigger = order['trigger']
+    assert trigger['cause'] == 'price' and trigger['line_value'] == '90000' and trigger['target'] == '90000'
+    assert trigger['offset'] == {'mode': 'touch', 'unit': 'abs', 'value': '0'}
+    assert trigger['line'] == 'SMA:20' and trigger['timeframe'] == '15m' and trigger['bars_used'] == 110
+    assert trigger['forming_time'] == BAR_OPEN_S
+    assert len(hi.signal.sent) == 1 and hi.signal.sent[0]['dry_run'] is True
+    hi.price(90500.0)
+    assert len(hi.signal.sent) == 1  # once only
+
+
+def test_indicator_target_follows_the_offset(hi):
+    order_id = started_indicator(hi, 90800.0, offset={'mode': 'above', 'unit': 'pct', 'value': '1'})
+    hi.price(90900.0)
+    assert hi.status(order_id) == m.ACTIVE
+    assert hi.engine.order_runtime(order_id)['target'] == sma20(90900.0) * (1 + 1.0 / 100)
+    hi.price(91000.0)  # L = 90050, T = 90950.5
+    trigger = hi.order(order_id)['trigger']
+    assert hi.status(order_id) == m.DONE
+    assert float(trigger['target']) == sma20(91000.0) * (1 + 1.0 / 100)
+    assert float(trigger['line_value']) == sma20(91000.0)
+
+
+def test_bar_roll_moves_the_line_over_a_still_price(hi):
+    # The bar now forming closes at 91000: after the close the line jumps by (91000 - 90000) / 20 = +50.
+    hi.venue.closes[('15m', BAR_OPEN_S)] = 91000.0
+    order_id = started_indicator(hi, 90020.0, direction='down')  # L = 90001 < p: before side of a down cross
+    walk(hi, 90020.0, BAR_CLOSE_MS + 1000)
+    assert hi.status(order_id) == m.ACTIVE  # the bar closed, its fill is not in yet: the old bar is still forming
+    walk(hi, 90020.0, BAR_CLOSE_MS + 10_000)
+    order = hi.order(order_id)
+    assert order['status'] == m.DONE
+    trigger = order['trigger']
+    assert trigger['cause'] == 'bar_roll'
+    assert float(trigger['line_value']) == pytest.approx((18 * 90000 + 91000 + 90020) / 20, abs=1e-6)
+    assert trigger['forming_time'] == BAR_OPEN_S + 900 and 'late_ms' not in trigger
+
+
+def test_price_cause_inside_one_bar(hi):
+    order_id = started_indicator(hi, 90020.0, direction='down')
+    hi.price(90000.5)
+    assert hi.status(order_id) == m.ACTIVE
+    hi.price(89990.0)
+    trigger = hi.order(order_id)['trigger']
+    assert trigger['cause'] == 'price' and float(trigger['line_value']) == sma20(89990.0)
+
+
+def test_candle_failure_pauses_judging_with_a_reason(hi):
+    order_id = started_indicator(hi, 89900.0)
+    walk(hi, 89900.0, BAR_CLOSE_MS - 5000)
+    hi.venue.fail = RuntimeError('从 Deepcoin 取数据失败（HTTP 502）')
+    walk(hi, 89900.0, BAR_CLOSE_MS + 15_000)  # past the grace: paused
+    runtime = hi.engine.order_runtime(order_id)
+    assert runtime['paused']['reason'] == 'candles_failed' and 'HTTP 502' in runtime['paused']['message']
+    hi.price(95000.0)  # far past the line: not judged while the candles cannot be trusted
+    assert hi.status(order_id) == m.ACTIVE and hi.signal.sent == []
+    assert 'candles_paused' in [row['event'] for row in hi.store.read_journal()]
+    # Back within a minute: judged again; the crossing fires late.
+    hi.venue.fail = None
+    hi.clock.advance(cond_candles.RETRY_SECONDS)
+    hi.engine.housekeeping()
+    hi.price(90100.0, after=0.1)
+    order = hi.order(order_id)
+    assert order['status'] == m.DONE
+    assert order['trigger']['late_ms'] > ce.LATE_SECONDS * 1000
+    assert 'candles_resumed' in [row['event'] for row in hi.store.read_journal()]
+
+
+def test_candle_failure_over_a_minute_then_crossed_is_missed(hi):
+    order_id = started_indicator(hi, 89900.0)
+    walk(hi, 89900.0, BAR_CLOSE_MS - 5000)
+    hi.venue.fail = RuntimeError('timeout')
+    walk(hi, 89900.0, BAR_CLOSE_MS + 90_000)
+    hi.venue.fail = None
+    hi.clock.advance(cond_candles.RETRY_SECONDS)
+    hi.engine.housekeeping()
+    hi.price(90100.0, after=0.1)
+    assert hi.status(order_id) == m.MISSED and hi.signal.sent == []
+
+
+def test_too_little_history_never_triggers(hi):
+    hi.venue.history_bars = 50  # SMA20 needs a 110-bar window
+    order_id = create_indicator(hi)
+    hi.clock.advance(1)
+    hi.start()
+    hi.engine.housekeeping()
+    hi.price(89900.0)
+    hi.price(95000.0)
+    assert hi.status(order_id) == m.ACTIVE and hi.signal.sent == []
+    assert hi.engine.order_runtime(order_id)['paused']['reason'] == 'candles_short'
+
+
+def test_price_and_indicator_orders_together(hi):
+    ind = started_indicator(hi, 89900.0, action={'type': 'close_all'})
+    price_id = hi.create(price='90010', n=2)
+    hi.price(90005.0)  # crosses the line (L = 90000.25), not the 90010 price
+    assert hi.status(ind) == m.DONE and hi.status(price_id) == m.ACTIVE
+    hi.price(90010.0)
+    assert hi.status(price_id) == m.DONE
+    assert [intent['type'] for intent in hi.signal.sent] == ['close_all', 'open']
+
+
+def test_both_kinds_on_one_price_send_closes_first(hi):
+    ind = started_indicator(hi, 89900.0)  # open long on the line
+    close_id = hi.create(price='90000', action={'type': 'close_all'}, n=2)
+    hi.price(90050.0)
+    assert hi.status(ind) == m.DONE and hi.status(close_id) == m.DONE
+    assert [intent['type'] for intent in hi.signal.sent] == ['close_all', 'open']
+
+
+def test_restart_with_the_line_already_crossed_is_missed(hi):
+    order_id = started_indicator(hi, 89900.0)
+    hi.engine.stop(0.1)
+    hi.clock.advance(30)
+    hi.start()  # a new run: the line state is memory only, so the restart rule applies
+    hi.engine.housekeeping()
+    hi.price(90100.0)
+    order = hi.order(order_id)
+    assert order['status'] == m.MISSED and order['status_detail'] == '重启期间价格已越过触发价，此单未执行'
+    assert hi.signal.sent == []
+
+
+def test_restart_on_the_before_side_keeps_watching(hi):
+    order_id = started_indicator(hi, 89900.0)
+    hi.engine.stop(0.1)
+    hi.kwargs['candles'] = CondCandles(fetch=hi.venue.fetch)  # a new process: empty cache
+    hi.clock.advance(30)
+    hi.start()
+    hi.price(89950.0)  # candles not read yet: paused (loading), not judged
+    assert hi.engine.order_runtime(order_id)['paused']['reason'] == 'candles_loading'
+    hi.engine.housekeeping()
+    hi.price(89950.0)
+    assert hi.status(order_id) == m.ACTIVE
+    hi.price(90001.0)
+    assert hi.status(order_id) == m.DONE
+
+
+def test_indicator_order_is_forced_to_dry_run(hi):
+    order_id = create_indicator(hi)
+    with open(hi.store.orders_path, encoding='utf-8') as file:
+        data = json.load(file)
+    data['orders'][0]['dry_run'] = False  # a live order, as the page could send once LIVE_ALLOWED is on
+    with open(hi.store.orders_path, 'w', encoding='utf-8') as file:
+        json.dump(data, file)
+    hi.clock.advance(1)
+    hi.start()
+    hi.engine.housekeeping()
+    hi.price(89900.0)
+    hi.price(90000.0)
+    assert hi.status(order_id) == m.DONE and hi.signal.sent[0]['dry_run'] is True
+
+
+def test_engine_status_reports_the_candle_series(hi):
+    started_indicator(hi, 89900.0)
+    series = hi.engine.status()['candles']['15m']
+    assert series['bars'] == 120 and series['error'] is None and series['last_closed'] == BAR_OPEN_S - 900
