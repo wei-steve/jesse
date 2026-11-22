@@ -382,3 +382,39 @@ main[hidden]{display:none}
   .trade-actions{gap:10px}
   .trade-btn{min-height:44px;font-size:14px}
 }
+
+/* Phone, Deepcoin-app style (2026-11-21): watchlist strip on top, the chart takes the screen, positions below it, and the
+   fixed bottom bar is ONE row 「做多 | 数量 | 做空」 (+ 全平 under it). 「详情」 opens the steppers, 按资金, limit and checks. */
+.trade-pnl{display:none}
+.trade-pnl.up{color:var(--up)}
+.trade-pnl.down{color:var(--down)}
+@media(max-width:700px){
+  .market .side-col{display:contents}
+  .market aside{order:1}
+  .market .review{order:2}
+  .market .positions-panel{order:3}
+  .market .chart-host{height:max(300px,calc(100svh - var(--trade-bar-h,150px) - 330px))}
+  .trade-pnl{display:inline;margin-left:auto;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}
+  .trade-pnl+.trade-expand{margin-left:6px}
+  .trade-panel:not(.expanded) .trade-rtt{display:none}
+  .trade-panel:not(.expanded) .trade-body{display:grid;grid-template-columns:minmax(0,1fr) 30% minmax(0,1fr);gap:8px}
+  .trade-panel:not(.expanded) .trade-qty-row,.trade-panel:not(.expanded) .trade-actions{display:contents}
+  .trade-panel:not(.expanded) .trade-step-btn{display:none}
+  .trade-panel:not(.expanded) .trade-btn.long{grid-column:1;grid-row:1}
+  .trade-panel:not(.expanded) .trade-qty-input{grid-column:2;grid-row:1;flex:none;width:100%;min-height:52px;font-size:17px}
+  .trade-panel:not(.expanded) .trade-btn.short{grid-column:3;grid-row:1}
+  .trade-panel:not(.expanded) .trade-ratio-row{grid-column:1 / -1}
+  .trade-panel:not(.expanded) .trade-btn.close-all{grid-column:1 / -1;min-height:38px}
+  .trade-panel:not(.expanded) .trade-gate,.trade-panel:not(.expanded) .trade-status{grid-column:1 / -1}
+  .trade-btn.long,.trade-btn.short{min-height:52px;font-size:16px}
+  .trade-btn.long small,.trade-btn.short small{display:none}
+}
+/* Phone: the settings strip must not push the chart off the first screen (Deepcoin app: chart right under the price). */
+@media(max-width:700px){
+  .market header{padding:8px 12px}
+  .market header p{display:none}
+  .market .toolbar{padding:6px 10px;gap:6px}
+  .market .toolbar label:has(#m-day-boundary),.market .toolbar label:has(#m-height){display:none}
+  .market .market-timeframes{order:-1;flex:1 0 100%;display:flex;flex-wrap:nowrap;overflow-x:auto;gap:6px;padding-bottom:2px}
+  .market .market-timeframes>*{flex:none}
+}
