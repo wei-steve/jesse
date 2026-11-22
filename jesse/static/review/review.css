@@ -444,3 +444,7 @@ main[hidden]{display:none}
 .legend-toggle{position:absolute;top:4px;left:6px;z-index:5;padding:2px 8px;font-size:11px;line-height:1.4;border-radius:5px;background:var(--bg-legend)}
 .market-legend{top:30px}
 body.legend-off .market-legend{display:none}
+
+/* Phone: leave a blank strip right of each chart (inside the card) so a finger can start a page scroll there
+   without landing on the price scale, which stretches the candles. */
+@media(max-width:700px){.market .chart-card .chart-host{margin-right:34px}}
