@@ -309,6 +309,8 @@ test('Shift+W / Shift+E map to long / short with the same input-field and repeat
   assert.equal(tradeShortcutAction(ev('KeyW')), 'long');
   assert.equal(tradeShortcutAction(ev('KeyE')), 'short');
   assert.equal(tradeShortcutAction(ev('KeyQ')), 'close_all');
+  assert.equal(tradeShortcutAction(ev('KeyS')), 'half');
+  assert.equal(tradeShortcutAction(ev('KeyD')), 'full');
   assert.equal(tradeShortcutAction(ev('KeyR')), null);
   assert.equal(tradeShortcutAction(ev('KeyW', { shiftKey: false })), null);
   assert.equal(tradeShortcutAction(ev('KeyW', { repeat: true })), null);
