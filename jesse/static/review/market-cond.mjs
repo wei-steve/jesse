@@ -2,7 +2,7 @@
 // No DOM, no fetch: tests/review-market-cond.test.mjs runs every function here directly with node.
 // The server (jesse/services/cond_model.py) owns every rule and answers with Chinese messages; the checks here only
 // catch typos before a request goes out, so a rule changed on the server never needs a matching change here to stay safe.
-import { validateTradeQty } from './market-trade.mjs?v=20261121u';
+import { validateTradeQty } from './market-trade.mjs?v=20261121v';
 
 export const COND_ENDPOINTS = {
   list: '/review/market/cond/list',
