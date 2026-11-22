@@ -7,13 +7,16 @@ import re
 import tempfile
 import threading
 from datetime import datetime, timezone
-from typing import Optional, Union
+from decimal import Decimal
+from typing import Any, Optional, Union
 
 from fastapi import APIRouter, Body, Depends
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from jesse.services import deepcoin_private, deepcoin_stream, market_sources, trade_signal
+from jesse.services import (cond_engine, cond_model, deepcoin_private, deepcoin_stream, deepcoin_ticker, market_sources,
+                            trade_signal)
+from jesse.services.cond_store import CondStoreError
 from jesse.services.auth import require_auth
 
 router = APIRouter(prefix="/review", tags=["Review"], dependencies=[Depends(require_auth)])
@@ -508,6 +511,253 @@ async def market_trade_events(request_json: Optional[TradeEventsJson] = Body(def
     wait = request_json.wait if request_json else 20
     answer = await asyncio.to_thread(trade_signal.get_events, since, wait)
     return JSONResponse(answer)
+
+
+# --- 条件单 (conditional orders, C4) ------------------------------------------------------------------------------
+# Design: jesse-project/docs/DESIGN-conditional-orders.md §7. Every answer is HTTP 200 with `ok: false` + `reason` on a
+# refusal (same style as the trade routes); only a malformed body is a 422. The browser never touches the receiver: the
+# engine (cond_engine) does the sending.
+
+# With no active order the engine is not running and holds no price (C3), so a create starts it and waits this long for
+# the first accepted price before falling back to one REST ticker read.
+COND_PRICE_WAIT_SECONDS = 5.0
+COND_PRICE_POLL_SECONDS = 0.1
+# A price older than this is no basis for "has it already crossed"; it equals the engine's own "late" threshold.
+COND_PRICE_MAX_AGE_MS = cond_engine.LATE_SECONDS * 1000
+# Closer than this to the trigger price (fraction of the trigger price) gets a "may fire immediately" warning (§5.2).
+COND_NEAR_FRACTION = Decimal('0.0005')
+COND_WAIT_DEFAULT_SECONDS = 20
+# Same ceiling as the trade-events long poll; the page keeps one request open and reconnects.
+COND_WAIT_MAX_SECONDS = 25
+COND_WAIT_POLL_SECONDS = 0.3
+COND_LIST_DEFAULT_LIMIT = 50
+COND_LIST_MAX_LIMIT = 500
+
+
+class CondListJson(BaseModel):
+    include_closed: bool = False
+    limit: int = COND_LIST_DEFAULT_LIMIT
+
+
+class CondCreateJson(BaseModel):
+    """Loosely typed on purpose: `cond_model.validate_create` owns the rules and answers with a Chinese reason."""
+    client_id: Any = None
+    condition: Any = None
+    action: Any = None
+    expires_hours: Any = None
+    dry_run: Any = True
+    note: Any = ''
+
+
+class CondCancelJson(BaseModel):
+    id: str
+
+
+class CondPreviewJson(BaseModel):
+    condition: Any = None
+
+
+class CondWaitJson(BaseModel):
+    since: Union[int, float, str] = 0
+    wait: Union[int, float, str] = COND_WAIT_DEFAULT_SECONDS
+
+
+def _cond_refuse(reason: str, message: str, **extra) -> JSONResponse:
+    return JSONResponse({'ok': False, 'reason': reason, 'message': message, **extra})
+
+
+def _cond_store_refusal(error: CondStoreError, **extra) -> JSONResponse:
+    """A damaged orders file must read as a clear refusal, never a 500 (and never be 'repaired' by starting empty)."""
+    return _cond_refuse('store_error', f'条件单文件无法读取，请检查后再试（{error}）', **extra)
+
+
+def _cond_decorate(order: dict, now_ms: int) -> dict:
+    """A copy for the page with the Chinese summary and status label; the stored order is left untouched."""
+    return {**order, 'summary': cond_model.describe_order(order, now_ms),
+            'status_label': cond_model.STATUS_LABELS.get(order.get('status'), order.get('status'))}
+
+
+def _cond_now_ms() -> int:
+    return int(datetime.now(timezone.utc).timestamp() * 1000)
+
+
+def _cond_fresh_price(engine) -> Optional[dict]:
+    snapshot = engine.latest_price()
+    if snapshot is not None and snapshot['age_ms'] <= COND_PRICE_MAX_AGE_MS:
+        return snapshot
+    return None
+
+
+def _cond_rest_price() -> Optional[float]:
+    try:
+        return deepcoin_ticker.fetch_rest_price(cond_model.SYMBOL)
+    except Exception:  # any REST failure just means "no price"; the caller answers feed_down
+        return None
+
+
+async def _cond_current_price(engine, wait_seconds: float) -> Optional[dict]:
+    """The price to judge a create/preview against: the engine's own latest price (the one it will trigger on),
+    waiting up to `wait_seconds` for the first one; else one REST read. None = feed down (answer `feed_down`)."""
+    waited = 0.0
+    while True:
+        snapshot = _cond_fresh_price(engine)
+        if snapshot is not None:
+            return snapshot
+        if waited >= wait_seconds or engine.status()['feed'] == 'down':
+            break
+        await asyncio.sleep(COND_PRICE_POLL_SECONDS)
+        waited += COND_PRICE_POLL_SECONDS
+    if engine.status()['feed'] == 'down':
+        return None
+    price = await asyncio.to_thread(_cond_rest_price)
+    return {'price': price, 'source': 'rest', 'age_ms': 0} if price else None
+
+
+def _cond_side_text(direction: str, price: Decimal, target: Decimal) -> str:
+    return f'现价 {price:,.1f} 已在触发价 {target:,.1f} ' + ('上方，上穿' if direction == 'up' else '下方，下穿')
+
+
+@router.post('/market/cond/list')
+def market_cond_list(request_json: Optional[CondListJson] = Body(default=None)) -> JSONResponse:
+    """Orders newest first (unfinished only unless `include_closed`) plus the engine and feed state."""
+    request_json = request_json or CondListJson()
+    limit = max(1, min(COND_LIST_MAX_LIMIT, request_json.limit))
+    engine = cond_engine.get_engine()
+    now_ms = _cond_now_ms()
+    try:
+        orders = engine.store.list_orders(request_json.include_closed, limit)
+    except CondStoreError as error:
+        return _cond_store_refusal(error, orders=[], engine=engine.status())
+    return JSONResponse({'ok': True, 'orders': [_cond_decorate(o, now_ms) for o in orders], 'engine': engine.status()})
+
+
+@router.post('/market/cond/create')
+async def market_cond_create(request_json: CondCreateJson) -> JSONResponse:
+    """Create one order (idempotent on `client_id`), armed against the engine's current price.
+
+    Phase 1 is rehearsal only: `dry_run` is forced on while the engine's `LIVE_ALLOWED` is off, whatever the page sent,
+    and the answer says so (`dry_run`, `forced_dry_run`). Nothing in this route can turn live trading on.
+    """
+    now_ms = _cond_now_ms()
+    live_allowed = bool(cond_engine.LIVE_ALLOWED)
+    wanted_dry_run = request_json.dry_run if isinstance(request_json.dry_run, bool) else True
+    dry_run = wanted_dry_run or not live_allowed
+    body = {'client_id': request_json.client_id, 'condition': request_json.condition, 'action': request_json.action,
+            'expires_hours': request_json.expires_hours, 'dry_run': dry_run, 'note': request_json.note}
+    try:
+        candidate = cond_model.validate_create(body, now_ms)
+    except cond_model.CondValidationError as error:
+        return _cond_refuse(error.reason, error.message)
+
+    engine = cond_engine.get_engine()
+    try:
+        # A weak-network retry must get the same order back, even if the price has moved across the trigger since.
+        existing = next((o for o in engine.store.list_orders(True) if o.get('client_id') == candidate['client_id']), None)
+    except CondStoreError as error:
+        return _cond_store_refusal(error)
+    if existing is not None:
+        return JSONResponse({'ok': True, 'existing': True, 'order': _cond_decorate(existing, now_ms),
+                             'dry_run': existing.get('dry_run', True), 'forced_dry_run': not live_allowed,
+                             'engine': engine.status()})
+
+    # No active order means no running engine and no price (C3): start it, then wait for its first price.
+    await asyncio.to_thread(cond_engine.ensure_running)
+    state = engine.status()['state']
+    if state == 'store_error':
+        return _cond_refuse('store_error', '条件单文件无法读取，请检查后再试', engine=engine.status())
+    if state == 'locked_by_other':
+        return _cond_refuse('engine_unavailable', '条件单引擎在另一个 jesse 进程里运行，本进程不能建单', engine=engine.status())
+    if state not in ('running', 'feed_down'):
+        return _cond_refuse('engine_unavailable', '条件单引擎没有启动，请稍后再试', engine=engine.status())
+
+    snapshot = await _cond_current_price(engine, COND_PRICE_WAIT_SECONDS)
+    if snapshot is None:
+        return _cond_refuse('feed_down', '行情中断，暂时拿不到现价，不能建条件单', engine=engine.status())
+
+    price, target = Decimal(str(snapshot['price'])), Decimal(candidate['condition']['price'])
+    direction = candidate['condition']['direction']
+    if cond_model.is_crossed(direction, price, target):
+        return _cond_refuse(
+            'already_crossed',
+            f'{_cond_side_text(direction, price, target)}会立刻成立。要现在下单请直接用下单按钮；或改成下穿/调整价格',
+            price=snapshot['price'], engine=engine.status())
+
+    try:
+        answer = await asyncio.to_thread(engine.store.create, body, now_ms)
+    except CondStoreError as error:
+        return _cond_store_refusal(error)
+    if not answer.get('ok'):
+        return _cond_refuse(answer['reason'], answer['message'])
+
+    response = {'ok': True, 'existing': bool(answer.get('existing')),
+                'order': _cond_decorate(answer['order'], now_ms), 'dry_run': answer['order'].get('dry_run', True),
+                'forced_dry_run': not live_allowed, 'price': snapshot, 'engine': engine.status()}
+    if abs(price - target) / target < COND_NEAR_FRACTION:
+        response['warning'] = '离现价很近，可能马上触发'
+    return JSONResponse(response)
+
+
+@router.post('/market/cond/cancel')
+def market_cond_cancel(request_json: CondCancelJson) -> JSONResponse:
+    """Cancel an `active` order. A triggered or finished one cannot be cancelled (a signal may already be out)."""
+    now_ms = _cond_now_ms()
+    try:
+        answer = cond_engine.get_engine().store.cancel(request_json.id.strip(), now_ms)
+    except CondStoreError as error:
+        return _cond_store_refusal(error)
+    if not answer.get('ok'):
+        return _cond_refuse(answer['reason'], answer['message'])
+    return JSONResponse({'ok': True, 'order': _cond_decorate(answer['order'], now_ms)})
+
+
+@router.post('/market/cond/preview')
+async def market_cond_preview(request_json: CondPreviewJson) -> JSONResponse:
+    """Current price, trigger price and the distance between them for the create dialog. Starts nothing: it reads the
+    engine's price when the engine runs, else one REST ticker."""
+    try:
+        # Only the condition is judged here; the dummy action/client_id exist so the shared validator can run.
+        condition = cond_model.validate_create(
+            {'client_id': 'preview', 'condition': request_json.condition, 'action': {'type': 'close_all'}},
+            _cond_now_ms())['condition']
+    except cond_model.CondValidationError as error:
+        return _cond_refuse(error.reason, error.message)
+    engine = cond_engine.get_engine()
+    snapshot = await _cond_current_price(engine, 0)
+    if snapshot is None:
+        return _cond_refuse('feed_down', '行情中断，暂时拿不到现价', engine=engine.status())
+    price, target = Decimal(str(snapshot['price'])), Decimal(condition['price'])
+    distance = abs(price - target)
+    return JSONResponse({'ok': True, 'price': snapshot['price'], 'line_value': float(target), 'target': float(target),
+                         'side': 'below' if price < target else 'above', 'distance': float(distance),
+                         'distance_pct': float(distance / target * 100), 'bars_used': 0,
+                         'crossed': cond_model.is_crossed(condition['direction'], price, target),
+                         'source': snapshot['source']})
+
+
+@router.post('/market/cond/wait')
+async def market_cond_wait(request_json: Optional[CondWaitJson] = Body(default=None)) -> JSONResponse:
+    """Long poll for engine events newer than `since`. Async with `asyncio.sleep`, so a waiting page holds no
+    thread-pool thread. A `since` ahead of the engine's counter means the engine restarted (its sequence starts over):
+    answer at once with the current `seq` so the page resyncs instead of waiting for events that will never be numbered
+    that high."""
+    request_json = request_json or CondWaitJson()
+    try:
+        since = max(0, int(float(request_json.since)))
+    except (TypeError, ValueError):
+        return JSONResponse({'ok': False, 'reason': 'invalid_since', 'message': 'since 必须是数字'}, status_code=400)
+    try:
+        wait = max(0.0, min(float(COND_WAIT_MAX_SECONDS), float(request_json.wait)))
+    except (TypeError, ValueError):
+        wait = float(COND_WAIT_DEFAULT_SECONDS)
+    engine = cond_engine.get_engine()
+    waited = 0.0
+    while True:
+        events = engine.events_since(since)
+        if events or since > engine.seq or waited >= wait:
+            break
+        await asyncio.sleep(COND_WAIT_POLL_SECONDS)
+        waited += COND_WAIT_POLL_SECONDS
+    return JSONResponse({'ok': True, 'seq': engine.seq, 'events': events, 'engine': engine.status()})
 
 
 def bar_entry(row: dict) -> dict:

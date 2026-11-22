@@ -1,0 +1,316 @@
+"""Conditional order routes (C4): auth, validation, idempotency, price checks, forced rehearsal, cancel, long poll.
+
+The engine is a real `CondEngine` on a temp folder with a fake price feed and no threads; nothing opens a socket,
+talks to the receiver or starts `caffeinate`.
+"""
+import asyncio
+import time
+from hashlib import sha256
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from jesse.controllers import review_controller
+from jesse.services import auth, cond_engine, cond_model, deepcoin_ticker
+from jesse.services.cond_store import CondStore, CondStoreError
+
+PASSWORD = 'cond-routes-password'
+HEADERS = {'Authorization': sha256(PASSWORD.encode('utf-8')).hexdigest()}
+BASE = '/review/market/cond'
+
+
+class FakeTicker:
+    """Emits `FakeTicker.first_price` as soon as the engine creates it (None = the feed has produced nothing yet)."""
+    first_price = 93000.0
+    feed = 'ws'
+
+    def __init__(self, on_price):
+        self.on_price = on_price
+        if FakeTicker.first_price is not None:
+            on_price(FakeTicker.first_price, 'ws')
+
+    def state(self):
+        return FakeTicker.feed
+
+    def stop(self, timeout=None):
+        pass
+
+
+class FakeKeepAwake:
+    def set(self, on):
+        pass
+
+
+@pytest.fixture(autouse=True)
+def reset_ticker():
+    FakeTicker.first_price, FakeTicker.feed = 93000.0, 'ws'
+
+
+@pytest.fixture
+def engine(tmp_path, monkeypatch):
+    built = cond_engine.CondEngine(store=CondStore(str(tmp_path)), ticker_factory=FakeTicker, signal=object(),
+                                   notify=lambda text: None, keep_awake=FakeKeepAwake(), threaded=False)
+    monkeypatch.setattr(cond_engine, '_ENGINE', built)
+    monkeypatch.setattr(review_controller, 'COND_PRICE_WAIT_SECONDS', 0.3)
+    monkeypatch.setattr(review_controller, 'COND_PRICE_POLL_SECONDS', 0.02)
+    monkeypatch.setattr(review_controller, 'COND_WAIT_POLL_SECONDS', 0.02)
+    # A REST read must never reach the network in a test.
+    monkeypatch.setattr(deepcoin_ticker, 'fetch_rest_price', lambda symbol='BTCUSDT': None)
+    yield built
+    built.stop(0.1)
+
+
+@pytest.fixture
+def client(monkeypatch, engine):
+    monkeypatch.setitem(auth.ENV_VALUES, 'PASSWORD', PASSWORD)
+    app = FastAPI()
+
+    @app.exception_handler(auth.InvalidAuthError)
+    async def invalid_auth_handler(_request, _exc):
+        return auth.unauthorized_response()
+
+    app.include_router(review_controller.router)
+    return TestClient(app)
+
+
+def post(client, path, body=None):
+    return client.post(f'{BASE}/{path}', json=body or {}, headers=HEADERS)
+
+
+def create_body(client_id='cid-0001', price='93500', direction='up', **extra):
+    return {'client_id': client_id, 'condition': {'kind': 'price', 'direction': direction, 'price': price},
+            'action': {'type': 'open', 'side': 'long', 'qty_mode': 'fixed', 'qty': '0.05'}, 'dry_run': True, **extra}
+
+
+# --- auth ---------------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize('path', ['list', 'create', 'cancel', 'preview', 'wait'])
+def test_every_route_needs_the_login_token(client, path):
+    assert client.post(f'{BASE}/{path}', json={}).status_code == 401
+    assert client.post(f'{BASE}/{path}', json={}, headers={'Authorization': 'wrong'}).status_code == 401
+
+
+# --- create -------------------------------------------------------------------------------------------------------
+def test_create_starts_the_engine_waits_for_a_price_and_stores_an_armed_order(client, engine):
+    assert engine.state == 'stopped'
+    data = post(client, 'create', create_body()).json()
+    assert data['ok'] is True and data['existing'] is False
+    order = data['order']
+    assert order['status'] == 'active' and order['armed'] is True
+    assert order['condition']['price'] == '93500'
+    assert order['summary'] and order['status_label'] == '等待触发'
+    assert data['engine']['state'] == 'running' and data['engine']['feed'] == 'ws'
+    assert data['price']['price'] == 93000.0
+    assert engine.store.get(order['id']) is not None
+
+
+def test_create_is_idempotent_on_client_id_even_after_the_price_crossed(client, engine):
+    first = post(client, 'create', create_body()).json()
+    FakeTicker.first_price = 99999.0
+    engine._last_price = (99999.0, 'ws', int(time.time() * 1000))
+    again = post(client, 'create', create_body()).json()
+    assert again['ok'] is True and again['existing'] is True
+    assert again['order']['id'] == first['order']['id']
+    assert len(engine.store.list_orders()) == 1
+
+
+def test_create_rejects_a_price_already_crossed(client, engine):
+    up = post(client, 'create', create_body(price='92000', direction='up')).json()
+    assert up['ok'] is False and up['reason'] == 'already_crossed' and '上方' in up['message']
+    down = post(client, 'create', create_body('cid-0002', price='94000', direction='down')).json()
+    assert down['ok'] is False and down['reason'] == 'already_crossed' and '下方' in down['message']
+    exact = post(client, 'create', create_body('cid-0003', price='93000', direction='up')).json()
+    assert exact['reason'] == 'already_crossed'
+    assert engine.store.list_orders() == []
+
+
+def test_create_rejects_when_the_feed_is_down(client, engine):
+    FakeTicker.first_price, FakeTicker.feed = None, 'feed_down'
+    data = post(client, 'create', create_body()).json()
+    assert data['ok'] is False and data['reason'] == 'feed_down'
+    assert engine.store.list_orders() == []
+
+
+def test_create_falls_back_to_one_rest_read_when_the_socket_has_no_price_yet(client, engine, monkeypatch):
+    FakeTicker.first_price = None
+    monkeypatch.setattr(deepcoin_ticker, 'fetch_rest_price', lambda symbol='BTCUSDT': 93100.0)
+    data = post(client, 'create', create_body(price='94000')).json()
+    assert data['ok'] is True and data['price']['source'] == 'rest'
+    crossed = post(client, 'create', create_body('cid-0002', price='93200', direction='down')).json()
+    assert crossed['reason'] == 'already_crossed'
+
+
+def test_create_without_any_price_is_feed_down(client, engine):
+    FakeTicker.first_price = None  # socket silent and REST (stubbed) returns nothing
+    data = post(client, 'create', create_body()).json()
+    assert data['ok'] is False and data['reason'] == 'feed_down'
+
+
+@pytest.mark.parametrize('mutate, reason', [
+    (lambda b: b.update(client_id=''), 'invalid_client_id'),
+    (lambda b: b['condition'].update(price='0'), 'invalid_price'),
+    (lambda b: b['condition'].update(direction='sideways'), 'invalid_direction'),
+    (lambda b: b['condition'].update(kind='indicator'), 'indicator_unsupported'),
+    (lambda b: b['action'].update(qty='0.0005'), 'invalid_qty'),
+    (lambda b: b.update(expires_hours=100), 'invalid_expires'),
+])
+def test_create_uses_the_model_validation(client, engine, mutate, reason):
+    body = create_body()
+    mutate(body)
+    data = post(client, 'create', body).json()
+    assert data['ok'] is False and data['reason'] == reason and data['message']
+    assert engine.state == 'stopped'  # a bad request must not even start the engine
+
+
+def test_create_enforces_the_active_order_limit(client, engine):
+    for index in range(cond_model.MAX_ACTIVE_ORDERS):
+        assert post(client, 'create', create_body(f'cid-{index:04d}')).json()['ok'] is True
+    data = post(client, 'create', create_body('cid-9999')).json()
+    assert data['ok'] is False and data['reason'] == 'too_many'
+
+
+def test_create_forces_rehearsal_while_live_is_not_allowed(client, engine, monkeypatch):
+    monkeypatch.setattr(cond_engine, 'LIVE_ALLOWED', False)
+    data = post(client, 'create', create_body(dry_run=False)).json()
+    assert data['order']['dry_run'] is True and data['dry_run'] is True and data['forced_dry_run'] is True
+    assert engine.store.get(data['order']['id'])['dry_run'] is True
+    missing = post(client, 'create', {k: v for k, v in create_body('cid-0002').items() if k != 'dry_run'}).json()
+    assert missing['order']['dry_run'] is True
+
+
+def test_create_honours_the_page_flag_only_when_the_engine_allows_live(client, engine, monkeypatch):
+    monkeypatch.setattr(cond_engine, 'LIVE_ALLOWED', True)
+    live = post(client, 'create', create_body(dry_run=False)).json()
+    assert live['order']['dry_run'] is False and live['forced_dry_run'] is False
+    rehearsal = post(client, 'create', create_body('cid-0002', dry_run=True)).json()
+    assert rehearsal['order']['dry_run'] is True
+
+
+def test_create_warns_when_the_trigger_is_very_close(client, engine):
+    data = post(client, 'create', create_body(price='93010')).json()
+    assert data['ok'] is True and 'warning' in data
+    assert 'warning' not in post(client, 'create', create_body('cid-0002', price='95000')).json()
+
+
+def test_create_refuses_when_another_process_runs_the_engine(client, engine, monkeypatch):
+    monkeypatch.setattr(engine.store, 'acquire_engine_lock', lambda: False)
+    data = post(client, 'create', create_body()).json()
+    assert data['ok'] is False and data['reason'] == 'engine_unavailable'
+    assert engine.store.list_orders() == []
+
+
+def test_a_damaged_orders_file_is_an_error_response_not_a_500(client, engine, tmp_path):
+    (tmp_path / 'conditional-orders.json').write_text('{ not json', encoding='utf-8')
+    for path, body in (('list', {}), ('create', create_body()), ('cancel', {'id': 'abcdefghijkl'})):
+        response = post(client, path, body)
+        assert response.status_code == 200
+        assert response.json()['ok'] is False and response.json()['reason'] == 'store_error'
+
+
+def test_a_store_error_while_saving_is_reported_not_raised(client, engine, monkeypatch):
+    def broken(*_args, **_kwargs):
+        raise CondStoreError('disk full')
+
+    monkeypatch.setattr(engine.store, 'create', broken)
+    data = post(client, 'create', create_body()).json()
+    assert data['ok'] is False and data['reason'] == 'store_error'
+
+
+# --- list ---------------------------------------------------------------------------------------------------------
+def test_list_returns_orders_and_engine_state(client, engine):
+    empty = post(client, 'list').json()
+    assert empty['ok'] is True and empty['orders'] == []
+    assert empty['engine']['state'] == 'stopped' and empty['engine']['live_allowed'] is False
+    first = post(client, 'create', create_body()).json()['order']
+    done = post(client, 'create', create_body('cid-0002', price='95000')).json()['order']
+    post(client, 'cancel', {'id': done['id']})
+    active_only = post(client, 'list').json()
+    assert [o['id'] for o in active_only['orders']] == [first['id']]
+    assert active_only['engine']['state'] == 'running'
+    everything = post(client, 'list', {'include_closed': True, 'limit': 1}).json()
+    assert len(everything['orders']) == 1
+
+
+# --- cancel -------------------------------------------------------------------------------------------------------
+def test_cancel_only_works_on_active_orders(client, engine):
+    order = post(client, 'create', create_body()).json()['order']
+    cancelled = post(client, 'cancel', {'id': order['id']}).json()
+    assert cancelled['ok'] is True and cancelled['order']['status'] == 'cancelled'
+    again = post(client, 'cancel', {'id': order['id']}).json()
+    assert again['ok'] is False and again['reason'] == 'not_active'
+    missing = post(client, 'cancel', {'id': 'zzzzzzzzzzzz'}).json()
+    assert missing['ok'] is False and missing['reason'] == 'not_found'
+
+
+def test_cancel_refuses_an_order_that_already_triggered(client, engine):
+    order = post(client, 'create', create_body()).json()['order']
+    engine.store.transition(order['id'], cond_model.TRIGGERING, detail='test')
+    data = post(client, 'cancel', {'id': order['id']}).json()
+    assert data['ok'] is False and data['reason'] == 'not_active'
+    assert engine.store.get(order['id'])['status'] == 'triggering'
+
+
+# --- preview ------------------------------------------------------------------------------------------------------
+def test_preview_reports_price_target_and_distance_without_starting_anything(client, engine, monkeypatch):
+    monkeypatch.setattr(deepcoin_ticker, 'fetch_rest_price', lambda symbol='BTCUSDT': 93000.0)
+    data = post(client, 'preview', {'condition': {'kind': 'price', 'direction': 'up', 'price': '93500'}}).json()
+    assert data['ok'] is True and data['price'] == 93000.0 and data['target'] == 93500.0
+    assert data['side'] == 'below' and data['distance'] == 500.0 and data['crossed'] is False
+    assert data['distance_pct'] == pytest.approx(500 / 93500 * 100)
+    assert engine.state == 'stopped'
+    bad = post(client, 'preview', {'condition': {'kind': 'price', 'direction': 'up', 'price': 'x'}}).json()
+    assert bad['ok'] is False and bad['reason'] == 'invalid_price'
+    assert post(client, 'preview', {'condition': None}).json()['reason'] == 'invalid_condition'
+
+
+def test_preview_without_a_price_is_feed_down(client, engine):
+    data = post(client, 'preview', {'condition': {'kind': 'price', 'direction': 'up', 'price': '93500'}}).json()
+    assert data['ok'] is False and data['reason'] == 'feed_down'
+
+
+# --- wait ---------------------------------------------------------------------------------------------------------
+def test_wait_times_out_with_no_events(client, engine):
+    started = time.monotonic()
+    data = post(client, 'wait', {'since': 0, 'wait': 0.2}).json()
+    assert data['ok'] is True and data['events'] == [] and data['seq'] == 0
+    assert 0.15 <= time.monotonic() - started < 2
+
+
+def test_wait_returns_events_at_once_and_only_newer_ones(client, engine):
+    order = {'id': 'abcdefghijkl', 'status': 'done'}
+    engine._event(order, 'done', '第一条')
+    engine._event(order, 'done', '第二条')
+    started = time.monotonic()
+    data = post(client, 'wait', {'since': 1, 'wait': 20}).json()
+    assert time.monotonic() - started < 2
+    assert [e['text'] for e in data['events']] == ['第二条'] and data['seq'] == 2
+
+
+def test_wait_wakes_up_for_an_event_that_arrives_while_waiting(engine, monkeypatch):
+    monkeypatch.setattr(review_controller, 'COND_WAIT_POLL_SECONDS', 0.02)
+
+    async def scenario():
+        request = review_controller.CondWaitJson(since=0, wait=5)
+        task = asyncio.ensure_future(review_controller.market_cond_wait(request))
+        await asyncio.sleep(0.1)
+        assert not task.done()  # parked on asyncio.sleep, holding no thread
+        engine._event({'id': 'abcdefghijkl', 'status': 'done'}, 'done', '到了')
+        return await asyncio.wait_for(task, 2)
+
+    response = asyncio.run(scenario())
+    assert b'\\u5230\\u4e86' in response.body or '到了'.encode('utf-8') in response.body
+
+
+def test_wait_answers_at_once_when_the_page_is_ahead_of_a_restarted_engine(client, engine):
+    started = time.monotonic()
+    data = post(client, 'wait', {'since': 500, 'wait': 20}).json()
+    assert time.monotonic() - started < 2
+    assert data['seq'] == 0 and data['events'] == []
+
+
+def test_wait_caps_the_wait_and_rejects_a_non_numeric_since(client, engine, monkeypatch):
+    monkeypatch.setattr(review_controller, 'COND_WAIT_MAX_SECONDS', 0.1)
+    started = time.monotonic()
+    assert post(client, 'wait', {'since': 0, 'wait': 999}).json()['ok'] is True
+    assert time.monotonic() - started < 2
+    assert post(client, 'wait', {'since': 'abc'}).status_code == 400
