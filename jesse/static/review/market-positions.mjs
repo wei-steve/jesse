@@ -88,10 +88,10 @@ export function calcPositionPnl(position, currentPrice) {
     : (Number.isFinite(markPx) && markPx > 0 ? markPx : null);
   if (price === null || !Number.isFinite(avgPx) || avgPx <= 0 || !Number.isFinite(qty) || qty <= 0
       || (side !== 'long' && side !== 'short')) {
-    return { price, pnl: null, pct: null };
+    return { price, pnl: null, pct: null, diff: null };
   }
   const diff = side === 'short' ? avgPx - price : price - avgPx;
-  return { price, pnl: diff * qty, pct: (diff / avgPx) * 100 };
+  return { price, pnl: diff * qty, pct: (diff / avgPx) * 100, diff };
 }
 
 /**
@@ -120,19 +120,28 @@ export function summarizePositions(positions, priceSource = {}) {
   const list = Array.isArray(positions) ? positions : [];
   let total = 0;
   let pricedCount = 0;
+  let diffWeighted = 0;
+  let diffQty = 0;
+  const bases = new Set();
   const rows = list.map(pos => {
     const current = resolvePositionPrice(pos, priceSource);
-    const { price, pnl, pct } = calcPositionPnl(pos, current);
+    const { price, pnl, pct, diff } = calcPositionPnl(pos, current);
     if (Number.isFinite(pnl)) {
       total += pnl;
       pricedCount += 1;
+      diffWeighted += diff * Number(pos.qty);
+      diffQty += Number(pos.qty);
+      bases.add(positionBase(pos.inst_id ?? pos.symbol));
     }
-    return { ...pos, current_price: price, pnl, pct };
+    return { ...pos, current_price: price, pnl, pct, diff };
   });
   return {
     rows,
     total: pricedCount > 0 ? total : (list.length === 0 ? 0 : null),
     pricedCount,
+    // 价差 mode's 合计: the quantity-weighted average price difference per coin. It only means something when every
+    // priced position is the same coin (a BTC point and an ETH point cannot be averaged), otherwise null.
+    avgDiff: bases.size === 1 && diffQty > 0 ? diffWeighted / diffQty : null,
   };
 }
 
@@ -149,6 +158,26 @@ export function formatSignedUsdt(value) {
   const rounded = Math.round(num * 100) / 100;
   if (rounded === 0) return '0.00';
   return `${rounded > 0 ? '+' : '-'}${Math.abs(rounded).toFixed(2)}`;
+}
+
+/** Signed price difference for the 价差 display mode: up to 2 decimals, trailing zeros dropped (`+33`, `-0.5`, `0`, or `—`). */
+export function formatSignedPrice(value) {
+  const num = toFiniteNumber(value);
+  if (num === null) return '—';
+  const rounded = Math.round(num * 100) / 100;
+  if (rounded === 0) return '0';
+  return `${rounded > 0 ? '+' : '-'}${Number(Math.abs(rounded).toFixed(2))}`;
+}
+
+/** Position P&L display mode kept in localStorage: `usdt` (money, default) or `diff` (price difference per coin). */
+export const PNL_MODE_KEY = 'jesse.market.pnlmode.v1';
+export function readPnlMode(storage) {
+  try { return storage?.getItem(PNL_MODE_KEY) === 'diff' ? 'diff' : 'usdt'; } catch { return 'usdt'; }
+}
+
+/** Translate-free helper: the signed value + the direction class (` up` / ` down` / ``) to show for a P&L number. */
+export function pnlDirection(value) {
+  return value > 0 ? ' up' : value < 0 ? ' down' : '';
 }
 
 /** Format a signed percentage to 2 decimals (`+1.23%`, `-0.45%`, `0.00%`, or `—`). */

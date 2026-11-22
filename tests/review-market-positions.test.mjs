@@ -11,6 +11,8 @@ import {
   formatQty,
   formatSignedPct,
   formatSignedUsdt,
+  formatSignedPrice,
+  readPnlMode,
   isQuoteFresh,
   mergeDeepcoinSubscriptionSymbols,
   missingQuoteInstIds,
@@ -47,10 +49,10 @@ test('calcPositionPnl falls back to mark_px and handles missing price/qty/avg_px
   assert.ok(Math.abs(fromMark.pct - 1) < 1e-9);
 
   const noPrice = calcPositionPnl({ inst_id: 'BTC-USDT-SWAP', side: 'long', qty: 0.01, avg_px: 80000, mark_px: null }, undefined);
-  assert.deepEqual(noPrice, { price: null, pnl: null, pct: null });
+  assert.deepEqual(noPrice, { price: null, pnl: null, pct: null, diff: null });
 
   const noQty = calcPositionPnl({ inst_id: 'BTC-USDT-SWAP', side: 'long', qty: null, avg_px: 80000, mark_px: 80800 }, 81000);
-  assert.deepEqual(noQty, { price: 81000, pnl: null, pct: null });
+  assert.deepEqual(noQty, { price: 81000, pnl: null, pct: null, diff: null });
 });
 
 test('resolvePositionPrice prefers livePrice > quotes > tickers > mark_px', () => {
@@ -77,7 +79,7 @@ test('summarizePositions sums total PnL across priced rows and handles empty/mis
   assert.ok(Math.abs(summary.total - (-30)) < 1e-9);
   assert.equal(summary.rows[2].pnl, null);
 
-  assert.deepEqual(summarizePositions([], {}), { rows: [], total: 0, pricedCount: 0 });
+  assert.deepEqual(summarizePositions([], {}), { rows: [], total: 0, pricedCount: 0, avgDiff: null });
   const allMissing = summarizePositions([{ inst_id: 'SOL-USDT-SWAP', side: 'long', qty: 1, avg_px: 200 }], {});
   assert.equal(allMissing.total, null);
   assert.equal(allMissing.pricedCount, 0);
@@ -222,4 +224,38 @@ test('aggregatePositions sums coin quantity per coin and side, long first, ignor
   ]);
   assert.deepEqual(aggregatePositions([]), []);
   assert.deepEqual(aggregatePositions(undefined), []);
+});
+
+test('价差 mode: per-position price difference, direction-adjusted, and a quantity-weighted average for one coin', () => {
+  // The owner's example: BTC at 60163, long bought at 60130 -> +33, whatever the size.
+  const small = calcPositionPnl({ side: 'long', qty: 0.02, avg_px: 60130 }, 60163);
+  const big = calcPositionPnl({ side: 'long', qty: 0.5, avg_px: 60130 }, 60163);
+  assert.equal(small.diff, 33);
+  assert.equal(big.diff, 33);
+  assert.equal(calcPositionPnl({ side: 'short', qty: 0.1, avg_px: 60200 }, 60163).diff, 37);
+
+  const quotes = new Map([[positionWatchKey('BTC-USDT-SWAP'), { price: 60163 }]]);
+  const sameCoin = summarizePositions([
+    { inst_id: 'BTC-USDT-SWAP', side: 'long', qty: 0.1, avg_px: 60130 },  // +33
+    { inst_id: 'BTC-USDT-SWAP', side: 'long', qty: 0.3, avg_px: 60150 },  // +13
+  ], { quotes });
+  assert.ok(Math.abs(sameCoin.avgDiff - 18) < 1e-9); // (33*0.1 + 13*0.3) / 0.4
+  // Different coins cannot be averaged.
+  const mixed = summarizePositions([
+    { inst_id: 'BTC-USDT-SWAP', side: 'long', qty: 0.1, avg_px: 60130 },
+    { inst_id: 'ETH-USDT-SWAP', side: 'long', qty: 1, avg_px: 1600, mark_px: 1700 },
+  ], { quotes });
+  assert.equal(mixed.avgDiff, null);
+});
+
+test('formatSignedPrice and readPnlMode', () => {
+  assert.equal(formatSignedPrice(33), '+33');
+  assert.equal(formatSignedPrice(-0.5), '-0.5');
+  assert.equal(formatSignedPrice(12.345), '+12.35');
+  assert.equal(formatSignedPrice(0.001), '0');
+  assert.equal(formatSignedPrice(null), '—');
+  assert.equal(readPnlMode({ getItem: () => 'diff' }), 'diff');
+  assert.equal(readPnlMode({ getItem: () => 'junk' }), 'usdt');
+  assert.equal(readPnlMode({ getItem: () => { throw new Error('blocked'); } }), 'usdt');
+  assert.equal(readPnlMode(null), 'usdt');
 });

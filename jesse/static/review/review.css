@@ -432,3 +432,5 @@ main[hidden]{display:none}
   .trade-head .trade-live-toggle{font-size:14px;gap:6px}
   .trade-head .trade-live-toggle input{width:20px;height:20px}
 }
+.pnl-mode{padding:1px 8px;font-size:11px;border-radius:10px;margin-right:auto;margin-left:6px}
+@media(max-width:700px){.pnl-mode{padding:5px 12px;font-size:13px}}
