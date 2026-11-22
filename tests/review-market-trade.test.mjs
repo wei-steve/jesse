@@ -10,6 +10,7 @@ import {
   formatTradeStatusText,
   loadPendingSignals,
   parseDecimalScaled,
+  parseMaxPositions,
   prunePendingSignals,
   removePendingSignal,
   savePendingSignal,
@@ -312,4 +313,36 @@ test('Shift+W / Shift+E map to long / short with the same input-field and repeat
   assert.equal(tradeShortcutAction(ev('KeyW', { repeat: true })), null);
   assert.equal(tradeShortcutAction(ev('KeyE', { target: { tagName: 'INPUT' } })), null);
   assert.equal(tradeShortcutAction(ev('KeyE', { metaKey: true })), null);
+});
+
+test('parseMaxPositions: empty / 0 mean no limit, 1-99 whole numbers are limits, anything else is invalid', () => {
+  assert.deepEqual(parseMaxPositions(''), { valid: true, value: null });
+  assert.deepEqual(parseMaxPositions(' 0 '), { valid: true, value: null });
+  assert.deepEqual(parseMaxPositions('4'), { valid: true, value: 4 });
+  for (const bad of ['-1', '1.5', 'abc', '100', '4个']) assert.equal(parseMaxPositions(bad).valid, false, bad);
+});
+
+test('same-symbol position cap dims 做多/做空 only (never 全平) and fails closed when the count is unknown', () => {
+  const base = {
+    configured: true, loggedIn: true, health: { ok: true, page_state: { qty: '0.05' } }, rttMs: 100, uiQty: '0.05',
+    qtyValidation: validateTradeQty('0.05', '0.3'), now: 1000,
+  };
+  const free = computeTradeButtonStates({ ...base, positionCount: 3, maxPositions: 4 });
+  assert.equal(free.longDisabled, false);
+  const full = computeTradeButtonStates({ ...base, positionCount: 4, maxPositions: 4 });
+  assert.equal(full.longDisabled, true);
+  assert.equal(full.shortDisabled, true);
+  assert.equal(full.closeAllDisabled, false);
+  assert.ok(full.openReasons.some(text => text.includes('已有 4 个持仓') && text.includes('上限 4')));
+  const unknown = computeTradeButtonStates({ ...base, positionCount: null, maxPositions: 4 });
+  assert.equal(unknown.longDisabled, true);
+  // No limit set: the count is irrelevant, even when unknown.
+  assert.equal(computeTradeButtonStates({ ...base, positionCount: null, maxPositions: null }).longDisabled, false);
+});
+
+test('buildIntentBody sends max_positions only on open and only as a positive integer', () => {
+  const common = { id: 'a', clickedMs: 1000, qty: '0.01', side: 'long' };
+  assert.equal(buildIntentBody({ ...common, type: 'open', maxPositions: 4 }).max_positions, 4);
+  assert.equal('max_positions' in buildIntentBody({ ...common, type: 'open' }), false);
+  assert.equal('max_positions' in buildIntentBody({ ...common, type: 'set_qty', maxPositions: 4 }), false);
 });

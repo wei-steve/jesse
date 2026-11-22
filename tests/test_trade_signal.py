@@ -390,3 +390,25 @@ def test_health_v12_fields_pass_through_unchanged(monkeypatch, tmp_path):
         assert health['heartbeat_age_ms'] == 900
     finally:
         srv.close()
+
+
+def test_max_positions_rejection_counts_same_symbol_rows_and_fails_closed(monkeypatch):
+    from jesse.services import deepcoin_private
+    open_live = {'type': 'open', 'dry_run': False, 'id': 'x', 'symbol': 'BTCUSDT'}
+    rows = [{'symbol': 'BTCUSDT'}] * 4 + [{'symbol': 'ETHUSDT'}]
+    monkeypatch.setattr(deepcoin_private, 'read_positions', lambda fresh=False: {'configured': True, 'positions': rows})
+    # 4 BTC rows (the ETH row does not count): limit 4 refuses, limit 5 lets it through.
+    refused = trade_signal.max_positions_rejection({'max_positions': 4}, open_live)
+    assert refused['reason'] == 'max_positions' and refused['count'] == 4
+    assert trade_signal.max_positions_rejection({'max_positions': 5}, open_live) is None
+    # No limit, dry runs and non-open signals are never checked.
+    assert trade_signal.max_positions_rejection({}, open_live) is None
+    assert trade_signal.max_positions_rejection({'max_positions': 1}, {**open_live, 'dry_run': True}) is None
+    assert trade_signal.max_positions_rejection({'max_positions': 1}, {**open_live, 'type': 'close_all'}) is None
+
+    def boom(fresh=False):
+        raise RuntimeError('network')
+    monkeypatch.setattr(deepcoin_private, 'read_positions', boom)
+    assert trade_signal.max_positions_rejection({'max_positions': 4}, open_live)['reason'] == 'positions_unreadable'
+    monkeypatch.setattr(deepcoin_private, 'read_positions', lambda fresh=False: {'configured': False})
+    assert trade_signal.max_positions_rejection({'max_positions': 4}, open_live)['reason'] == 'positions_unreadable'

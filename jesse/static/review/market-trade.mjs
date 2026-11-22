@@ -11,6 +11,7 @@ export const TRADE_ENDPOINTS = {
 export const TRADE_KEYS = {
   qty: 'jesse.market.trade.qty.v1',
   maxQty: 'jesse.market.trade.maxQty.v1',
+  maxPos: 'jesse.market.trade.maxPos.v1',
 };
 
 // sessionStorage holds ONLY {id, type, ts, ttl_ms} for in-flight signals — never account or position data.
@@ -21,6 +22,16 @@ export const TRADE_QTY_STEP = '0.001';
 export const TRADE_QTY_MIN = '0.001';
 export const TRADE_DEFAULT_QTY = '0.001';
 export const TRADE_DEFAULT_MAX_QTY = '0.3';
+
+/**
+ * 「同币种最多持仓数」 box: empty or 0 = no limit, otherwise a whole number 1-99. `{valid, value}`; value is null for no limit.
+ */
+export function parseMaxPositions(raw) {
+  const text = String(raw ?? '').trim();
+  if (text === '' || text === '0') return { valid: true, value: null };
+  if (!/^\d{1,2}$/.test(text)) return { valid: false, value: null };
+  return { valid: true, value: Number(text) };
+}
 
 export const TRADE_HEALTH_POLL_MS = 1000;
 export const TRADE_CLOCK_SYNC_MS = 60000;
@@ -200,6 +211,8 @@ export function computeTradeButtonStates({
   uiQty = '',
   locks = {},
   now = Date.now(),
+  positionCount = null, // same-symbol Deepcoin position rows; null = not known (never read / stale)
+  maxPositions = null, // the owner's limit; null = no limit
 } = {}) {
   const baseReady = Boolean(configured && loggedIn);
   const unreachable = isHealthUnreachable({ health, consecutiveFailures });
@@ -217,6 +230,11 @@ export function computeTradeButtonStates({
       else openReasons.push('下单器未就绪');
     }
     if (!gate.qtyOk) openReasons.push(gate.qtyText);
+  }
+  // Same-symbol position cap (opens only; a close is never blocked by it). Unknown count + a limit set = cannot verify = dim.
+  if (maxPositions) {
+    if (positionCount === null || positionCount === undefined) openReasons.push('读不到持仓，无法核对持仓上限');
+    else if (positionCount >= maxPositions) openReasons.push(`同币种已有 ${positionCount} 个持仓，已达上限 ${maxPositions}`);
   }
   const openReady = baseReady && openReasons.length === 0 && Boolean(qtyValidation?.valid);
 
@@ -306,6 +324,7 @@ export function buildIntentBody({
   qty,
   maxQty,
   refPrice,
+  maxPositions,
   dryRun = true,
 }) {
   const body = {
@@ -323,6 +342,8 @@ export function buildIntentBody({
     body.side = String(side);
     const ref = Number(refPrice);
     if (Number.isFinite(ref) && ref > 0) body.ref_price = ref;
+    // The backend re-checks this limit against a fresh position read before it signals the receiver.
+    if (Number.isInteger(maxPositions) && maxPositions > 0) body.max_positions = maxPositions;
   }
   if (type === 'set_limit') {
     body.max_qty = String(maxQty);
@@ -334,6 +355,8 @@ const REASON_LABELS = {
   too_slow: '网络太慢，未下单',
   rate_limited: '已达每分钟开仓数上限',
   qty_over_limit: '数量超过单笔上限',
+  max_positions: '同币种持仓数已达上限，未下单',
+  positions_unreadable: '读不到持仓，无法核对持仓上限，未下单',
   qty_invalid: '数量格式或步长无效',
   symbol_not_allowed: '仅支持 BTCUSDT',
   unhealthy: '下单器未就绪（Chrome 或页面体检未过）',

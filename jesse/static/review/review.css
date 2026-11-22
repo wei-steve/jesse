@@ -337,7 +337,8 @@ main[hidden]{display:none}
 .trade-balance-line.bad{color:var(--warn)}
 .trade-qty-input{flex:1.4 1 0;text-align:center;font-weight:600}
 .trade-qty-input.invalid,.trade-limit-input.invalid{border-color:var(--error);background:var(--bg-error);color:var(--error)}
-.trade-limit-row{display:flex;align-items:center}
+.trade-limit-row{display:flex;flex-direction:column;align-items:stretch;gap:6px}
+.trade-limit-input{width:84px;text-align:right}
 .trade-limit-label{display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;font-size:11px;color:var(--text-muted)}
 .trade-limit-input{width:76px;text-align:right;padding:3px 6px;font-size:11px}
 .trade-actions{display:grid;grid-template-columns:1fr 1fr;gap:6px}

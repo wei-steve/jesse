@@ -19,7 +19,7 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="./review.css?v=20261121b">
+  <link rel="stylesheet" href="./review.css?v=20261121c">
 </head>
 <body class="market">
   <header>
@@ -146,6 +146,7 @@
         <div id="trade-balance-line" class="trade-balance-line ratio-only"></div>
         <div class="trade-limit-row">
           <label class="trade-limit-label">单笔上限 (BTC) <input id="trade-max-qty" class="trade-limit-input" type="text" inputmode="decimal" value="0.3" aria-label="单笔上限 (BTC)" autocomplete="off" spellcheck="false"></label>
+          <label class="trade-limit-label">同币种最多持仓数 <input id="trade-max-pos" class="trade-limit-input" type="text" inputmode="numeric" value="" placeholder="不限" aria-label="同币种最多持仓数（留空不限）" autocomplete="off" spellcheck="false"></label>
         </div>
         <div class="trade-actions">
           <button type="button" id="trade-long" class="trade-btn long" title="快捷键 Shift+W">做多 <small>⇧W</small></button>
@@ -166,7 +167,7 @@
   <script type="module">
     // REVIEW_VERSION: change it (and every "?v=" in the .mjs imports and the stylesheet link) whenever
     // any file in this folder changes. tests/review-version.test.mjs checks that they all match.
-    const REVIEW_VERSION = '20261121b';
+    const REVIEW_VERSION = '20261121c';
     // 本页自带登录：没有登录凭证时，页头出现密码框，填一次（和 Jesse 登录是同一个密码、同一个凭证），不必去 Jesse 主页登录。
     // 凭证和主页共用 localStorage 的 `main` 键，所以这里登录后主页也是已登录。
     const hasToken = () => { try { return !!JSON.parse(localStorage.getItem('main') ?? '{}').authToken; } catch { return false; } };

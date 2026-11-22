@@ -22,6 +22,8 @@ from urllib.parse import quote
 
 import requests
 
+from jesse.services import deepcoin_private
+
 ENV_FILE = '.env.tui-signal'
 DEFAULT_SIGNAL_URL = 'http://127.0.0.1:8768'
 
@@ -280,6 +282,33 @@ def get_health(folder: Optional[str] = None) -> dict:
     return result
 
 
+def max_positions_rejection(intent: dict, payload: dict) -> Optional[dict]:
+    """Owner's 「同币种最多持仓数」, enforced here as well as on the page (the page's position list can be a few seconds old).
+
+    Applies only to a LIVE `open` that carries `max_positions` > 0. Counts the Deepcoin position rows of the same symbol
+    (split-position mode: every open is its own row, long and short alike) from a fresh read. If the positions cannot be
+    read the open is refused: an unverifiable limit is treated as reached. Dry runs, closes and set_* are never blocked.
+    """
+    if payload['type'] != 'open' or payload['dry_run']:
+        return None
+    try:
+        limit = int(intent.get('max_positions') or 0)
+    except (TypeError, ValueError):
+        return None
+    if limit <= 0:
+        return None
+    try:
+        answer = deepcoin_private.read_positions(fresh=True)
+    except Exception:  # any failure to read means the limit cannot be checked
+        answer = None
+    if not isinstance(answer, dict) or not answer.get('configured'):
+        return _reject(payload['id'], 'positions_unreadable')
+    count = sum(1 for row in answer.get('positions') or [] if row.get('symbol') == payload['symbol'])
+    if count >= limit:
+        return {**_reject(payload['id'], 'max_positions'), 'count': count, 'limit': limit}
+    return None
+
+
 def send_intent(intent: dict, folder: Optional[str] = None, now_ms: Optional[int] = None) -> dict:
     """Validate and forward an intent to receiver `POST /signal`.
 
@@ -290,6 +319,9 @@ def send_intent(intent: dict, folder: Optional[str] = None, now_ms: Optional[int
         return {'configured': False}
 
     payload, rejection = build_signal_payload(intent, now_ms=now_ms)
+    if rejection is not None:
+        return rejection
+    rejection = max_positions_rejection(intent, payload)
     if rejection is not None:
         return rejection
 

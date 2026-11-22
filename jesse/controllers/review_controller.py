@@ -464,6 +464,7 @@ class TradeIntentJson(BaseModel):
     qty: Optional[Union[str, int, float]] = None
     max_qty: Optional[Union[str, int, float]] = None
     ref_price: Optional[Union[int, float]] = None
+    max_positions: Optional[int] = None
     dry_run: bool = True
 
 
