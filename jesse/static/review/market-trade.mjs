@@ -33,6 +33,13 @@ export function parseMaxPositions(raw) {
   return { valid: true, value: Number(text) };
 }
 
+/** A position's coin quantity as a plain decimal string (no float tails, no scientific notation): 0.001, 0.25. */
+export function positionQtyString(qty) {
+  const num = Number(qty);
+  if (!Number.isFinite(num) || num <= 0) return '';
+  return num.toFixed(8).replace(/0+$/, '').replace(/\.$/, '');
+}
+
 export const TRADE_HEALTH_POLL_MS = 1000;
 export const TRADE_CLOCK_SYNC_MS = 60000;
 export const TRADE_RTT_LIMIT_MS = 1500;
@@ -44,6 +51,7 @@ export const TRADE_TTL_MS = {
   open: 3000,
   set_qty: 10000,
   close_all: 5000,
+  close_position: 5000,
   set_limit: 10000,
 };
 
@@ -247,6 +255,9 @@ export function computeTradeButtonStates({
     longDisabled: !openReady || isLocked('long'),
     shortDisabled: !openReady || isLocked('short'),
     closeAllDisabled: !baseReady || closeBlocked || isLocked('close_all'),
+    // 平指定持仓 follows the same rule as 全平 (only an unreachable receiver or a missing Chrome stops it); each row has
+    // its own 1 s lock, so the lock is not part of this flag.
+    closePositionDisabled: !baseReady || closeBlocked,
     healthOk,
     openReasons,
     closeReasons,
@@ -325,6 +336,8 @@ export function buildIntentBody({
   maxQty,
   refPrice,
   maxPositions,
+  avgPx,
+  liqPx,
   dryRun = true,
 }) {
   const body = {
@@ -345,6 +358,13 @@ export function buildIntentBody({
     // The backend re-checks this limit against a fresh position read before it signals the receiver.
     if (Number.isInteger(maxPositions) && maxPositions > 0) body.max_positions = maxPositions;
   }
+  if (type === 'close_position') {
+    // One split-position row, identified the way the Deepcoin page's card shows it (side + qty + avg price [+ liq price]).
+    body.side = String(side);
+    body.qty = String(qty);
+    body.avg_px = String(avgPx);
+    if (liqPx !== undefined && liqPx !== null && String(liqPx) !== '') body.liq_px = String(liqPx);
+  }
   if (type === 'set_limit') {
     body.max_qty = String(maxQty);
   }
@@ -355,6 +375,8 @@ const REASON_LABELS = {
   too_slow: '网络太慢，未下单',
   rate_limited: '已达每分钟开仓数上限',
   qty_over_limit: '数量超过单笔上限',
+  position_not_found: '找不到这个持仓（Deepcoin 页面上没有对应的持仓卡片），没有平仓',
+  avg_px_invalid: '开仓均价无效',
   max_positions: '同币种持仓数已达上限，未下单',
   positions_unreadable: '读不到持仓，无法核对持仓上限，未下单',
   qty_invalid: '数量格式或步长无效',

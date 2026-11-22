@@ -715,7 +715,10 @@ def parse_instruments_ct_val(rows) -> dict:
 def parse_positions(rows, ct_vals: Optional[dict] = None) -> list:
     """Normalize Deepcoin swap position rows to a whitelisted field list.
 
-    Each item: `{inst_id, symbol, side, contracts, qty, avg_px, ct_val, lever, margin, mark_px}`.
+    Each item: `{inst_id, symbol, side, contracts, qty, avg_px, ct_val, lever, margin, mark_px, avg_px_str, liq_px_str}`.
+    The two strings identify one split-position row for 「平指定持仓」: the receiver matches the card on the Deepcoin page
+    by side + qty + avg_px (+ liq_px), so the exchange's own decimal strings are passed through untouched. The exchange's
+    `posId` stays out of this whitelist on purpose (tests/test_deepcoin_positions.py pins that).
     Rows without a valid `instId`, positive `pos` contracts, or `posSide` in `('long', 'short')` are dropped.
     """
     ct_map = ct_vals if isinstance(ct_vals, dict) else {}
@@ -749,6 +752,8 @@ def parse_positions(rows, ct_vals: Optional[dict] = None) -> list:
             'lever': lever,
             'margin': margin,
             'mark_px': mark_px,
+            'avg_px_str': str(row.get('avgPx') or ''),
+            'liq_px_str': str(row.get('liqPx') or ''),
         })
     return positions
 

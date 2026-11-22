@@ -36,6 +36,7 @@ SCENARIOS = {
     'stale': ({}, [_blk('heartbeat_stale', '页面心跳过期 9000ms')], 9000),
     'chrome_down': ({'symbol': None, 'qty': None, 'lev_long': None, 'lev_short': None, 'margin_mode': None, 'position_mode': None, 'lev_max': None, 'unit': None},
                     [_blk('chrome_down', '调试 Chrome 未连')], 800),
+    'no_position': ({}, [], 800),  # close_position finds no matching card on the fake page -> failed position_not_found
     'timeout': ({}, [], 800),  # handler sleeps past the backend timeout
 }
 
@@ -175,6 +176,9 @@ def make_handler(state: FakeReceiverState):
             data = json.loads(body.decode('utf-8'))
             sig_id = str(data.get('id') or '')
             sig_type = str(data.get('type') or '')
+            if sig_type == 'close_position' and not all(data.get(k) for k in ('side', 'qty', 'avg_px')):
+                self._send_json(200, {'ok': False, 'id': sig_id, 'status': 'rejected', 'reason': 'bad_request'})
+                return
 
             with state.lock:
                 if sig_id in state.seen:
@@ -225,7 +229,12 @@ def make_handler(state: FakeReceiverState):
                 time.sleep(0.15)
                 state.emit_event(sig_id, sig_type, 'running', '')
                 time.sleep(0.25)
-                state.emit_event(sig_id, sig_type, 'done', 'fake ok')
+                if sig_type == 'close_position' and state.scenario == 'no_position':
+                    state.emit_event(sig_id, sig_type, 'failed', 'position_not_found')
+                elif sig_type == 'close_position':
+                    state.emit_event(sig_id, sig_type, 'done', f"fake ok matches=1 {data.get('side')} {data.get('qty')}@{data.get('avg_px')}")
+                else:
+                    state.emit_event(sig_id, sig_type, 'done', 'fake ok')
 
             threading.Thread(target=_simulate, daemon=True).start()
             self._send_json(200, {

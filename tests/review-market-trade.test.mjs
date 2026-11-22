@@ -11,6 +11,7 @@ import {
   loadPendingSignals,
   parseDecimalScaled,
   parseMaxPositions,
+  positionQtyString,
   prunePendingSignals,
   removePendingSignal,
   savePendingSignal,
@@ -345,4 +346,27 @@ test('buildIntentBody sends max_positions only on open and only as a positive in
   assert.equal(buildIntentBody({ ...common, type: 'open', maxPositions: 4 }).max_positions, 4);
   assert.equal('max_positions' in buildIntentBody({ ...common, type: 'open' }), false);
   assert.equal('max_positions' in buildIntentBody({ ...common, type: 'set_qty', maxPositions: 4 }), false);
+});
+
+test('close_position: intent body carries the card identity; qty string has no float tails; gate follows 全平', () => {
+  const body = buildIntentBody({ type: 'close_position', id: 'c1', clickedMs: 1000, side: 'long', qty: '0.001', avgPx: '60196.4', liqPx: '1234.5', maxPositions: 3 });
+  assert.deepEqual(
+    { side: body.side, qty: body.qty, avg_px: body.avg_px, liq_px: body.liq_px, mp: body.max_positions, ref: body.ref_price },
+    { side: 'long', qty: '0.001', avg_px: '60196.4', liq_px: '1234.5', mp: undefined, ref: undefined },
+  );
+  assert.equal('liq_px' in buildIntentBody({ type: 'close_position', id: 'c', clickedMs: 1, side: 'short', qty: '1', avgPx: '2' }), false);
+  assert.equal(positionQtyString(0.001), '0.001');
+  assert.equal(positionQtyString(0.30000000000000004), '0.3');
+  assert.equal(positionQtyString(1e-7), '0.0000001');
+  assert.equal(positionQtyString(0), '');
+  const base = { configured: true, loggedIn: true, qtyValidation: validateTradeQty('0.05', '0.3'), uiQty: '0.05', now: 1000 };
+  // Healthy, but a position cap is reached: opens dim, closing a position does not.
+  const capped = computeTradeButtonStates({ ...base, health: { ok: true, page_state: { qty: '0.05' } }, positionCount: 4, maxPositions: 4 });
+  assert.equal(capped.longDisabled, true);
+  assert.equal(capped.closePositionDisabled, false);
+  // Only an unreachable receiver or a down Chrome stops it (same as 全平).
+  assert.equal(computeTradeButtonStates({ ...base, health: null }).closePositionDisabled, true);
+  assert.equal(computeTradeButtonStates({ ...base, health: { ok: false, blocking: [{ code: 'chrome_down', text: 'x' }] } }).closePositionDisabled, true);
+  assert.equal(computeTradeButtonStates({ ...base, health: { ok: false, blocking: [{ code: 'lev_long_not_max', text: 'x' }] } }).closePositionDisabled, false);
+  assert.equal(computeTradeButtonStates({ ...base, health: { ok: true }, loggedIn: false }).closePositionDisabled, true);
 });

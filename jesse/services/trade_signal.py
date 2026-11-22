@@ -15,6 +15,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import threading
 import time
 from typing import Optional
@@ -28,13 +29,14 @@ ENV_FILE = '.env.tui-signal'
 DEFAULT_SIGNAL_URL = 'http://127.0.0.1:8768'
 
 ALLOWED_SYMBOLS = frozenset({'BTCUSDT'})
-SIGNAL_TYPES = frozenset({'set_qty', 'open', 'close_all', 'set_limit'})
+SIGNAL_TYPES = frozenset({'set_qty', 'open', 'close_all', 'close_position', 'set_limit'})
 OPEN_SIDES = frozenset({'long', 'short'})
 
 TTL_BY_TYPE = {
     'open': 3000,
     'set_qty': 10000,
     'close_all': 5000,
+    'close_position': 5000,
     'set_limit': 10000,
 }
 
@@ -220,6 +222,28 @@ def build_signal_payload(intent: dict, now_ms: Optional[int] = None) -> tuple[Op
             except (TypeError, ValueError):
                 pass
 
+    if sig_type == 'close_position':
+        # Contract v1.3: close ONE split-position row. The receiver finds its card on the Deepcoin page by
+        # symbol + side + qty + avg_px (+ liq_px) and clicks only that card's 市价全平; pos_id is for logs only.
+        side = str(intent.get('side') or '').strip().lower()
+        if side not in OPEN_SIDES:
+            return None, _reject(req_id, 'invalid_side')
+        qty_str = parse_decimal_str(intent.get('qty'))
+        if qty_str is None:
+            return None, _reject(req_id, 'qty_invalid')
+        avg_px_str = parse_decimal_str(intent.get('avg_px'))
+        if avg_px_str is None:
+            return None, _reject(req_id, 'avg_px_invalid')
+        payload.update({'side': side, 'qty': qty_str, 'unit': 'coin', 'avg_px': avg_px_str})
+        if intent.get('liq_px') not in (None, ''):
+            liq_px_str = parse_decimal_str(intent.get('liq_px'))
+            if liq_px_str is None:
+                return None, _reject(req_id, 'liq_px_invalid')
+            payload['liq_px'] = liq_px_str
+        pos_id = str(intent.get('pos_id') or '').strip()
+        if pos_id and re.fullmatch(r'[A-Za-z0-9_-]{1,64}', pos_id):
+            payload['pos_id'] = pos_id
+
     if sig_type == 'set_limit':
         max_qty_str = parse_decimal_str(intent.get('max_qty'))
         if max_qty_str is None:
@@ -358,7 +382,7 @@ def send_intent(intent: dict, folder: Optional[str] = None, now_ms: Optional[int
 
     if last_timeout:
         return {'configured': True, 'ok': False, 'id': payload['id'], 'status': 'unknown', 'reason': 'timeout'}
-    if sig_type in ('open', 'close_all'):
+    if sig_type in ('open', 'close_all', 'close_position'):
         # A connection that dropped or an unreadable answer after the request left is ambiguous: the receiver may well
         # have queued the order. Never tell the owner "not placed"; the page polls /signal/status by id instead.
         return {'configured': True, 'ok': False, 'id': payload['id'], 'status': 'unknown', 'reason': 'no_reply'}

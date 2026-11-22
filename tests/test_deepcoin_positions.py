@@ -48,6 +48,8 @@ def test_parse_positions_long_short_and_qty():
         'lever': 10.0,
         'margin': 135.0,
         'mark_px': 91000.0,
+        'avg_px_str': '90000',
+        'liq_px_str': '',
     }
     assert eth == {
         'inst_id': 'ETH-USDT-SWAP',
@@ -60,6 +62,8 @@ def test_parse_positions_long_short_and_qty():
         'lever': None,
         'margin': 200.0,
         'mark_px': 3050.0,
+        'avg_px_str': '3100',
+        'liq_px_str': '',
     }
 
 
@@ -83,6 +87,8 @@ def test_parse_positions_missing_fields_and_invalid_rows():
         'lever': None,
         'margin': None,
         'mark_px': None,
+        'avg_px_str': '200',
+        'liq_px_str': '',
     }]
 
 
