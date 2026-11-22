@@ -480,6 +480,10 @@ body.legend-off .market-legend{display:none}
 .cond-order-cancel.armed{background:var(--down);color:var(--text-on-accent)}
 .cond-order-text{font-size:12px;line-height:1.4;color:var(--text);word-break:break-word}
 .cond-order-meta{font-size:10px;color:var(--text-meta);font-variant-numeric:tabular-nums}
+.cond-order-runtime{font-size:11px;color:var(--text-secondary);font-variant-numeric:tabular-nums;line-height:1.4}
+.cond-order-runtime.bad{color:var(--down)}
+.cond-order-opt:disabled{opacity:.45;cursor:not-allowed}
+#cond-indicator-block[hidden],#cond-price-block[hidden],#cond-offset-row[hidden]{display:none}
 .cond-order-detail{font-size:11px;line-height:1.4;color:var(--text-muted);word-break:break-word}
 .cond-order-detail.bad{color:var(--down)}
 .cond-order-closed{font-size:11px;color:var(--text-muted);display:flex;align-items:center;gap:5px;cursor:pointer}

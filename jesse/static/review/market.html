@@ -19,7 +19,7 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="./review.css?v=20261121v">
+  <link rel="stylesheet" href="./review.css?v=20261121w">
 </head>
 <body class="market">
   <header>
@@ -192,16 +192,54 @@
       </div>
       <p id="cond-dialog-phase" class="cond-order-phase"></p>
       <div id="cond-preview" class="cond-order-preview" role="status"></div>
+      <fieldset class="cond-order-field"><legend>条件类型</legend>
+        <div class="cond-order-seg" role="group" aria-label="条件类型">
+          <button type="button" class="cond-order-opt" data-kind="price">固定价格</button>
+          <button type="button" class="cond-order-opt" data-kind="indicator" id="cond-kind-indicator">指标线</button>
+        </div>
+        <small id="cond-kind-hint" class="cond-order-hint"></small>
+      </fieldset>
       <fieldset class="cond-order-field"><legend>方向</legend>
         <div class="cond-order-seg cond-order-seg4" role="group" aria-label="触发方向">
           <button type="button" class="cond-order-opt" data-dir="up">上穿 ↗</button>
           <button type="button" class="cond-order-opt" data-dir="down">下穿 ↘</button>
         </div>
       </fieldset>
-      <label class="cond-order-field">触发价
-        <input id="cond-price" type="text" inputmode="decimal" aria-label="触发价" spellcheck="false">
-      </label>
-      <div class="cond-order-steps" id="cond-steps"></div>
+      <div id="cond-price-block">
+        <label class="cond-order-field">触发价
+          <input id="cond-price" type="text" inputmode="decimal" aria-label="触发价" spellcheck="false">
+        </label>
+        <div class="cond-order-steps" id="cond-steps"></div>
+      </div>
+      <div id="cond-indicator-block" hidden>
+        <div class="cond-order-row2">
+          <label class="cond-order-field">指标线（来自页面当前指标设置）
+            <select id="cond-line" aria-label="指标线"></select>
+          </label>
+          <label class="cond-order-field">周期
+            <select id="cond-timeframe" aria-label="周期"></select>
+          </label>
+        </div>
+        <fieldset class="cond-order-field"><legend>偏移方式</legend>
+          <div class="cond-order-seg" role="group" aria-label="偏移方式">
+            <button type="button" class="cond-order-opt" data-om="touch">触碰</button>
+            <button type="button" class="cond-order-opt" data-om="above">上浮</button>
+            <button type="button" class="cond-order-opt" data-om="below">下浮</button>
+          </div>
+        </fieldset>
+        <div class="cond-order-row2" id="cond-offset-row">
+          <fieldset class="cond-order-field"><legend>偏移单位</legend>
+            <div class="cond-order-seg cond-order-seg4" role="group" aria-label="偏移单位">
+              <button type="button" class="cond-order-opt" data-ou="abs">价差</button>
+              <button type="button" class="cond-order-opt" data-ou="pct">百分比</button>
+            </div>
+          </fieldset>
+          <label class="cond-order-field">偏移数值
+            <input id="cond-offset" type="text" inputmode="decimal" aria-label="偏移数值" spellcheck="false">
+          </label>
+        </div>
+        <small class="cond-order-hint">触碰：线本身就是触发价；上浮 / 下浮：线值加 / 减偏移。线跟着 K 线实时移动，触发价也随之移动。以后端算的线值为准，可能和图上略有差别（页面历史较短时）。</small>
+      </div>
       <fieldset class="cond-order-field"><legend>触发后</legend>
         <div class="cond-order-seg cond-order-seg4" role="group" aria-label="触发后的动作">
           <button type="button" class="cond-order-opt" data-act="long">开多</button>
@@ -236,7 +274,7 @@
   <script type="module">
     // REVIEW_VERSION: change it (and every "?v=" in the .mjs imports and the stylesheet link) whenever
     // any file in this folder changes. tests/review-version.test.mjs checks that they all match.
-    const REVIEW_VERSION = '20261121v';
+    const REVIEW_VERSION = '20261121w';
     // 本页自带登录：没有登录凭证时，页头出现密码框，填一次（和 Jesse 登录是同一个密码、同一个凭证），不必去 Jesse 主页登录。
     // 凭证和主页共用 localStorage 的 `main` 键，所以这里登录后主页也是已登录。
     const hasToken = () => { try { return !!JSON.parse(localStorage.getItem('main') ?? '{}').authToken; } catch { return false; } };

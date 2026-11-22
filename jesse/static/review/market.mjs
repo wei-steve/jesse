@@ -7,70 +7,71 @@
 // yields have no push at all: CNBC's one-minute series and its quote are polled every 15 seconds.
 // The chart behaviour (range linking, price zoom, snapshots) and the overlays (the review page's display settings)
 // are reused from the review/finder modules instead of being reimplemented.
-import { t as createChart } from './lightweight-charts.mjs?v=20261121v';
-import { linkTimeRanges } from './data.mjs?v=20261121v';
-import { enablePriceZoom } from './pricezoom.mjs?v=20261121v';
-import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261121v';
-import { calculateIndicator, formingTail } from './indicators.mjs?v=20261121v';
-import { mountIndicatorEditor } from './controls.mjs?v=20261121v';
-import { legendItems } from './market-legend.mjs?v=20261121v';
+import { t as createChart } from './lightweight-charts.mjs?v=20261121w';
+import { linkTimeRanges } from './data.mjs?v=20261121w';
+import { enablePriceZoom } from './pricezoom.mjs?v=20261121w';
+import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261121w';
+import { calculateIndicator, formingTail } from './indicators.mjs?v=20261121w';
+import { mountIndicatorEditor } from './controls.mjs?v=20261121w';
+import { legendItems } from './market-legend.mjs?v=20261121w';
 import { klineStreamUrl, streamUrl, openTicker, openKlines, openMessages, okxCandleChannels, openOkxKlines,
-  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261121v';
-import { addSnapshotButton, addMaximizeButton, captureCard, openAnnotator, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261121v';
-import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, FIT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261121v';
+  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261121w';
+import { addSnapshotButton, addMaximizeButton, captureCard, openAnnotator, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261121w';
+import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, FIT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261121w';
 import { BINANCE_SOURCE, DAY_BOUNDARY_KEY, DAY_BOUNDARY_UTC8, DEEPCOIN_SOURCE, MARKETS, MARKET_SOURCES, OKX_SOURCE,
   YIELD_SOURCE, YIELD_INSTRUMENTS, DEFAULT_YIELD_SYMBOL, YIELD_POLL_RANGE, aggregateCandles, barOpen, candleRequest,
   cnbcSymbolOf, dayOffsetSeconds, exchangeOf, instrumentName, isYieldSource, marketLabel, marketsOf, mergeYieldBars,
   mergeYieldDailyClose, normalizeDayBoundary, normalizeMarket, normalizeYieldSymbol, parseCnbcBars, parseCnbcQuote,
   parseMarketCandles, restoreDayBoundary, restoreSource, sessionIndicator, sessionTail, signedPoints, sourceLabel,
-  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261121v';
+  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261121w';
 import { BINANCE_FAPI_MAX_LIMIT, BREAKOUT_DAYS, MARKET_KEYS, MARKET_TIMEFRAMES, MAX_BARS, MAX_WATCHLIST, PRODUCT_PAGE, PROXY_CANDLES,
   PROXY_TICKERS, aggregateAnswer, addToWatchlist, breakoutStatus, cnbcChartUrl, cnbcQuoteUrl, defaultSymbolFor, endTimeBefore,
   filterProducts, isBreakoutWatched, klinesUrlFor, mergeCandles, miniTickerStreamUrl, minutesOf, nextTheme, pageSizeOf, parseKlines,
   parseMiniTicker, parseOkxCandles, proxyTickerRows, removeFromWatchlist, moveWatchItem, orderTimeframes,
   resolveTheme, restoreAsideCollapsed, restoreAsideTab, restoreListMarket, restoreSelection, restoreTheme,
   restoreTimeframes, restoreWatchlist, sameWatchItem, shiftLogical, synthesizeBeijingDailyFrom8h, tickerRows,
-  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261121v';
+  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261121w';
 // Candle notes (double-click a bar): the same box, key, 「注」 markers and stored file as the factor finder; the shared
 // module is why a note written on one page shows up on the other.
 import { barLabel, barsFor, createBarNoteBox, createBookPicker, barNoteBody, barNoteKey, barNoteOf, filterNoteRows,
   noteDigest, noteIdentity, noteMarkers, noteRowsFrom, noteSummary, noteTimeText, noteWhere, rememberNote, snapshotOf
-  } from './bar-notes.mjs?v=20261121v';
+  } from './bar-notes.mjs?v=20261121w';
 // The open 备注本 (`storage/labels/<book>.jsonl`): the same notebook as the factor finder, kept in one localStorage key.
-import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261121v';
+import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261121w';
 // The owner's own Deepcoin fills (T-59): 「我的成交」 marks his 开多 / 平多 / 开空 / 平空 on the candles of any crypto
 // source. The instrument mapping, the per-candle buckets, the markers and their line under the chart are pure functions
 // in market-fills.mjs; this page owns the request and the polling.
 import { FILLS_ENDPOINT, FILLS_KEY, FILLS_NOT_CONFIGURED, FILLS_POLL_MS, FILLS_WAIT_ENDPOINT, applyFillsWait,
   bucketFills, configuredOf, fillGroupsText, fillLabelsFit, fillsHave, fillsProgressText, fillsRequest, fillsStatusLine,
   fillsStreamText, fillsWaitBackoff, fillsWaitBody, mergeFillRows, mergeMarkers, parseFills }
-  from './market-fills.mjs?v=20261121v';
+  from './market-fills.mjs?v=20261121w';
 // The 价位 marks (T-62): one small triangle / circle per order at its own average price, drawn as a series primitive so
 // a mark sits on the price instead of under the candle, and switched on / off per timeframe (1h / 4h / 1D start off).
 import { FILL_PRICES_KEY, FillPricesPrimitive, fillArrowMarkers, fillPriceMarksOn, orderMarks, orderMarksText,
-  readFillPrices, toggleFillPrices } from './fill-prices.mjs?v=20261121v';
+  readFillPrices, toggleFillPrices } from './fill-prices.mjs?v=20261121w';
 // Current-candle close countdown (T-64): sits on the price axis right below the 「实时」 label.
-import { CountdownPrimitive } from './bar-countdown.mjs?v=20261121v';
+import { CountdownPrimitive } from './bar-countdown.mjs?v=20261121w';
 // Deepcoin swap positions panel (T-70, T-72): live floating PnL in the bottom-left of the sidebar.
 import {
   PNL_MODE_KEY, readPnlMode, formatSignedPrice, POSITIONS_ENDPOINT, POSITIONS_POLL_MS, POSITIONS_TICKER_MS, aggregatePositions, createFillRefreshCoalescer, formatPositionsUpdatedText,
   formatQty, formatSignedPct, formatSignedUsdt, mergeDeepcoinSubscriptionSymbols, positionBase,
   positionsNeedingTickerFallback, summarizePositions,
-} from './market-positions.mjs?v=20261121v';
+} from './market-positions.mjs?v=20261121w';
 // Trade signal panel (T-73): right-column card below positions; relays intents via Jesse backend.
 import {
   TRADE_CLOCK_SYNC_MS, TRADE_DEBOUNCE_MS, TRADE_DEFAULT_MAX_QTY, TRADE_DEFAULT_QTY, TRADE_ENDPOINTS,
   TRADE_HEALTH_POLL_MS, TRADE_KEYS, TRADE_LOCK_MS, TRADE_SYMBOL, TRADE_TTL_MS,
   buildIntentBody, calcClockOffset, computeTradeButtonStates, tradeShortcutAction, ratioQty, restoreTradePanel, TRADE_BALANCE_ENDPOINT, TRADE_BALANCE_POLL_MS, TRADE_PANEL_KEY, createDebouncer, describeHealthState, effectiveReceiptState, evaluateTradeGate,
   formatTradeStatusText, parseMaxPositions, positionQtyString, loadPendingSignals, removePendingSignal, savePendingSignal, stepQty, validateTradeQty,
-} from './market-trade.mjs?v=20261121v';
+} from './market-trade.mjs?v=20261121w';
 // 条件单 (C5, phase 1: fixed-price orders, rehearsal only): pure helpers; the server owns every rule and engine.
 import {
   COND_ACTIONS, COND_CANCEL_CONFIRM_MS, COND_DEFAULT_HOURS, COND_ENDPOINTS, COND_PHASE_NOTE, COND_PREVIEW_MS, COND_PRICE_STEPS,
-  COND_RETRY_MS, COND_WAIT_SECONDS, buildCondCondition, buildCondCreateBody, condDirectionFor, condEngineNotice, condEventNotice,
+  COND_INDICATOR_NOTE, COND_RETRY_MS, COND_WAIT_SECONDS, defaultIndicatorTimeframe, indicatorLineChoices, indicatorSourceCheck,
+  condIndicatorTimeframes, buildCondCondition, buildCondCreateBody, condDirectionFor, condEngineNotice, condEventNotice,
   condOrderView, condPreviewText, condRefusalText, countActiveCondOrders, mergeCondEvents, parseCondPrice, sortCondOrders,
   stepCondPrice, validateCondForm,
-} from './market-cond.mjs?v=20261121v';
+} from './market-cond.mjs?v=20261121w';
 
 const $ = id => document.getElementById(id);
 const UP = '#16a082', DOWN = '#dd6070', SCALE_WIDTH = window.matchMedia?.('(max-width: 700px)').matches ? 54 : 72; // phone: the 72 px minimum left blank space beside the labels
@@ -2807,6 +2808,12 @@ function paintCondList() {
     text.className = 'cond-order-text';
     text.textContent = view.summary;
     row.append(top, text);
+    if (view.runtime) {
+      const runtimeEl = document.createElement('div');
+      runtimeEl.className = `cond-order-runtime${view.paused ? ' bad' : ''}`;
+      runtimeEl.textContent = view.runtime;
+      row.append(runtimeEl);
+    }
     const meta = [view.distance, view.remaining, view.note ? `备注：${view.note}` : ''].filter(Boolean).join(' · ');
     if (meta) {
       const metaEl = document.createElement('div');
@@ -2912,7 +2919,8 @@ function condPositionChoices() {
 
 function readCondForm() {
   const choices = condPositionChoices();
-  return { ...condForm, price: $('cond-price').value.trim(), qty: $('cond-qty').value.trim(), hours: $('cond-hours').value.trim(),
+  return { ...condForm, line: $('cond-line').value, timeframe: $('cond-timeframe').value, offsetValue: $('cond-offset').value.trim(),
+    dayBoundary, price: $('cond-price').value.trim(), qty: $('cond-qty').value.trim(), hours: $('cond-hours').value.trim(),
     note: $('cond-note').value.trim(), position: condForm.action === 'close_position' ? (choices[Number($('cond-position').value)] ?? null) : null };
 }
 
@@ -2921,6 +2929,16 @@ function paintCondDialog() {
   for (const btn of dlg.querySelectorAll('[data-dir]')) btn.setAttribute('aria-pressed', String(btn.dataset.dir === condForm.direction));
   for (const btn of dlg.querySelectorAll('[data-act]')) btn.setAttribute('aria-pressed', String(btn.dataset.act === condForm.action));
   for (const btn of dlg.querySelectorAll('[data-qm]')) btn.setAttribute('aria-pressed', String(btn.dataset.qm === condForm.qtyMode));
+  for (const btn of dlg.querySelectorAll('[data-kind]')) btn.setAttribute('aria-pressed', String(btn.dataset.kind === condForm.kind));
+  for (const btn of dlg.querySelectorAll('[data-om]')) btn.setAttribute('aria-pressed', String(btn.dataset.om === condForm.offsetMode));
+  for (const btn of dlg.querySelectorAll('[data-ou]')) btn.setAttribute('aria-pressed', String(btn.dataset.ou === condForm.offsetUnit));
+  const indicatorMode = condForm.kind === 'indicator';
+  $('cond-price-block').hidden = indicatorMode;
+  $('cond-indicator-block').hidden = !indicatorMode;
+  $('cond-offset-row').hidden = condForm.offsetMode === 'touch';
+  const support = indicatorSourceCheck({ source, market, symbol });
+  $('cond-kind-indicator').disabled = !support.ok;
+  $('cond-kind-hint').textContent = support.ok ? '' : support.message;
   const isOpen = COND_ACTIONS[condForm.action]?.type === 'open';
   $('cond-qty-field').hidden = !isOpen;
   $('cond-qty').hidden = condForm.qtyMode !== 'fixed';
@@ -2947,15 +2965,62 @@ function paintCondPositionOptions() {
   });
 }
 
+/** Fill the line and timeframe drop-downs: lines from the page's current indicator settings, timeframes 1m to 1D. */
+function paintCondIndicatorOptions(choices, timeframe) {
+  const lineSelect = $('cond-line');
+  lineSelect.textContent = '';
+  if (!choices.length) {
+    const none = document.createElement('option');
+    none.value = '';
+    none.textContent = '页面还没有均线 / BOLL，请先在指标设置里添加';
+    lineSelect.append(none);
+  }
+  for (const item of choices) {
+    const opt = document.createElement('option');
+    opt.value = item.id;
+    opt.textContent = item.disabled ? `${item.label}（${item.disabled}）` : item.label;
+    opt.disabled = Boolean(item.disabled);
+    lineSelect.append(opt);
+  }
+  lineSelect.value = condForm.line;
+  const tfSelect = $('cond-timeframe');
+  tfSelect.textContent = '';
+  for (const tf of condIndicatorTimeframes(null)) {
+    const opt = document.createElement('option');
+    opt.value = tf;
+    opt.textContent = tf === '1D' ? `1D（${dayBoundary === 'utc' ? 'UTC' : '北京'}日界）` : tf;
+    tfSelect.append(opt);
+  }
+  tfSelect.value = timeframe;
+}
+
 async function refreshCondPreview() {
   const dlg = $('cond-dialog');
   if (!dlg?.open || condPreviewBusy) return;
-  const price = parseCondPrice($('cond-price').value);
-  if (price === null || !condForm.direction) { condMessage('cond-preview', '填好方向和触发价后，这里显示现价和距离。'); return; }
+  const indicatorMode = condForm.kind === 'indicator';
+  let condition;
+  if (indicatorMode) {
+    // The preview only runs once the line, timeframe and offset check out locally; the server then answers with its own line value.
+    const form = readCondForm();
+    const errors = validateCondForm({ ...form, action: 'close_all' }, { maxQty: tradeMaxQty }).errors;
+    if (!form.direction) { condMessage('cond-preview', '先选上穿或下穿，这里再显示线值和触发价。'); return; }
+    const problem = errors.line || errors.timeframe || errors.offset;
+    if (problem) { condMessage('cond-preview', problem, 'bad'); return; }
+    condition = buildCondCondition(form);
+  } else {
+    const price = parseCondPrice($('cond-price').value);
+    if (price === null || !condForm.direction) { condMessage('cond-preview', '填好方向和触发价后，这里显示现价和距离。'); return; }
+    condition = buildCondCondition({ direction: condForm.direction, price });
+  }
   condPreviewBusy = true;
+  const generation = condForm;
   try {
-    const res = await post(COND_ENDPOINTS.preview, { condition: buildCondCondition({ direction: condForm.direction, price }) });
-    if (dlg.open) condMessage('cond-preview', condPreviewText(res), res?.ok === false || res?.crossed ? 'bad' : '');
+    const res = await post(COND_ENDPOINTS.preview, { condition });
+    if (generation !== condForm) return; // the dialog was reopened meanwhile
+    if (dlg.open) {
+      const text = condPreviewText(res);
+      condMessage('cond-preview', indicatorMode && res?.ok !== false ? `${text}。${COND_INDICATOR_NOTE}` : text, res?.ok === false || res?.crossed ? 'bad' : '');
+    }
   } catch (error) {
     if (dlg.open) condMessage('cond-preview', `读取现价失败：${error.message}`, 'bad');
   } finally {
@@ -2968,7 +3033,12 @@ async function openCondDialog(prefill = {}) {
   if (!tokenOf()) return;
   const dlg = $('cond-dialog');
   if (!dlg || dlg.open) return;
-  condForm = { direction: null, directionPinned: false, action: prefill.action ?? 'long', qtyMode: 'fixed', clientId: '' };
+  const choices = indicatorLineChoices(preferences.indicators);
+  const shownTfs = condIndicatorTimeframes(panels.filter(panel => !panel.empty).map(panel => panel.tf));
+  condForm = { kind: 'price', direction: null, directionPinned: false, action: prefill.action ?? 'long', qtyMode: 'fixed', clientId: '',
+    choices, line: choices.find(item => !item.disabled)?.id ?? '', offsetMode: 'touch', offsetUnit: 'pct' };
+  paintCondIndicatorOptions(choices, defaultIndicatorTimeframe((pointerPanel ?? panels.find(panel => !panel.empty))?.tf, shownTfs));
+  $('cond-offset').value = '';
   $('cond-price').value = '';
   $('cond-qty').value = tradeQty || TRADE_DEFAULT_QTY;
   $('cond-hours').value = String(COND_DEFAULT_HOURS);
@@ -3075,9 +3145,14 @@ function bindCondPanel() {
     steps.append(btn);
   }
   $('cond-price').addEventListener('input', onCondPriceEdited);
+  for (const id of ['cond-line', 'cond-timeframe']) $(id).addEventListener('change', refreshCondPreview);
+  $('cond-offset').addEventListener('input', refreshCondPreview);
   dlg.addEventListener('click', event => {
-    const target = event.target.closest('[data-dir],[data-act],[data-qm]');
+    const target = event.target.closest('[data-dir],[data-act],[data-qm],[data-kind],[data-om],[data-ou]');
     if (!target) return;
+    if (target.dataset.kind) { condForm.kind = target.dataset.kind; refreshCondPreview(); }
+    if (target.dataset.om) { condForm.offsetMode = target.dataset.om; refreshCondPreview(); }
+    if (target.dataset.ou) { condForm.offsetUnit = target.dataset.ou; refreshCondPreview(); }
     if (target.dataset.dir) { condForm.direction = target.dataset.dir; condForm.directionPinned = true; refreshCondPreview(); }
     if (target.dataset.act) condForm.action = target.dataset.act;
     if (target.dataset.qm) condForm.qtyMode = target.dataset.qm;

@@ -2,7 +2,9 @@
 // No DOM, no fetch: tests/review-market-cond.test.mjs runs every function here directly with node.
 // The server (jesse/services/cond_model.py) owns every rule and answers with Chinese messages; the checks here only
 // catch typos before a request goes out, so a rule changed on the server never needs a matching change here to stay safe.
-import { validateTradeQty } from './market-trade.mjs?v=20261121v';
+import { validateTradeQty } from './market-trade.mjs?v=20261121w';
+import { tailBars } from './indicators.mjs?v=20261121w';
+import { validateIndicator } from './settings.mjs?v=20261121w';
 
 export const COND_ENDPOINTS = {
   list: '/review/market/cond/list',
@@ -23,7 +25,18 @@ export const COND_CANCEL_CONFIRM_MS = 4000; // the second click on 撤销 must c
 export const COND_PRICE_STEPS = ['-100', '-10', '-0.1', '0.1', '10', '100'];
 
 // Phase 1 is rehearsal only: every order is created with dry_run on, and the server forces it while LIVE_ALLOWED is off.
-export const COND_PHASE_NOTE = '第一阶段只演练：触发后只检查下单器能否找到按钮，不会真下单。';
+export const COND_PHASE_NOTE = '只演练：触发后只检查下单器能否找到按钮，不会真下单。';
+
+// Indicator-line orders (phase 2, mirrors cond_model.py: the server stays the judge, these only stop typos early).
+export const COND_INDICATOR_TIMEFRAMES = ['1m', '3m', '5m', '15m', '30m', '1h', '4h', '1D']; // no 1W / 1M: the server refuses them
+// The page loads at most 1000 bars per request, so a window longer than 1000 x 3 + 50 bars could never match the chart.
+export const COND_INDICATOR_MAX_PERIOD = 1000;
+export const COND_OFFSET_MODES = { touch: '触碰', above: '上浮', below: '下浮' };
+export const COND_OFFSET_UNITS = { abs: '价差', pct: '百分比' };
+export const COND_OFFSET_MAX_PCT = 50;
+export const COND_INDICATOR_SYMBOL = 'BTC-USDT-SWAP'; // the only chart the backend can rebuild the line from
+export const COND_INDICATOR_NOTE = '以后端算的线值为准，可能和图上略有差别（页面历史较短时）。';
+export const COND_INDICATOR_UNSUPPORTED = '指标线只能用 Deepcoin BTC 永续的 K 线：请先把看行情页切到 Deepcoin 的 BTC 永续。';
 
 export const COND_ACTIONS = {
   long: { type: 'open', side: 'long', label: '开多' },
@@ -44,6 +57,17 @@ const REASON_FALLBACKS = {
 
 const TERMINAL = new Set(['done', 'failed', 'unknown', 'cancelled', 'expired', 'missed']);
 const BAD = new Set(['failed', 'unknown', 'missed']);
+
+/** Where an order triggers: a price order's price, an indicator order's latest line target (NaN while paused / unknown). */
+const condTargetOf = order => Number(order?.condition?.kind === 'indicator' ? order?.runtime?.target : order?.condition?.price);
+
+/**
+ * The engine words a price as 93500.123456789 in the 「开仓偏离过大」 message (gap_too_far). Round the 触发价 / 实际价 /
+ * 目标价 / 线值 / 现价 figures that follow those words to 1 decimal so the line stays readable; other digits are left alone.
+ */
+export function roundCondPrices(text) {
+  return String(text ?? '').replace(/(触发价|实际价|目标价|线值|现价)(\s*)(\d+\.\d+)/g, (_, word, gap, num) => `${word}${gap}${Number(num).toFixed(1)}`);
+}
 
 const decimalText = value => String(value ?? '').trim();
 
@@ -81,7 +105,8 @@ export function condDirectionFor(price, target) {
 export function validateCondForm(form, { maxQty = '0.3' } = {}) {
   const errors = {};
   if (form.direction !== 'up' && form.direction !== 'down') errors.direction = '请选择上穿或下穿';
-  if (parseCondPrice(form.price) === null) errors.price = '触发价要填正数，最多 2 位小数';
+  if (form.kind === 'indicator') Object.assign(errors, validateIndicatorFields(form));
+  else if (parseCondPrice(form.price) === null) errors.price = '触发价要填正数，最多 2 位小数';
 
   const action = COND_ACTIONS[form.action];
   if (!action) {
@@ -107,6 +132,7 @@ export function validateCondForm(form, { maxQty = '0.3' } = {}) {
 
 /** The condition object shared by create and preview. */
 export function buildCondCondition(form) {
+  if (form.kind === 'indicator') return buildIndicatorCondition(form);
   return { kind: 'price', direction: form.direction, price: parseCondPrice(form.price) ?? decimalText(form.price) };
 }
 
@@ -169,7 +195,10 @@ export function condStatusTone(status) {
 export function describeCondOrder(order) {
   const condition = order?.condition ?? {};
   const action = order?.action ?? {};
-  const when = `价格${condition.direction === 'up' ? '上穿' : '下穿'} ${condition.price}`;
+  const crossing = condition.direction === 'up' ? '上穿' : '下穿';
+  const when = condition.kind === 'indicator'
+    ? `${condition.label || condition.line || '指标线'} ${condIndicatorOffsetText(condition.offset)} ${crossing}`
+    : `价格${crossing} ${condition.price}`;
   const side = action.side === 'long' ? '多' : (action.side === 'short' ? '空' : '');
   let what;
   if (action.type === 'open') {
@@ -186,8 +215,10 @@ export function describeCondOrder(order) {
 /** Everything one list row shows. `ctx`: {now, price}. */
 export function condOrderView(order, { now = Date.now(), price = null } = {}) {
   const active = condIsActive(order);
-  const target = Number(order?.condition?.price);
-  const last = Number(price);
+  const indicator = order?.condition?.kind === 'indicator';
+  const target = condTargetOf(order);
+  // An indicator order carries the engine's own latest price next to its line value; use that pair so the two agree.
+  const last = indicator && Number.isFinite(Number(order?.runtime?.price)) ? Number(order.runtime.price) : Number(price);
   let distance = '';
   if (active && Number.isFinite(target) && target > 0 && Number.isFinite(last) && last > 0) {
     const diff = target - last;
@@ -204,7 +235,9 @@ export function condOrderView(order, { now = Date.now(), price = null } = {}) {
     live: order?.dry_run === false,
     remaining: active ? condRemaining(order?.expires_ms, now) : '',
     distance,
-    detail: String(order?.status_detail ?? ''),
+    detail: roundCondPrices(String(order?.status_detail ?? '')),
+    runtime: indicator && active ? condRuntimeText(order) : '',
+    paused: indicator && active && Boolean(order?.runtime?.paused),
     note: String(order?.note ?? ''),
   };
 }
@@ -213,7 +246,7 @@ export function condOrderView(order, { now = Date.now(), price = null } = {}) {
 export function sortCondOrders(orders, price = null) {
   const last = Number(price);
   const gap = order => {
-    const target = Number(order?.condition?.price);
+    const target = condTargetOf(order);
     return Number.isFinite(last) && last > 0 && Number.isFinite(target) ? Math.abs(target - last) : Infinity;
   };
   const rank = order => (condIsActive(order) ? 0 : (condIsOpen(order) ? 1 : 2));
@@ -254,7 +287,7 @@ export function condEventNotice(event, order = null) {
   const label = order?.status_label || { triggering: '触发中', sent: '已发出', done: '已完成', failed: '失败', unknown: '状态未知',
     cancelled: '已撤销', expired: '已过期', missed: '已错过' }[status] || status || '';
   const what = order ? `（${order.summary || describeCondOrder(order)}）` : '';
-  const detail = String(event?.text ?? '').trim();
+  const detail = roundCondPrices(String(event?.text ?? '').trim());
   const text = `条件单${what}：${label}${detail ? `，${detail}` : ''}${status === 'unknown' ? '。请到 Deepcoin 确认' : ''}`;
   return { text, tone: condStatusTone(status) === 'neutral' ? '' : condStatusTone(status) };
 }
@@ -279,9 +312,149 @@ export function condEngineNotice(engine, activeCount = 0) {
 export function condPreviewText(res) {
   if (!res) return '';
   if (res.ok === false) return condRefusalText(res);
+  if (res.line !== undefined || res.line_value !== undefined) return condIndicatorPreviewText(res);
   const price = Number(res.price);
   if (!Number.isFinite(price)) return '';
   const pct = Number(res.distance_pct);
   const base = `现价 ${price.toFixed(1)}，距触发价 ${Number(res.distance).toFixed(1)}${Number.isFinite(pct) ? `（${pct.toFixed(2)}%）` : ''}`;
   return res.crossed ? `${base}。按这个方向现价已越过，创建会被拒绝` : base;
+}
+
+// ---- indicator-line orders -----------------------------------------------------------------------------------------
+
+const fix2 = value => Number(value).toFixed(2);
+const periodsOf = config => config.lines.filter(line => line.enabled).map(line => line.period);
+
+/**
+ * The lines the owner can follow, read from the page's current main-chart indicator settings
+ * (`preferences.indicators`): every enabled MA-group line, SMA, EMA and the three BOLL bands. Other indicators are
+ * skipped, and so is a setting that does not validate. Each item: {id, label, indicator, tailBars, disabled}, where
+ * `indicator` is the object the request sends, `tailBars` the page's window for that whole setting (the server compares
+ * it with its own), and `disabled` a Chinese reason (or '') when the window is too long for the server to rebuild.
+ */
+export function indicatorLineChoices(indicators) {
+  const choices = [];
+  const seen = new Set();
+  const add = choice => {
+    if (seen.has(choice.id)) return;
+    seen.add(choice.id);
+    choices.push(choice);
+  };
+  for (const raw of Array.isArray(indicators) ? indicators : []) {
+    let config;
+    try { config = validateIndicator(raw); } catch { continue; }
+    if (!['MAGROUP', 'SMA', 'EMA', 'BOLL'].includes(config.type)) continue;
+    const tail = tailBars(config);
+    const slowest = config.type === 'MAGROUP' ? Math.max(...periodsOf(config)) : config.period;
+    const disabled = slowest > COND_INDICATOR_MAX_PERIOD ? `周期 ${slowest} 超过 ${COND_INDICATOR_MAX_PERIOD}，后端无法对上图上的线` : '';
+    if (config.type === 'MAGROUP') {
+      const periods = periodsOf(config);
+      for (const period of periods) {
+        add({ id: `MAGROUP:${config.mode}:${period}`, label: `均线组 ${config.mode}${period}`, tailBars: tail, disabled,
+          indicator: { type: 'MAGROUP', mode: config.mode, periods, line_period: period } });
+      }
+    } else if (config.type === 'BOLL') {
+      for (const [band, word] of [['upper', '上轨'], ['mid', '中轨'], ['lower', '下轨']]) {
+        add({ id: `BOLL:${config.period}:${config.deviation}:${band}`, label: `BOLL(${config.period},${config.deviation}) ${word}`, tailBars: tail, disabled,
+          indicator: { type: 'BOLL', period: config.period, deviation: config.deviation, band } });
+      }
+    } else {
+      add({ id: `${config.type}:${config.period}`, label: `${config.type}(${config.period})`, tailBars: tail, disabled,
+        indicator: { type: config.type, period: config.period } });
+    }
+  }
+  return choices;
+}
+
+/** The chart timeframes an indicator order may use, in the page's order, from the ones the page shows. */
+export const condIndicatorTimeframes = shown => COND_INDICATOR_TIMEFRAMES.filter(tf => (shown ?? COND_INDICATOR_TIMEFRAMES).includes(tf));
+
+/** Default timeframe of the dialog: the selected chart's if the server supports it, else the first one the page shows. */
+export function defaultIndicatorTimeframe(preferred, shown) {
+  const allowed = condIndicatorTimeframes(shown);
+  return allowed.includes(preferred) ? preferred : (allowed[0] ?? '15m');
+}
+
+/** {ok, message}: only the Deepcoin BTC perpetual chart can be followed (the server rebuilds the line from its candles). */
+export function indicatorSourceCheck({ source, market, symbol }) {
+  const ok = source === 'deepcoin' && (market ?? 'swap') === 'swap' && String(symbol ?? '').toUpperCase() === COND_INDICATOR_SYMBOL;
+  return { ok, message: ok ? '' : COND_INDICATOR_UNSUPPORTED };
+}
+
+/** Offset box: '0' for touch; a positive decimal otherwise (price difference up to 2 decimals, percentage up to 3). */
+export function parseIndicatorOffset(mode, unit, raw) {
+  if (mode === 'touch') return '0';
+  const text = decimalText(raw);
+  const pattern = unit === 'pct' ? /^\d{1,10}(\.\d{1,3})?$/ : /^\d{1,10}(\.\d{1,2})?$/;
+  if (!pattern.test(text)) return null;
+  const num = Number(text);
+  if (!(num > 0) || (unit === 'pct' && num > COND_OFFSET_MAX_PCT)) return null;
+  return text.replace(/^0+(?=\d)/, '');
+}
+
+/** The indicator half of validateCondForm: `form` carries {line: choice id, choices, timeframe, offsetMode, offsetUnit, offsetValue}. */
+function validateIndicatorFields(form) {
+  const errors = {};
+  const choice = (form.choices ?? []).find(item => item.id === form.line);
+  if (!choice) errors.line = '请选择要跟随的指标线（先在页面的指标设置里加好均线 / BOLL）';
+  else if (choice.disabled) errors.line = choice.disabled;
+  if (!COND_INDICATOR_TIMEFRAMES.includes(form.timeframe)) errors.timeframe = '周期只能选 1m 到 1D';
+  if (!Object.hasOwn(COND_OFFSET_MODES, form.offsetMode)) errors.offset = '请选择触碰、上浮或下浮';
+  else if (form.offsetMode !== 'touch') {
+    if (!Object.hasOwn(COND_OFFSET_UNITS, form.offsetUnit)) errors.offset = '请选择价差或百分比';
+    else if (parseIndicatorOffset(form.offsetMode, form.offsetUnit, form.offsetValue) === null) {
+      errors.offset = form.offsetUnit === 'pct' ? `百分比要大于 0、不超过 ${COND_OFFSET_MAX_PCT}，最多 3 位小数` : '价差要大于 0，最多 2 位小数';
+    }
+  }
+  return errors;
+}
+
+/** The `condition` of an indicator order. `form.dayBoundary` ('utc8' | 'utc') only matters for 1D. Call validateCondForm first. */
+export function buildIndicatorCondition(form) {
+  const choice = (form.choices ?? []).find(item => item.id === form.line);
+  const mode = form.offsetMode ?? 'touch';
+  const unit = form.offsetUnit === 'pct' ? 'pct' : 'abs';
+  const condition = {
+    kind: 'indicator', direction: form.direction, source: 'deepcoin', market: 'swap', symbol: COND_INDICATOR_SYMBOL,
+    timeframe: form.timeframe, indicator: choice ? { ...choice.indicator } : null, tail_bars: choice ? choice.tailBars : 0,
+    offset: { mode, unit, value: parseIndicatorOffset(mode, unit, form.offsetValue) ?? decimalText(form.offsetValue) },
+  };
+  if (form.timeframe === '1D') condition.day_boundary = form.dayBoundary === 'utc' ? 'utc' : 'utc8';
+  return condition;
+}
+
+/** `触碰`, `上浮 0.2%`, `下浮 50`: the offset as the server words it in labels. */
+export function condIndicatorOffsetText(offset) {
+  if (!offset || offset.mode === 'touch' || !offset.mode) return '触碰';
+  return `${offset.mode === 'above' ? '上浮' : '下浮'} ${offset.value}${offset.unit === 'pct' ? '%' : ''}`;
+}
+
+/** Live preview line of an indicator order: line value, target, distance, then the warnings. */
+export function condIndicatorPreviewText(res) {
+  if (!res) return '';
+  if (res.ok === false) return condRefusalText(res);
+  const parts = [];
+  if (Number.isFinite(Number(res.line_value))) parts.push(`线值 ${fix2(res.line_value)}`);
+  if (Number.isFinite(Number(res.target))) parts.push(`触发价 ${fix2(res.target)}`);
+  if (Number.isFinite(Number(res.price))) parts.push(`现价 ${fix2(res.price)}`);
+  if (Number.isFinite(Number(res.distance))) {
+    const pct = Number(res.distance_pct);
+    parts.push(`距离 ${fix2(res.distance)}${Number.isFinite(pct) ? `（${pct.toFixed(2)}%）` : ''}`);
+  }
+  if (Number.isFinite(Number(res.bars_used))) parts.push(`用了 ${res.bars_used} 根 K 线`);
+  let text = parts.join(' · ');
+  if (res.crossed) text += '。按这个方向现价已越过触发价，创建会被拒绝';
+  return text;
+}
+
+/** What an active indicator order's list row shows from its `runtime`: 「线值 … · 触发价 … · 现价 …」 or the pause reason. */
+export function condRuntimeText(order) {
+  const runtime = order?.runtime;
+  if (!runtime) return '';
+  if (runtime.paused) return `暂停判断：${runtime.paused.message || runtime.paused.reason || '原因未知'}`;
+  const parts = [];
+  if (Number.isFinite(Number(runtime.line_value))) parts.push(`线值 ${fix2(runtime.line_value)}`);
+  if (Number.isFinite(Number(runtime.target))) parts.push(`触发价 ${fix2(runtime.target)}`);
+  if (Number.isFinite(Number(runtime.price))) parts.push(`现价 ${fix2(runtime.price)}`);
+  return parts.join(' · ');
 }
