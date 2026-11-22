@@ -1,0 +1,802 @@
+"""Conditional order engine (C3) with a fake clock, a fake price feed and a fake receiver.
+
+Nothing here opens a socket, talks to the receiver, publishes MQTT or starts `caffeinate`: every side effect is injected.
+"""
+import json
+import os
+import sys
+import time
+
+import pytest
+
+from jesse.services import cond_engine as ce
+from jesse.services import cond_model as m
+from jesse.services.cond_store import CondStore
+
+T0 = 1_763_800_000_000
+
+
+class Clock:
+    def __init__(self):
+        self.ms = T0
+        self.mono = 1000.0
+
+    def now_ms(self):
+        return self.ms
+
+    def monotonic(self):
+        return self.mono
+
+    def advance(self, seconds):
+        self.ms += int(seconds * 1000)
+        self.mono += seconds
+
+    def wait(self, seconds):
+        self.advance(seconds)
+        return False
+
+
+class FakeTicker:
+    def __init__(self, on_price):
+        self.on_price = on_price
+        self.feed_state = 'ws'
+        self.stopped = False
+
+    def tick(self):
+        pass
+
+    def state(self):
+        return self.feed_state
+
+    def stop(self, timeout=None):
+        self.stopped = True
+
+
+class FakeSignal:
+    """Receiver stand-in. `statuses` are returned by get_status in order (the last one repeats)."""
+
+    def __init__(self):
+        self.health = {'configured': True, 'ok': True, 'blocking': []}
+        self.receipt = {'configured': True, 'ok': True, 'status': 'queued', 'reason': ''}
+        self.statuses = [{'status': 'done', 'detail': 'dry_run matches=1'}]
+        self.sent = []
+        self.status_calls = []
+
+    def get_health(self):
+        return dict(self.health)
+
+    def send_intent(self, intent):
+        self.sent.append(dict(intent))
+        return dict(self.receipt, id=intent['id'])
+
+    def get_status(self, signal_id):
+        self.status_calls.append(signal_id)
+        answer = self.statuses.pop(0) if len(self.statuses) > 1 else self.statuses[0]
+        return {'configured': True, 'id': signal_id, **answer}
+
+
+class FakeKeepAwake:
+    def __init__(self):
+        self.calls = []
+
+    def set(self, on):
+        self.calls.append(on)
+
+
+class Harness:
+    def __init__(self, tmp_path, **engine_kwargs):
+        self.clock = Clock()
+        self.store = CondStore(str(tmp_path / 'storage'))
+        self.signal = FakeSignal()
+        self.notes = []
+        self.keep_awake = FakeKeepAwake()
+        self.balance = {'configured': True, 'balance': {'ccy': 'USDT', 'bal': '3080'}}
+        self.positions = {'configured': True, 'positions': []}
+        self.ticker = None
+        self.kwargs = engine_kwargs
+        self.engine = None
+
+    def _ticker(self, on_price):
+        self.ticker = FakeTicker(on_price)
+        return self.ticker
+
+    def _balance(self):
+        if isinstance(self.balance, Exception):
+            raise self.balance
+        return self.balance
+
+    def _positions(self):
+        if isinstance(self.positions, Exception):
+            raise self.positions
+        return self.positions
+
+    def make_engine(self):
+        return ce.CondEngine(self.store, ticker_factory=self._ticker, signal=self.signal,
+                             read_balance=self._balance, read_positions=self._positions, notify=self.notes.append,
+                             keep_awake=self.keep_awake, now_ms=self.clock.now_ms, monotonic=self.clock.monotonic,
+                             wait=self.clock.wait, threaded=False, **self.kwargs)
+
+    def start(self):
+        self.engine = self.make_engine()
+        assert self.engine.start()
+        return self.engine
+
+    def create(self, direction='up', price='93500', action=None, n=1, **over):
+        body = {'client_id': f'client-{n:04d}',
+                'condition': {'kind': 'price', 'direction': direction, 'price': price},
+                'action': action or {'type': 'open', 'side': 'long', 'qty_mode': 'fixed', 'qty': '0.05'},
+                'dry_run': True}
+        body.update(over)
+        result = self.store.create(body, self.clock.ms)
+        assert result['ok'], result
+        return result['order']['id']
+
+    def price(self, value, after=0.5, source='ws'):
+        """Advance the clock, deliver one price through the feed callback, run the queued jobs."""
+        self.clock.advance(after)
+        self.ticker.on_price(value, source, self.clock.mono)
+        self.engine.drain()
+
+    def status(self, order_id):
+        return self.store.get(order_id)['status']
+
+    def order(self, order_id):
+        return self.store.get(order_id)
+
+
+@pytest.fixture
+def h(tmp_path):
+    harness = Harness(tmp_path)
+    yield harness
+    if harness.engine is not None:
+        harness.engine.stop(0.1)
+
+
+def started(h, *create_args, first_price=93000.0, **create_kwargs):
+    """Create one order, start the engine, and feed a first price on the "before" side (the restart rule applies to it)."""
+    order_id = h.create(*create_args, **create_kwargs)
+    h.clock.advance(1)
+    h.start()
+    h.price(first_price)
+    assert h.status(order_id) == m.ACTIVE
+    return order_id
+
+
+# --- crossing -------------------------------------------------------------------------------------------------------
+def test_up_cross_triggers_and_dispatches_once(h):
+    order_id = started(h)
+    h.price(93499.9)
+    assert h.signal.sent == []
+    h.price(93500.0)  # equal counts as touched
+    order = h.order(order_id)
+    assert order['status'] == m.DONE
+    assert len(h.signal.sent) == 1
+    intent = h.signal.sent[0]
+    assert intent == {'type': 'open', 'id': f'co-{order_id}', 'seq': 0, 'clicked_ms': order['trigger']['at_ms'],
+                      'symbol': 'BTCUSDT', 'dry_run': True, 'side': 'long', 'qty': '0.05', 'ref_price': 93500.0}
+    assert order['trigger']['price'] == '93500' and order['trigger']['target'] == '93500'
+    assert order['trigger']['feed'] == 'ws' and order['trigger']['cause'] == 'price'
+    assert order['trigger']['receipt']['status'] == 'queued'
+    assert order['trigger']['final']['status'] == m.DONE
+    # Further prices past the trigger never send again.
+    for value in (93600.0, 93400.0, 93700.0):
+        h.price(value)
+    assert len(h.signal.sent) == 1
+
+
+def test_down_cross_and_decimal_comparison(h):
+    order_id = started(h, direction='down', price='93500.5', first_price=93600.0)
+    h.price(93500.6)
+    assert h.status(order_id) == m.ACTIVE
+    h.price(93500.5)
+    assert h.status(order_id) == m.DONE
+    assert len(h.signal.sent) == 1
+
+
+def test_unarmed_order_arms_on_the_before_side_first(h):
+    order_id = started(h)
+    h.store.patch(order_id, h.clock.ms, armed=False)
+    h.price(93600.0)  # crossed but not armed: nothing
+    assert h.status(order_id) == m.ACTIVE and h.signal.sent == []
+    h.price(93400.0)  # before side: arms
+    assert h.order(order_id)['armed'] is True
+    h.price(93500.0)
+    assert h.status(order_id) == m.DONE
+
+
+def test_only_price_orders_are_judged(h):
+    order_id = started(h)
+    with open(h.store.orders_path, encoding='utf-8') as file:
+        data = json.load(file)
+    data['orders'][0]['condition']['kind'] = 'indicator'
+    with open(h.store.orders_path, 'w', encoding='utf-8') as file:
+        json.dump(data, file)
+    h.price(95000.0)
+    assert h.status(order_id) == m.ACTIVE and h.signal.sent == []
+
+
+def test_triggering_is_saved_before_anything_is_sent(h):
+    order_id = started(h)
+    seen = []
+
+    def send_intent(intent):
+        seen.append(CondStore(h.store.storage_dir).get(order_id)['status'])  # what a crash at this moment leaves
+        return {'configured': True, 'status': 'queued'}
+
+    h.signal.send_intent = send_intent
+    h.price(93500.0)
+    assert seen == [m.TRIGGERING]
+    journal = [entry['event'] for entry in h.store.read_journal()]
+    assert journal.index('triggering') < journal.index('sent')
+
+
+def test_closes_are_dispatched_before_opens(h):
+    open_id = h.create(action={'type': 'open', 'side': 'long', 'qty_mode': 'fixed', 'qty': '0.01'}, n=1)
+    close_id = h.create(action={'type': 'close_all'}, n=2)
+    h.clock.advance(1)
+    h.start()
+    h.price(93000.0)
+    h.price(93500.0)
+    assert [intent['type'] for intent in h.signal.sent] == ['close_all', 'open']
+    assert h.status(open_id) == m.DONE and h.status(close_id) == m.DONE
+
+
+# --- gaps, late and missed ------------------------------------------------------------------------------------------
+def test_open_gap_over_limit_is_abandoned(h):
+    order_id = started(h)
+    h.price(94000.0)  # 0.53% past 93500
+    order = h.order(order_id)
+    assert order['status'] == m.FAILED
+    assert order['trigger']['final']['reason'] == 'gap_too_far'
+    assert '偏离' in order['status_detail'] and '93500' in order['status_detail']
+    assert h.signal.sent == []
+
+
+def test_open_gap_exactly_at_limit_is_allowed(h):
+    order_id = started(h, price='100000', first_price=99000.0)
+    h.price(100500.0)  # exactly 0.5%
+    assert h.status(order_id) == m.DONE
+    assert len(h.signal.sent) == 1
+
+
+def test_close_has_no_gap_limit(h):
+    order_id = started(h, direction='down', price='93500', action={'type': 'close_all'}, first_price=94000.0)
+    h.price(90000.0)  # 3.7% below the trigger
+    assert h.status(order_id) == m.DONE
+    assert h.signal.sent[0]['type'] == 'close_all'
+
+
+def test_short_outage_fires_late_with_gap_protection(h):
+    order_id = started(h)
+    h.price(93520.0, after=30)  # 30 s without a price, then past the trigger
+    order = h.order(order_id)
+    assert order['status'] == m.DONE
+    assert order['trigger']['late_ms'] == 30_000
+
+
+def test_long_outage_marks_crossed_orders_missed(h):
+    order_id = started(h)
+    h.price(93520.0, after=61)
+    order = h.order(order_id)
+    assert order['status'] == m.MISSED
+    assert '行情中断超过 60 秒' in order['status_detail']
+    assert h.signal.sent == []
+
+
+def test_long_outage_keeps_uncrossed_orders(h):
+    order_id = started(h)
+    h.price(93400.0, after=120)
+    assert h.status(order_id) == m.ACTIVE
+    h.price(93500.0)
+    assert h.status(order_id) == m.DONE
+
+
+def test_order_created_during_an_outage_fires_normally(h):
+    started(h)
+    h.clock.advance(100)
+    late_id = h.create(price='93450', n=2)
+    h.price(93460.0, after=1)
+    assert h.status(late_id) == m.DONE
+
+
+def test_restart_with_price_already_past_marks_missed(h):
+    order_id = h.create()
+    h.clock.advance(3600)  # jesse was down for an hour
+    h.start()
+    h.price(93600.0)
+    order = h.order(order_id)
+    assert order['status'] == m.MISSED
+    assert order['status_detail'] == '重启期间价格已越过触发价，此单未执行'
+    assert h.signal.sent == []
+
+
+def test_feed_down_pauses_judging(h):
+    order_id = started(h)
+    h.ticker.feed_state = 'feed_down'
+    h.engine.housekeeping()
+    assert h.engine.status()['state'] == 'feed_down'
+    assert h.engine.latest_price() is None
+    h.clock.advance(45)  # no price arrives: nothing can be judged, so nothing triggers
+    h.engine.housekeeping()
+    assert h.status(order_id) == m.ACTIVE and h.signal.sent == []
+    h.ticker.feed_state = 'ws'
+    h.price(93450.0, after=1)
+    h.engine.housekeeping()
+    assert h.engine.status()['state'] == 'running'
+    events = [entry['event'] for entry in h.store.read_journal()]
+    assert 'feed_down' in events and 'feed_up' in events
+
+
+# --- expiry and cancel ----------------------------------------------------------------------------------------------
+def test_expiry_wins_over_a_crossing_at_the_same_instant(h):
+    order_id = started(h)
+    h.clock.ms = h.order(order_id)['expires_ms'] - 500
+    h.price(93500.0)  # exactly at expires_ms
+    assert h.status(order_id) == m.ACTIVE and h.signal.sent == []
+    h.engine.housekeeping()
+    assert h.status(order_id) == m.EXPIRED
+    h.price(93600.0)
+    assert h.signal.sent == []
+
+
+def test_cancel_race_with_a_stale_order_list(h):
+    order_id = started(h)
+    stale_key = h.engine._cache_key
+    assert h.store.cancel(order_id, h.clock.ms)['ok']
+    h.engine._cache_key = os.stat(h.store.orders_path).st_mtime_ns, os.stat(h.store.orders_path).st_size
+    assert stale_key != h.engine._cache_key
+    h.engine._cache_orders[0]['status'] = m.ACTIVE  # the engine still believes it is active
+    h.price(93600.0)
+    assert h.status(order_id) == m.CANCELLED
+    assert h.signal.sent == []
+
+
+def test_cancel_after_trigger_is_refused(h):
+    order_id = started(h)
+    h.signal.statuses = [{'status': 'running'}]
+    h.price(93500.0)
+    assert h.status(order_id) == m.UNKNOWN  # still running after 60 s of polling
+    assert h.store.cancel(order_id)['reason'] == 'not_active'
+
+
+# --- receiver gate --------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize('health,reason', [
+    ({'configured': False}, 'not_configured'),
+    ({'configured': True, 'ok': False, 'reason': 'offline'}, 'offline'),
+    ({'configured': True, 'ok': False, 'blocking': [{'code': 'qty_mismatch', 'text': '数量不对'}]}, 'unhealthy'),
+])
+def test_open_fails_without_a_healthy_receiver(h, health, reason):
+    order_id = started(h)
+    h.signal.health = health
+    h.price(93500.0)
+    order = h.order(order_id)
+    assert order['status'] == m.FAILED
+    assert order['trigger']['final']['reason'] == reason
+    assert h.signal.sent == []
+    assert len(h.notes) == 1 and '未执行' in h.notes[0]
+    h.price(93400.0)
+    h.price(93600.0)
+    assert h.signal.sent == []  # no retry
+
+
+def test_close_goes_when_only_non_chrome_items_block(h):
+    order_id = started(h, direction='down', action={'type': 'close_all'}, first_price=94000.0)
+    h.signal.health = {'configured': True, 'ok': False, 'blocking': [{'code': 'qty_mismatch', 'text': 'x'}]}
+    h.price(93500.0)
+    assert h.status(order_id) == m.DONE
+
+
+def test_close_fails_when_chrome_is_down(h):
+    order_id = started(h, direction='down', action={'type': 'close_all'}, first_price=94000.0)
+    h.signal.health = {'configured': True, 'ok': False, 'blocking': [{'code': 'chrome_down', 'text': 'Chrome 未连'}]}
+    h.price(93500.0)
+    assert h.order(order_id)['trigger']['final']['reason'] == 'chrome_down'
+    assert h.signal.sent == []
+
+
+# --- receipts and tracking ------------------------------------------------------------------------------------------
+def test_queued_then_tracked_to_done(h):
+    order_id = started(h)
+    h.signal.statuses = [{'status': 'queued'}, {'status': 'running'}, {'status': 'done', 'detail': 'dry_run matches=1'}]
+    h.price(93500.0)
+    order = h.order(order_id)
+    assert order['status'] == m.DONE
+    assert 'dry_run matches=1' in order['status_detail']
+    assert h.signal.status_calls == [f'co-{order_id}'] * 3
+    statuses = [entry['event'] for entry in h.store.read_journal() if entry.get('id') == order_id]
+    assert statuses[-3:] == ['triggering', 'sent', 'done']
+
+
+def test_rejected_receipt_fails(h):
+    order_id = started(h)
+    h.signal.receipt = {'configured': True, 'ok': False, 'status': 'rejected', 'reason': 'rate_limited'}
+    h.price(93500.0)
+    order = h.order(order_id)
+    assert order['status'] == m.FAILED and 'rate_limited' in order['status_detail']
+    assert h.signal.status_calls == []
+
+
+def test_duplicate_of_a_rejected_id_fails(h):
+    order_id = started(h)
+    h.signal.receipt = {'configured': True, 'ok': True, 'status': 'duplicate', 'reason': 'rejected:rate_limited'}
+    h.price(93500.0)
+    assert h.status(order_id) == m.FAILED
+
+
+def test_unknown_receipt_is_tracked_for_60_seconds_then_unknown(h):
+    order_id = started(h)
+    h.signal.receipt = {'configured': True, 'ok': False, 'status': 'unknown', 'reason': 'timeout'}
+    h.signal.statuses = [{'status': 'unknown', 'reason': 'offline'}]
+    h.price(93500.0)
+    order = h.order(order_id)
+    assert order['status'] == m.UNKNOWN
+    assert order['status_detail'] == '状态未知，请到 Deepcoin 确认'
+    assert len(h.signal.sent) == 1  # never resent
+    assert 59 <= len(h.signal.status_calls) <= 62
+
+
+def test_receiver_lost_after_send_is_not_resent(h):
+    order_id = started(h)
+
+    def boom(intent):
+        h.signal.sent.append(intent)
+        raise ConnectionError('dropped')
+
+    h.signal.send_intent = boom
+    h.signal.statuses = [{'status': 'done'}]
+    h.price(93500.0)
+    assert h.status(order_id) == m.DONE
+    assert len(h.signal.sent) == 1
+
+
+# --- crash recovery -------------------------------------------------------------------------------------------------
+def crashed_mid_trigger(h, status=m.TRIGGERING):
+    order_id = h.create()
+    trigger = {'at_ms': h.clock.ms, 'price': '93500', 'target': '93500', 'intent_id': f'co-{order_id}'}
+    h.store.transition(order_id, m.TRIGGERING, h.clock.ms, '已触发，正在下单', trigger=trigger)
+    if status == m.SENT:
+        h.store.transition(order_id, m.SENT, h.clock.ms, '已发给下单器')
+    h.clock.advance(30)
+    return order_id
+
+
+@pytest.mark.parametrize('status', [m.TRIGGERING, m.SENT])
+def test_restart_only_queries_unfinished_triggers(h, status):
+    order_id = crashed_mid_trigger(h, status)
+    h.signal.statuses = [{'status': 'done', 'detail': 'ok'}]
+    h.start()
+    h.engine.drain()
+    assert h.status(order_id) == m.DONE
+    assert h.signal.sent == []
+    assert h.signal.status_calls == [f'co-{order_id}']
+    h.price(93600.0)
+    assert h.signal.sent == []
+
+
+def test_restart_with_an_id_the_receiver_never_saw_ends_unknown(h):
+    order_id = crashed_mid_trigger(h)
+    h.signal.statuses = [{'status': 'unknown'}]
+    h.start()
+    h.engine.drain()
+    order = h.order(order_id)
+    assert order['status'] == m.UNKNOWN
+    assert order['status_detail'] == '触发时进程中断，状态未知，请到 Deepcoin 确认'
+    assert h.signal.sent == []
+
+
+def test_restart_records_receiver_failure(h):
+    order_id = crashed_mid_trigger(h)
+    h.signal.statuses = [{'status': 'failed', 'detail': 'rejected:qty_over_limit'}]
+    h.start()
+    h.engine.drain()
+    assert h.status(order_id) == m.FAILED
+    assert 'qty_over_limit' in h.order(order_id)['status_detail']
+
+
+# --- quantity and positions -----------------------------------------------------------------------------------------
+def test_half_quantity_uses_the_balance_at_trigger_time(h):
+    order_id = started(h, action={'type': 'open', 'side': 'short', 'qty_mode': 'half'}, direction='down',
+                       first_price=94000.0)
+    h.balance = {'configured': True, 'balance': {'ccy': 'USDT', 'bal': '3735.93'}}
+    h.price(93500.0)
+    assert h.signal.sent[0]['qty'] == '0.18'
+    assert h.order(order_id)['trigger']['qty'] == '0.18'
+    assert '3735' not in json.dumps(h.order(order_id))  # balances are never stored
+
+
+def test_full_quantity(h):
+    started(h, action={'type': 'open', 'side': 'long', 'qty_mode': 'full'})
+    h.price(93500.0)
+    assert h.signal.sent[0]['qty'] == '0.3'
+
+
+@pytest.mark.parametrize('balance,reason', [
+    (RuntimeError('net'), 'balance_unreadable'),
+    ({'configured': False}, 'balance_unreadable'),
+    ({'configured': True, 'balance': None}, 'balance_unreadable'),
+    ({'configured': True, 'balance': {'bal': '150'}}, 'qty_too_small'),
+])
+def test_half_full_without_a_usable_balance_fails(h, balance, reason):
+    order_id = started(h, action={'type': 'open', 'side': 'long', 'qty_mode': 'half'})
+    h.balance = balance
+    h.price(93500.0)
+    assert h.order(order_id)['trigger']['final']['reason'] == reason
+    assert h.signal.sent == []
+
+
+CLOSE_ONE = {'type': 'close_position', 'side': 'long', 'qty': '0.05', 'avg_px': '60196.4'}
+
+
+def test_close_position_checks_the_row_is_still_there(h):
+    order_id = started(h, direction='down', action=CLOSE_ONE, first_price=94000.0)
+    h.positions = {'configured': True, 'positions': [
+        {'symbol': 'BTCUSDT', 'side': 'long', 'qty': 0.05, 'avg_px_str': '60196.4'}]}
+    h.price(93500.0)
+    assert h.status(order_id) == m.DONE
+    assert h.signal.sent[0] == {'type': 'close_position', 'id': f'co-{order_id}', 'seq': 0,
+                                'clicked_ms': h.order(order_id)['trigger']['at_ms'], 'symbol': 'BTCUSDT',
+                                'dry_run': True, 'side': 'long', 'qty': '0.05', 'avg_px': '60196.4'}
+
+
+@pytest.mark.parametrize('positions,reason', [
+    ({'configured': True, 'positions': [{'symbol': 'BTCUSDT', 'side': 'long', 'qty': 0.05, 'avg_px_str': '60000'}]},
+     'position_gone'),
+    ({'configured': True, 'positions': []}, 'position_gone'),
+    ({'configured': False}, 'positions_unreadable'),
+    (RuntimeError('net'), 'positions_unreadable'),
+])
+def test_close_position_target_missing(h, positions, reason):
+    order_id = started(h, direction='down', action=CLOSE_ONE, first_price=94000.0)
+    h.positions = positions
+    h.price(93500.0)
+    assert h.order(order_id)['trigger']['final']['reason'] == reason
+    assert h.signal.sent == []
+
+
+# --- the live switch ------------------------------------------------------------------------------------------------
+def test_live_allowed_is_off_in_this_phase():
+    assert ce.LIVE_ALLOWED is False
+
+
+def test_live_order_is_forced_to_dry_run(h):
+    order_id = started(h, dry_run=False)
+    assert h.order(order_id)['dry_run'] is False
+    h.price(93500.0)
+    assert h.signal.sent[0]['dry_run'] is True
+    assert h.order(order_id)['trigger']['dry_run'] is True
+    assert '演练' in h.notes[0]
+
+
+def test_only_the_switch_lets_a_live_order_through(h, monkeypatch):
+    monkeypatch.setattr(ce, 'LIVE_ALLOWED', True)
+    started(h, dry_run=False)
+    h.price(93500.0)
+    assert h.signal.sent[0]['dry_run'] is False
+
+
+# --- notifications, keep-awake, events ------------------------------------------------------------------------------
+def test_one_voice_reminder_per_trigger(h):
+    order_id = started(h)
+    h.price(93500.0)
+    h.price(93600.0)
+    assert len(h.notes) == 1
+    assert '条件单已触发' in h.notes[0] and '做多 0.05 BTC' in h.notes[0] and '演练' in h.notes[0]
+    events = h.engine.events_since(0)
+    assert [event['kind'] for event in events if event['id'] == order_id][:2] == ['triggering', 'sent']
+    assert h.engine.events_since(h.engine.seq) == []
+
+
+def test_notifier_failure_does_not_affect_the_order(h):
+    def broken(_text):
+        raise OSError('no mqtt')
+
+    harness_engine = ce.CondEngine(h.store, ticker_factory=h._ticker, signal=h.signal, read_balance=h._balance,
+                                   read_positions=h._positions, notify=broken, keep_awake=h.keep_awake,
+                                   now_ms=h.clock.now_ms, monotonic=h.clock.monotonic, wait=h.clock.wait,
+                                   threaded=False)
+    order_id = h.create()
+    h.clock.advance(1)
+    h.engine = harness_engine
+    harness_engine.start()
+    h.price(93000.0)
+    h.price(93500.0)
+    assert h.status(order_id) == m.DONE
+
+
+def test_keep_awake_follows_unfinished_orders(h):
+    order_id = started(h)
+    h.engine.housekeeping()
+    assert h.keep_awake.calls[-1] is True
+    h.store.cancel(order_id, h.clock.ms)
+    h.engine.housekeeping()
+    assert h.keep_awake.calls[-1] is False
+    h.engine.stop(0.1)
+    assert h.keep_awake.calls[-1] is False
+
+
+def test_engine_goes_idle_without_orders(h):
+    order_id = started(h)
+    h.store.cancel(order_id, h.clock.ms)
+    h.engine.housekeeping()
+    assert not h.engine._idle_expired()
+    h.clock.advance(ce.IDLE_STOP_SECONDS)
+    assert h.engine._idle_expired()
+    # An order created at the last moment keeps it running (the decision re-reads the file).
+    h.create(n=2)
+    assert h.engine._idle_exit() is False and h.engine.is_running()
+    h.store.cancel(h.store.list_orders(include_closed=False)[0]['id'], h.clock.ms)
+    assert h.engine._idle_exit() is True
+    assert not h.engine.is_running() and h.ticker.stopped and h.keep_awake.calls[-1] is False
+    probe = CondStore(h.store.storage_dir)
+    assert probe.acquire_engine_lock() is True  # the file lock was released
+    probe.release_engine_lock()
+    # A new order restarts it.
+    new_id = h.create(n=3)
+    assert h.engine.start() is True and h.engine.is_running()
+    h.price(93000.0)
+    h.price(93500.0)
+    assert h.status(new_id) == m.DONE
+
+
+def test_mqtt_notify_passes_text_as_an_argument(monkeypatch, tmp_path):
+    calls = []
+
+    class FakeProcess:
+        def wait(self, timeout=None):
+            return 0
+
+    def popen(args, **kwargs):
+        calls.append((args, kwargs))
+        return FakeProcess()
+
+    monkeypatch.setattr(ce, 'MQTT_PYTHON', sys.executable)
+    monkeypatch.setattr(ce, 'MQTT_MODULE_DIR', str(tmp_path))
+    ce.mqtt_notify('条件单已触发："x"', popen=popen)
+    args, kwargs = calls[0]
+    assert args[:2] == [sys.executable, '-c'] and args[3] == '条件单已触发："x"'
+    assert 'sys.argv[1]' in args[2] and '"source": "claude"' in args[2] and '"kind": "agent_status"' in args[2]
+    assert 'shell' not in kwargs
+
+
+def test_mqtt_notify_swallows_failures(monkeypatch, tmp_path):
+    def popen(*_args, **_kwargs):
+        raise OSError('missing')
+
+    monkeypatch.setattr(ce, 'MQTT_PYTHON', sys.executable)
+    monkeypatch.setattr(ce, 'MQTT_MODULE_DIR', str(tmp_path))
+    ce.mqtt_notify('x', popen=popen)  # does not raise
+    monkeypatch.setattr(ce, 'MQTT_MODULE_DIR', str(tmp_path / 'absent'))
+    ce.mqtt_notify('x', popen=lambda *a, **k: pytest.fail('must not run without the publisher'))
+
+
+def test_keep_awake_starts_and_stops_caffeinate(monkeypatch):
+    started_args = []
+
+    class FakeProcess:
+        def __init__(self):
+            self.alive = True
+
+        def poll(self):
+            return None if self.alive else 0
+
+        def terminate(self):
+            self.alive = False
+
+        def wait(self, timeout=None):
+            return 0
+
+    process = FakeProcess()
+
+    def popen(args, **_kwargs):
+        started_args.append(args)
+        return process
+
+    monkeypatch.setattr(ce.sys, 'platform', 'darwin')
+    keep = ce.KeepAwake(popen=popen, binary=sys.executable)
+    keep.set(True)
+    keep.set(True)  # already running: no second process
+    assert started_args == [[sys.executable, '-i', '-w', str(os.getpid())]]
+    keep.set(False)
+    assert process.alive is False
+
+
+# --- store damage and the single-instance lock ----------------------------------------------------------------------
+def test_corrupt_orders_file_degrades_instead_of_crashing(h):
+    order_id = started(h)
+    with open(h.store.orders_path, encoding='utf-8') as file:
+        good = file.read()
+    with open(h.store.orders_path, 'w', encoding='utf-8') as file:
+        file.write('{broken')
+    h.price(93600.0)
+    h.engine.housekeeping()
+    assert h.engine.status()['state'] == 'store_error'
+    assert h.signal.sent == []
+    assert len(h.notes) == 1 and '条件单文件无法读取' in h.notes[0]
+    with open(h.store.orders_path, 'w', encoding='utf-8') as file:
+        file.write(good)
+    h.price(93400.0, after=2)  # short blind period: judged normally again
+    assert h.engine.status()['state'] == 'running'
+    assert h.status(order_id) == m.ACTIVE
+
+
+def test_crossing_during_a_long_store_outage_is_missed(h):
+    order_id = started(h)
+    with open(h.store.orders_path, encoding='utf-8') as file:
+        good = file.read()
+    with open(h.store.orders_path, 'w', encoding='utf-8') as file:
+        file.write('{broken')
+    for _ in range(10):
+        h.price(93450.0, after=10)
+    with open(h.store.orders_path, 'w', encoding='utf-8') as file:
+        file.write(good)
+    h.price(93600.0, after=1)
+    assert h.status(order_id) == m.MISSED
+    assert h.signal.sent == []
+
+
+def test_start_if_needed_survives_a_corrupt_file(h, monkeypatch):
+    os.makedirs(h.store.storage_dir, exist_ok=True)
+    with open(h.store.orders_path, 'w', encoding='utf-8') as file:
+        file.write('not json')
+    engine = h.make_engine()
+    monkeypatch.setattr(ce, '_ENGINE', engine)
+    assert ce.start_if_needed() is False
+    assert engine.status()['state'] == 'store_error'
+    assert not engine.is_running()
+    assert h.notes and '条件单文件无法读取' in h.notes[0]
+    ce.shutdown()  # nothing to stop
+
+
+def test_start_if_needed_without_orders_does_nothing(h, monkeypatch):
+    engine = h.make_engine()
+    monkeypatch.setattr(ce, '_ENGINE', engine)
+    assert ce.start_if_needed() is False
+    assert not os.path.exists(h.store.folder)  # no lock file, no journal
+    ce.shutdown()
+
+
+def test_second_engine_on_the_same_storage_does_not_run(h):
+    started(h)
+    feeds = []
+    second = ce.CondEngine(CondStore(h.store.storage_dir), ticker_factory=lambda cb: feeds.append(cb) or FakeTicker(cb),
+                           signal=h.signal, notify=h.notes.append, keep_awake=FakeKeepAwake(),
+                           now_ms=h.clock.now_ms, threaded=False)
+    assert second.start() is False
+    assert second.status()['state'] == 'locked_by_other'
+    assert not second.is_running() and feeds == []  # no price feed without the lock
+    h.engine.stop(0.1)
+    assert second.start() is True
+    second.stop(0.1)
+
+
+# --- threaded shutdown ----------------------------------------------------------------------------------------------
+class SlowTicker(FakeTicker):
+    def tick(self):
+        time.sleep(0.05)
+
+
+def test_shutdown_returns_within_three_seconds(tmp_path):
+    store = CondStore(str(tmp_path / 'storage'))
+    store.create({'client_id': 'c1', 'condition': {'kind': 'price', 'direction': 'up', 'price': '93500'},
+                  'action': {'type': 'close_all'}})
+    order_id = store.list_orders()[0]['id']
+    trigger = {'at_ms': int(time.time() * 1000), 'price': '93500', 'target': '93500'}
+    store.transition(order_id, m.TRIGGERING, detail='x', trigger=trigger)  # forces a tracking loop on start
+    signal = FakeSignal()
+    signal.statuses = [{'status': 'running'}]
+    keep_awake = FakeKeepAwake()
+    engine = ce.CondEngine(store, ticker_factory=SlowTicker, signal=signal, notify=lambda _t: None,
+                           keep_awake=keep_awake)
+    assert engine.start()
+    deadline = time.monotonic() + 2
+    while not signal.status_calls and time.monotonic() < deadline:
+        time.sleep(0.02)
+    assert signal.status_calls  # the tracker is inside its 60-second loop
+    began = time.monotonic()
+    engine.stop()
+    assert time.monotonic() - began < ce.SHUTDOWN_SECONDS
+    assert not engine.is_running()
+    assert keep_awake.calls[-1] is False
+    assert store.get(order_id)['status'] == m.SENT  # left for the next start to query, never resent
+    assert signal.sent == []
+    assert CondStore(store.storage_dir).acquire_engine_lock()  # lock released

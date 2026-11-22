@@ -1,0 +1,888 @@
+"""
+Conditional order engine (C3): watches the Deepcoin last price in the backend and fires `kind == "price"` orders once.
+
+Design: `jesse-project/docs/DESIGN-conditional-orders.md` §4.2 (threads), §5 (crossing, gaps, restarts), §6 (dispatch),
+§8 (failures) and the owner's decisions at its end. The rules that protect money, in the order they apply:
+
+1. **Trigger at most once.** Before anything is sent the order is moved to `triggering` and saved (fsync). The signal id
+   is derived from the order id (`co-<id>`), so the receiver deduplicates it, and an order found in `triggering` / `sent`
+   after a restart is only *queried* at the receiver, never sent again.
+2. **Never trade on a blind spot.** If no price was judged for more than `LONG_GAP_SECONDS` (restart, Mac sleep, feed
+   outage, unreadable orders file), an order that existed through that blind period and is already past its trigger
+   price on the first new price is marked `missed`, not fired. A shorter gap fires "late" (recorded as `late_ms`).
+3. **Opening is bounded, closing is not.** An open whose actual price is more than `OPEN_GAP_LIMIT` away from its
+   trigger price is abandoned (`gap_too_far`); closes always go.
+4. **Dry run is forced.** While `LIVE_ALLOWED` is False every intent carries `dry_run: true`, whatever the order says.
+   Turning it on is task C14 and needs the owner's explicit approval.
+5. **No retries, no copies of the signal path.** Health, sending and status all go through `trade_signal`
+   (`get_health` / `send_intent` / `get_status`), so its validation, TTL, position cap, signing and dry-run handling stay
+   the only implementation. Any failure ends the order as `failed` with a Chinese reason; it is never resent.
+
+Threads: one engine thread owns the price feed and judges every price; one dispatch thread sends (closes are queued
+ahead of opens); one tracking thread polls `/signal/status`, so a 60-second status wait never delays another order's
+send. Every clock, the feed, the receiver, the balance/position reads, the voice notifier and `caffeinate` are injected,
+which is how the tests run without a network, a real receiver, MQTT or `caffeinate`.
+"""
+import itertools
+import os
+import queue
+import subprocess
+import sys
+import threading
+import time
+from collections import deque
+from decimal import Decimal, InvalidOperation
+from typing import Callable, Optional
+
+import jesse.helpers as jh
+from jesse.services import cond_model, deepcoin_ticker
+from jesse.services.cond_store import CondStore, CondStoreError
+
+# Phase 1/2 safety switch: False forces every trigger into a dry run. Only task C14, after the owner's written
+# approval, may change it (design §6 step 2, owner decision 6).
+LIVE_ALLOWED = False
+
+# Owner decision 1: an open whose actual price is more than 0.5% from the trigger price is abandoned. Exactly 0.5% is
+# still allowed ("超过" = strictly more). Closes have no limit: getting out matters more than the price.
+OPEN_GAP_LIMIT = Decimal('0.005')
+# Design §5.5: prices further apart than LATE_SECONDS are a short outage (fire late, record `late_ms`); more than
+# LONG_GAP_SECONDS is a long one (owner decision 2: an order already past its price is `missed`).
+LATE_SECONDS = 10
+LONG_GAP_SECONDS = 60
+# Expiry, orders-file reload and keep-awake are checked this often even when no price arrives.
+HOUSEKEEPING_SECONDS = 1.0
+# Design §6 step 8: poll `/signal/status` every second for at most a minute, then call it `unknown`.
+STATUS_POLL_SECONDS = 1.0
+STATUS_TRACK_SECONDS = 60.0
+# With nothing to watch the engine lets go of the socket after this long (design §4.2 "no active order, no engine");
+# a new order starts it again through `ensure_running()`. The delay avoids reconnect churn when orders come and go.
+IDLE_STOP_SECONDS = 300.0
+# `jesse run` shutdown budget (task C3): the engine is gone within this many seconds.
+SHUTDOWN_SECONDS = 3.0
+# The page long-poll (design §4.2) keeps this many recent events in memory.
+MAX_EVENTS = 200
+
+# Receiver `/signal/status` values (contract §3) and what they make of an order.
+RECEIVER_FINAL = {'done': cond_model.DONE, 'failed': cond_model.FAILED, 'expired': cond_model.FAILED,
+                  'cancelled': cond_model.FAILED}
+RECEIVER_PENDING = frozenset({'queued', 'running'})
+UNFINISHED = frozenset({cond_model.ACTIVE, cond_model.TRIGGERING, cond_model.SENT})
+CLOSE_TYPES = frozenset({'close_all', 'close_position'})
+
+# Voice reminder (owner decision 3): the owner's own publisher, called exactly as their global instructions give it.
+# The text travels as argv[1], never spliced into the code string, and the publisher reads its own connection settings;
+# this module never reads, prints or passes any MQTT configuration.
+MQTT_PYTHON = '/opt/homebrew/bin/python3'
+MQTT_MODULE_DIR = '/Users/steven/btc-mqtt-monitor'
+MQTT_SCRIPT = ('import sys; sys.path.insert(0, "/Users/steven/btc-mqtt-monitor"); import btc_monitor; '
+               'btc_monitor.publish({"text": sys.argv[1], "source": "claude", "kind": "agent_status"})')
+MQTT_TIMEOUT_SECONDS = 30
+CAFFEINATE = '/usr/bin/caffeinate'
+
+REASON_TEXT = {
+    'not_configured': '下单器未配置，条件单未执行',
+    'offline': '下单器离线，条件单未执行',
+    'chrome_down': '调试 Chrome 未连，条件单未执行',
+    'balance_unreadable': '读不到钱包余额，算不出半量/全量，条件单未执行',
+    'qty_too_small': '钱包余额算出的数量不足 0.01 BTC，条件单未执行',
+    'positions_unreadable': '读不到持仓，无法确认要平的那张还在，条件单未执行',
+    'position_gone': '要平的那张持仓已经不在了，条件单未执行',
+    'shutdown': 'jesse 正在关闭，条件单未发出',
+    'error': '条件单执行出错，未发出',
+}
+
+
+# --- pure helpers -------------------------------------------------------------------------------------------------
+def price_text(price) -> str:
+    """A feed price as a plain decimal string. `repr` of a float is its shortest round-trip form (93500.5 stays
+    93500.5), so the Decimal comparison of design §5.1 sees exactly the number the exchange sent."""
+    dec = Decimal(repr(float(price)))
+    text = format(dec, 'f')
+    if '.' in text:
+        text = text.rstrip('0').rstrip('.')
+    return text
+
+
+def deviation(price, target) -> Decimal:
+    """|price - target| / target as a Decimal (0.005 is 0.5%)."""
+    p, t = Decimal(str(price)), Decimal(str(target))
+    return abs(p - t) / t
+
+
+def effective_receipt(receipt: dict) -> tuple:
+    """`(status, reason)` of a `/signal` answer, reading a `duplicate` the way the page's `effectiveReceiptState` does:
+    the receiver puts the id's previous state in `reason`, and an id it refused must never read as accepted."""
+    status = str(receipt.get('status') or '')
+    reason = str(receipt.get('reason') or '')
+    if status != 'duplicate':
+        return status, reason
+    last = reason.strip()
+    if last.startswith('rejected:'):
+        return 'rejected', last
+    if last in RECEIVER_PENDING or last in RECEIVER_FINAL:
+        return last, ''
+    return 'queued', ''
+
+
+def health_rejection(health: dict, action_type: str) -> Optional[tuple]:
+    """`(reason, detail)` when the receiver's `/health` does not allow this action, else None.
+
+    Same rule as the page (contract v1.2, `computeTradeButtonStates`): an open needs `ok == true`; a close is stopped
+    only by an unreachable receiver or a missing debug Chrome. The round-trip time is loopback here, so it is not judged.
+    """
+    if not isinstance(health, dict) or not health.get('configured'):
+        return 'not_configured', REASON_TEXT['not_configured']
+    if health.get('reason') == 'offline':
+        return 'offline', REASON_TEXT['offline']
+    blocking = [b for b in health.get('blocking') or [] if isinstance(b, dict)]
+    if action_type == 'open':
+        if health.get('ok') is not True:
+            texts = '；'.join(str(b.get('text') or b.get('code') or '') for b in blocking) or '下单器未就绪'
+            return 'unhealthy', f'下单器体检不过，条件单未执行：{texts}'
+        return None
+    if any(str(b.get('code') or '') == 'chrome_down' for b in blocking):
+        return 'chrome_down', REASON_TEXT['chrome_down']
+    return None
+
+
+def position_exists(answer, action: dict) -> Optional[bool]:
+    """Whether the split-position row an order wants to close is still open; None when positions are unreadable.
+
+    Matched like the receiver matches the card: side + quantity (numerically) + the exchange's own `avg_px` text.
+    """
+    if not isinstance(answer, dict) or not answer.get('configured'):
+        return None
+    try:
+        want_qty = Decimal(str(action.get('qty')))
+    except InvalidOperation:
+        return False
+    for row in answer.get('positions') or []:
+        if not isinstance(row, dict):
+            continue
+        if row.get('symbol') != cond_model.SYMBOL or row.get('side') != action.get('side'):
+            continue
+        if str(row.get('avg_px_str') or '').strip() != str(action.get('avg_px') or '').strip():
+            continue
+        try:
+            if Decimal(str(row.get('qty'))) == want_qty:
+                return True
+        except InvalidOperation:
+            continue
+    return False
+
+
+def action_text(order: dict) -> str:
+    """Short Chinese action for voice reminders, e.g. `做多 0.05 BTC`, `做空 半量`, `全平`, `平指定多仓 0.05 BTC`."""
+    action = order.get('action') or {}
+    side = {'long': '多', 'short': '空'}.get(action.get('side'), '')
+    if action.get('type') == 'open':
+        qty = {'half': '半量', 'full': '全量'}.get(action.get('qty_mode')) or f"{action.get('qty')} BTC"
+        return f'做{side} {qty}'
+    if action.get('type') == 'close_position':
+        return f"平指定{side}仓 {action.get('qty')} BTC"
+    return '全平'
+
+
+# --- side effects that are injected in tests ----------------------------------------------------------------------
+def mqtt_notify(text: str, popen=subprocess.Popen) -> None:
+    """Fire-and-forget voice reminder. Failures are swallowed (a reminder must never affect an order) and only the
+    error type is logged; the child's output is discarded so nothing of the publisher's configuration can surface."""
+    if not os.path.exists(MQTT_PYTHON) or not os.path.isdir(MQTT_MODULE_DIR):
+        return
+    try:
+        process = popen([MQTT_PYTHON, '-c', MQTT_SCRIPT, text], stdin=subprocess.DEVNULL,
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    except Exception as error:
+        jh.debug(f'条件单：MQTT 语音提醒发送失败（{type(error).__name__}）')
+        return
+
+    def reap():
+        try:
+            process.wait(timeout=MQTT_TIMEOUT_SECONDS)
+        except Exception:
+            try:
+                process.kill()
+            except Exception:
+                pass
+
+    threading.Thread(target=reap, name='cond-mqtt-reap', daemon=True).start()
+
+
+class KeepAwake:
+    """`caffeinate -i` while there are unfinished orders (owner decision 5): it stops idle system sleep, not the screen
+    lock or display sleep. `-w <pid>` makes caffeinate exit by itself when this process dies, so a crash cannot leave
+    the Mac awake forever."""
+
+    def __init__(self, popen=subprocess.Popen, binary: str = CAFFEINATE):
+        self._popen = popen
+        self._binary = binary
+        self._process = None
+
+    def set(self, on: bool) -> None:
+        running = self._process is not None and self._process.poll() is None
+        if on and not running:
+            if sys.platform != 'darwin' or not os.path.exists(self._binary):
+                return
+            try:
+                self._process = self._popen([self._binary, '-i', '-w', str(os.getpid())], stdin=subprocess.DEVNULL,
+                                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                jh.debug('条件单：有有效条件单，已开启防睡眠（caffeinate -i）')
+            except Exception as error:
+                self._process = None
+                jh.debug(f'条件单：防睡眠启动失败（{type(error).__name__}）')
+        elif not on and self._process is not None:
+            process, self._process = self._process, None
+            try:
+                process.terminate()
+                process.wait(timeout=1)
+            except Exception:
+                try:
+                    process.kill()
+                except Exception:
+                    pass
+            jh.debug('条件单：没有有效条件单，已撤销防睡眠')
+
+
+def _default_ticker(on_price):
+    return deepcoin_ticker.DeepcoinTicker(on_price)
+
+
+def _read_balance():
+    from jesse.services import deepcoin_private
+    return deepcoin_private.read_balance()
+
+
+def _read_positions():
+    from jesse.services import deepcoin_private
+    return deepcoin_private.read_positions(fresh=True)
+
+
+def _signal_module():
+    from jesse.services import trade_signal
+    return trade_signal
+
+
+# --- the engine ---------------------------------------------------------------------------------------------------
+class CondEngine:
+    def __init__(self, store: Optional[CondStore] = None, ticker_factory: Callable = _default_ticker, signal=None,
+                 read_balance: Callable = _read_balance, read_positions: Callable = _read_positions,
+                 notify: Callable[[str], None] = mqtt_notify, keep_awake=None,
+                 now_ms: Callable[[], int] = None, monotonic: Callable[[], float] = time.monotonic,
+                 wait: Optional[Callable[[float], bool]] = None, threaded: bool = True):
+        self.store = store or CondStore()
+        self._ticker_factory = ticker_factory
+        self._signal = signal or _signal_module()
+        self._read_balance = read_balance
+        self._read_positions = read_positions
+        self._notify = notify
+        self._keep_awake = keep_awake or KeepAwake()
+        self._now_ms = now_ms or (lambda: int(time.time() * 1000))
+        self._mono = monotonic
+        self._stop = threading.Event()
+        # `wait(seconds) -> stop requested`; tests pass one that advances their fake clock instead of sleeping.
+        self._wait = wait or self._stop.wait
+        self._threaded = threaded
+
+        self._ticker = None
+        self._thread: Optional[threading.Thread] = None
+        self._workers: list = []
+        self._dispatch_queue: queue.PriorityQueue = queue.PriorityQueue()
+        self._track_queue: queue.Queue = queue.Queue()
+        self._order_counter = itertools.count()
+        self._busy = 0  # queued or running dispatch/track jobs; the engine never idles out while one is pending
+        self._busy_lock = threading.Lock()
+
+        self.state = 'stopped'
+        self._active = False  # between a successful start() and stop() / idle stop
+        self._life_lock = threading.RLock()  # start / idle stop decisions
+        self._started_ms: Optional[int] = None
+        # The last time prices were *judged* against the orders (not merely received): an unreadable orders file is
+        # a blind period just like a feed outage, so it is measured from here.
+        self._last_judged_ms: Optional[int] = None
+        self._last_price: Optional[tuple] = None  # (price float, source, wall ms)
+        self._last_housekeeping = None
+        self._idle_since = None
+        self._feed_was_down = False
+        self._store_error: Optional[str] = None
+        self._cache_key = None
+        self._cache_orders: list = []
+
+        self.seq = 0
+        self._events: deque = deque(maxlen=MAX_EVENTS)
+        self._events_lock = threading.Lock()
+
+    # --- lifecycle ---------------------------------------------------------------------------------------------
+    def start(self) -> bool:
+        """Take the single-instance lock and start. False when another jesse process runs the engine."""
+        with self._life_lock:
+            if self._active and not self._stop.is_set():
+                return True
+            # A previous run may still be winding down after an idle stop: let it finish (it releases the file lock)
+            # before this run takes the lock, so the two never overlap.
+            for thread in [self._thread, *self._workers]:
+                if thread is not None and thread is not threading.current_thread():
+                    thread.join(SHUTDOWN_SECONDS)
+            self._thread, self._workers = None, []
+            if not self.store.acquire_engine_lock():
+                self.state = 'locked_by_other'
+                jh.debug('条件单引擎：另一个 jesse 进程正在运行引擎，本进程不运行')
+                return False
+            self._stop.clear()
+            self._started_ms = self._now_ms()
+            self._last_judged_ms = None
+            self._last_housekeeping = None
+            self._idle_since = None
+            self._cache_key = None
+            self._ticker = self._ticker_factory(self._on_price)
+            self.state = 'running'
+            self._active = True
+            self.store.journal('engine_started', self._started_ms, live_allowed=LIVE_ALLOWED)
+            jh.debug(f'条件单引擎已启动（实盘总闸 LIVE_ALLOWED={LIVE_ALLOWED}）')
+            self._recover()
+            if self._threaded:
+                self._workers = [threading.Thread(target=self._dispatch_worker, name='cond-dispatch', daemon=True),
+                                 threading.Thread(target=self._track_worker, name='cond-track', daemon=True)]
+                for worker in self._workers:
+                    worker.start()
+                self._thread = threading.Thread(target=self._run, name='cond-engine', daemon=True)
+                self._thread.start()
+            return True
+
+    def stop(self, timeout: float = SHUTDOWN_SECONDS) -> None:
+        """Stop within `timeout` seconds. A `triggering` order is already on disk, so an interrupted dispatch is only
+        ever queried after the next start, never resent."""
+        deadline = time.monotonic() + timeout
+        self._stop.set()
+        ticker = self._ticker
+        if ticker is not None:
+            try:
+                ticker.stop(timeout=0)  # closes the socket, which unblocks a read in progress
+            except Exception:
+                pass
+        for thread in [self._thread, *self._workers]:
+            if thread is not None and thread is not threading.current_thread():
+                thread.join(max(0.0, deadline - time.monotonic()))
+        self._ticker = None
+        self._keep_awake.set(False)
+        if self._active:
+            self._active = False
+            self.store.journal('engine_stopped', self._now_ms())
+            self.store.release_engine_lock()
+            self.state = 'stopped'
+
+    def is_running(self) -> bool:
+        return self._active and not self._stop.is_set()
+
+    def _run(self) -> None:
+        while not self._stop.is_set():
+            try:
+                self.step()
+            except Exception as error:
+                jh.debug(f'条件单引擎：意外错误 {type(error).__name__}: {error}')
+                self._stop.wait(1.0)
+            if self._idle_expired() and self._idle_exit():
+                break
+
+    def _idle_exit(self) -> bool:
+        """Stop after IDLE_STOP_SECONDS with nothing to watch. Decided under the lifecycle lock with a fresh read of the
+        file, so an order created at this moment either keeps the engine running or finds it stopped and restarts it
+        (`ensure_running` -> `start`, which waits for this thread to finish)."""
+        with self._life_lock:
+            orders = self._unfinished(fresh=True)
+            with self._busy_lock:
+                busy = self._busy
+            if orders is None or orders or busy or self._stop.is_set():
+                self._idle_since = None
+                return False
+            self._active = False
+            self._stop.set()
+        jh.debug('条件单引擎：已没有条件单，停止盯价')
+        ticker, self._ticker = self._ticker, None
+        if ticker is not None:
+            ticker.stop(timeout=0)
+        self._keep_awake.set(False)
+        self.store.journal('engine_idle_stop', self._now_ms())
+        self.store.release_engine_lock()
+        self.state = 'stopped'
+        return True
+
+    def step(self) -> None:
+        """One engine step: one feed step (which may judge a price), then housekeeping when due."""
+        self._ticker.tick()
+        now = self._mono()
+        if self._last_housekeeping is None or now - self._last_housekeeping >= HOUSEKEEPING_SECONDS:
+            self._last_housekeeping = now
+            self.housekeeping()
+
+    def _idle_expired(self) -> bool:
+        return self._idle_since is not None and self._mono() - self._idle_since >= IDLE_STOP_SECONDS
+
+    # --- orders file -------------------------------------------------------------------------------------------
+    def _unfinished(self, fresh: bool = False) -> Optional[list]:
+        """Unfinished orders, or None while the orders file is unusable.
+
+        Re-read only when the file changed (mtime/size) or `fresh`: prices arrive several times a second and the file
+        may hold hundreds of finished orders. A stale cache is harmless because every state change goes through the
+        store's check-and-set under its lock (a cancelled order cannot be moved to `triggering`).
+        """
+        try:
+            stat = os.stat(self.store.orders_path)
+            key = (stat.st_mtime_ns, stat.st_size)
+        except FileNotFoundError:
+            key = None
+        except OSError:
+            key = object()  # never equal: forces a read, which reports the problem
+        try:
+            if fresh or key != self._cache_key:
+                self._cache_orders = self.store.list_orders(include_closed=False)
+                self._cache_key = key
+        except CondStoreError as error:
+            self._store_failed(error)
+            return None
+        if self._store_error is not None:
+            self._store_error = None
+            self.state = 'running'
+            self.store.journal('store_recovered', self._now_ms())
+            jh.debug('条件单引擎：条件单文件已恢复可读，继续判定')
+        return list(self._cache_orders)
+
+    def _store_failed(self, error: CondStoreError) -> None:
+        """Degrade instead of crashing: stop judging (nothing can be triggered without a saved `triggering` state),
+        warn once, keep retrying every housekeeping round. The time without judging counts as a blind period."""
+        self._cache_key = object()  # never equal to a file key: the next call reads (and re-checks) the file
+        if self._store_error is None:
+            self._store_error = str(error)
+            self.state = 'store_error'
+            jh.debug(f'条件单引擎：条件单文件损坏或无法读取，暂停判定（{error}）')
+            self._safe_notify('条件单文件无法读取，条件单已暂停，请检查')
+
+    # --- prices ------------------------------------------------------------------------------------------------
+    def _on_price(self, price: float, source: str, _at=None) -> None:
+        """Feed callback (engine thread). Judging errors are contained here so the feed keeps running."""
+        now_ms = self._now_ms()
+        self._last_price = (price, source, now_ms)
+        try:
+            self.judge(price, source, now_ms)
+        except CondStoreError as error:
+            self._store_failed(error)
+        except Exception as error:
+            jh.debug(f'条件单引擎：判定出错 {type(error).__name__}: {error}')
+
+    def judge(self, price: float, source: str, now_ms: int) -> list:
+        """Judge one accepted price against every active price order; returns the ids moved to `triggering`.
+
+        Order of checks per design §5: expiry first (an order that expires at the same instant it crosses does not
+        fire), then the blind-period rule, then arming, then crossing.
+        """
+        if self._stop.is_set():
+            return []
+        # Expiry itself is written by housekeeping (every second); here an order past `expires_ms` is simply skipped,
+        # which is what makes expiry win over a crossing at the same instant without a file read per price.
+        orders = self._unfinished()
+        if orders is None:
+            return []
+
+        gap_start = self._last_judged_ms if self._last_judged_ms is not None else self._started_ms
+        gap_ms = now_ms - gap_start if gap_start is not None else 0
+        restart = self._last_judged_ms is None
+        long_gap = restart or gap_ms > LONG_GAP_SECONDS * 1000
+        late_ms = gap_ms if not long_gap and gap_ms > LATE_SECONDS * 1000 else None
+        self._last_judged_ms = now_ms
+
+        text = price_text(price)
+        fired = []
+        try:
+            for order in orders:
+                if order.get('status') != cond_model.ACTIVE:
+                    continue
+                condition = order.get('condition') or {}
+                if condition.get('kind') != 'price':
+                    continue  # indicator orders arrive with phase 2 (C8)
+                if now_ms >= order.get('expires_ms', 0):
+                    continue
+                try:
+                    crossed = cond_model.is_crossed(condition.get('direction'), text, condition.get('price'))
+                except (ArithmeticError, TypeError, ValueError):
+                    jh.debug(f"条件单 {order.get('id')}：触发价无法比较，跳过")  # one bad row must not stop the others
+                    continue
+                if long_gap and order.get('created_ms', 0) < gap_start:
+                    # The order existed through the whole blind period: a crossing now may be hours old (owner
+                    # decision 2), so it is written off instead of fired.
+                    if crossed:
+                        detail = ('重启期间价格已越过触发价，此单未执行' if restart
+                                  else f'行情中断超过 {LONG_GAP_SECONDS} 秒，期间价格已越过触发价，此单未执行')
+                        self._transition(order['id'], cond_model.MISSED, now_ms, detail)
+                    elif not order.get('armed'):
+                        self.store.patch(order['id'], now_ms, armed=True)
+                    continue
+                if not order.get('armed'):
+                    # Arms only after seeing the "before crossing" side (design §5.1); phase 1 creates orders armed.
+                    if not crossed:
+                        self.store.patch(order['id'], now_ms, armed=True)
+                    continue
+                if crossed:
+                    trigger = {'at_ms': now_ms, 'price': text, 'target': condition.get('price'), 'line_value': None,
+                               'feed': source, 'cause': 'price', 'intent_id': cond_model.signal_id(order['id']),
+                               'intent_type': (order.get('action') or {}).get('type')}
+                    if late_ms is not None:
+                        trigger['late_ms'] = late_ms
+                    # Saved (fsync) before anything is queued: from here on the order can only be queried, never
+                    # fired a second time.
+                    if self._transition(order['id'], cond_model.TRIGGERING, now_ms, '已触发，正在下单',
+                                        trigger=trigger):
+                        fired.append(order)
+        finally:
+            # Queued even when a later order of this price hit a file error: an order saved as `triggering` must be
+            # dispatched now, not left until the next restart. Closes before opens (design §4.2).
+            for order in sorted(fired, key=lambda o: 0 if (o.get('action') or {}).get('type') in CLOSE_TYPES else 1):
+                self._enqueue_dispatch(order)
+        return [order['id'] for order in fired]
+
+    def _transition(self, order_id: str, status: str, now_ms: int, detail: str, **fields) -> Optional[dict]:
+        """Store transition that treats a lost race (the order was cancelled/expired meanwhile) as "not moved"."""
+        try:
+            updated = self.store.transition(order_id, status, now_ms, detail, **fields)
+        except ValueError:
+            jh.debug(f'条件单 {order_id}：状态已变，跳过 {status}')
+            return None
+        if updated is not None:
+            self._event(updated, status, detail)
+        return updated
+
+    # --- housekeeping ------------------------------------------------------------------------------------------
+    def housekeeping(self) -> None:
+        """Every second: expire orders, reload the file, keep the Mac awake, note feed outages, decide idling."""
+        now_ms = self._now_ms()
+        try:
+            for order in self.store.expire_due(now_ms):
+                self._event(order, cond_model.EXPIRED, order.get('status_detail', ''))
+        except CondStoreError as error:
+            self._store_failed(error)
+        orders = self._unfinished(fresh=True)
+        if orders is not None:
+            self._keep_awake.set(bool(orders))
+        feed_down = self._ticker is not None and self._ticker.state() == 'feed_down'
+        if feed_down != self._feed_was_down:
+            self._feed_was_down = feed_down
+            self.store.journal('feed_down' if feed_down else 'feed_up', now_ms)
+            jh.debug('条件单引擎：行情中断，暂停判定' if feed_down else '条件单引擎：行情恢复')
+        with self._busy_lock:
+            busy = self._busy
+        if orders is not None and not orders and not busy:
+            if self._idle_since is None:
+                self._idle_since = self._mono()
+        else:
+            self._idle_since = None
+
+    # --- recovery ----------------------------------------------------------------------------------------------
+    def _recover(self) -> None:
+        """Orders left in `triggering` / `sent` by a previous process: query the receiver only (design §3.3)."""
+        orders = self._unfinished(fresh=True)
+        for order in orders or []:
+            if order.get('status') in (cond_model.TRIGGERING, cond_model.SENT):
+                jh.debug(f"条件单 {order['id']}：上次停在 {order['status']}，只查回执，不重发")
+                self._enqueue_track(order['id'], recovered=True)
+
+    # --- queues ------------------------------------------------------------------------------------------------
+    def _enqueue_dispatch(self, order: dict) -> None:
+        with self._busy_lock:
+            self._busy += 1
+        priority = 0 if (order.get('action') or {}).get('type') in CLOSE_TYPES else 1
+        self._dispatch_queue.put((priority, next(self._order_counter), order['id']))
+
+    def _enqueue_track(self, order_id: str, recovered: bool = False) -> None:
+        with self._busy_lock:
+            self._busy += 1
+        self._track_queue.put((order_id, recovered))
+
+    def _done_job(self) -> None:
+        with self._busy_lock:
+            self._busy -= 1
+
+    def _dispatch_worker(self) -> None:
+        while not self._stop.is_set():
+            try:
+                _, _, order_id = self._dispatch_queue.get(timeout=0.2)
+            except queue.Empty:
+                continue
+            try:
+                self.dispatch(order_id)
+            finally:
+                self._done_job()
+
+    def _track_worker(self) -> None:
+        while not self._stop.is_set():
+            try:
+                order_id, recovered = self._track_queue.get(timeout=0.2)
+            except queue.Empty:
+                continue
+            try:
+                self.track(order_id, recovered)
+            finally:
+                self._done_job()
+
+    def drain(self) -> None:
+        """Run queued dispatch and tracking jobs in the calling thread (tests, `threaded=False`)."""
+        while True:
+            try:
+                _, _, order_id = self._dispatch_queue.get_nowait()
+            except queue.Empty:
+                break
+            try:
+                self.dispatch(order_id)
+            finally:
+                self._done_job()
+        while True:
+            try:
+                order_id, recovered = self._track_queue.get_nowait()
+            except queue.Empty:
+                break
+            try:
+                self.track(order_id, recovered)
+            finally:
+                self._done_job()
+
+    # --- dispatch (design §6) ----------------------------------------------------------------------------------
+    def dispatch(self, order_id: str) -> None:
+        try:
+            self._dispatch(order_id)
+        except CondStoreError as error:
+            # The order stays `triggering` on disk; the next start only queries its id.
+            self._store_failed(error)
+        except Exception as error:
+            jh.debug(f'条件单 {order_id}：派发出错 {type(error).__name__}: {error}')
+
+    def _dispatch(self, order_id: str) -> None:
+        order = self.store.get(order_id)
+        if order is None or order.get('status') != cond_model.TRIGGERING or not order.get('trigger'):
+            return
+        trigger = dict(order['trigger'])
+        action = order.get('action') or {}
+        action_type = action.get('type')
+        dry_run = bool(order.get('dry_run', True)) or not LIVE_ALLOWED
+        trigger['dry_run'] = dry_run
+        sid = cond_model.signal_id(order_id)
+
+        def fail(reason: str, detail: str) -> None:
+            trigger['final'] = {'status': cond_model.FAILED, 'reason': reason, 'detail': detail}
+            self._transition(order_id, cond_model.FAILED, self._now_ms(), detail, trigger=trigger)
+            self._safe_notify(f'条件单已触发：{action_text(order)}，{"演练" if dry_run else "实盘"}，未执行：{detail}')
+
+        try:
+            if action_type == 'open':
+                gap = deviation(trigger['price'], trigger['target'])
+                trigger['deviation_pct'] = format((gap * 100).quantize(Decimal('0.001')), 'f')
+                if gap > OPEN_GAP_LIMIT:
+                    return fail('gap_too_far', f"开仓偏离过大：触发价 {trigger['target']}，实际价 {trigger['price']}，"
+                                               f"偏离 {trigger['deviation_pct']}%（上限 {OPEN_GAP_LIMIT * 100}%），放弃开仓")
+
+            health = self._signal.get_health()
+            rejection = health_rejection(health, action_type)
+            if rejection is not None:
+                return fail(*rejection)
+
+            qty = action.get('qty')
+            if action_type == 'open' and action.get('qty_mode') in ('half', 'full'):
+                # Owner decision 4: sized from the wallet balance at the moment of triggering (read_balance caches 5 s
+                # at most). The balance itself is never stored in the order or the journal.
+                try:
+                    answer = self._read_balance()
+                except Exception:
+                    answer = None
+                balance = (answer or {}).get('balance') if isinstance(answer, dict) and answer.get('configured') else None
+                bal = balance.get('bal') if isinstance(balance, dict) else None
+                if bal is None:
+                    return fail('balance_unreadable', REASON_TEXT['balance_unreadable'])
+                qty = cond_model.ratio_qty(bal, action['qty_mode'])
+                if not qty:
+                    return fail('qty_too_small', REASON_TEXT['qty_too_small'])
+            if action_type == 'close_position':
+                try:
+                    exists = position_exists(self._read_positions(), action)
+                except Exception:
+                    exists = None
+                if exists is None:
+                    return fail('positions_unreadable', REASON_TEXT['positions_unreadable'])
+                if not exists:
+                    return fail('position_gone', REASON_TEXT['position_gone'])
+        except CondStoreError:
+            raise
+        except Exception as error:
+            jh.debug(f'条件单 {order_id}：发送前检查出错 {type(error).__name__}')
+            return fail('error', REASON_TEXT['error'])
+
+        if self._stop.is_set():
+            return fail('shutdown', REASON_TEXT['shutdown'])
+
+        intent = {'type': action_type, 'id': sid, 'seq': 0, 'clicked_ms': trigger['at_ms'],
+                  'symbol': cond_model.SYMBOL, 'dry_run': dry_run}
+        if action_type == 'open':
+            intent.update({'side': action.get('side'), 'qty': qty, 'ref_price': float(trigger['price'])})
+            if action.get('max_positions') is not None:
+                intent['max_positions'] = action['max_positions']
+        elif action_type == 'close_position':
+            intent.update({'side': action.get('side'), 'qty': action.get('qty'), 'avg_px': action.get('avg_px')})
+        if qty is not None:
+            trigger['qty'] = qty
+
+        sent_at = self._now_ms()
+        try:
+            receipt = self._signal.send_intent(intent)
+        except Exception as error:
+            # The request may have left: never call it "not placed", find out by id instead.
+            jh.debug(f'条件单 {order_id}：发送异常 {type(error).__name__}，改为查回执')
+            receipt = {'configured': True, 'status': 'unknown', 'reason': 'error'}
+        receipt = receipt if isinstance(receipt, dict) else {'configured': True, 'status': 'unknown'}
+        trigger['latency_ms'] = {'to_send': sent_at - trigger['at_ms'], 'to_receipt': self._now_ms() - trigger['at_ms']}
+        if not receipt.get('configured', True):
+            return fail('not_configured', REASON_TEXT['not_configured'])
+
+        status, reason = effective_receipt(receipt)
+        trigger['receipt'] = {'status': str(receipt.get('status') or ''), 'reason': str(receipt.get('reason') or '')}
+        mode = '演练' if dry_run else '实盘'
+        if status == 'rejected':
+            return fail(reason or 'rejected', f'下单器拒绝：{reason or "未说明原因"}')
+        if status in RECEIVER_FINAL:
+            final = RECEIVER_FINAL[status]
+            detail = '下单器已完成' if final == cond_model.DONE else f'下单器执行失败：{reason or status}'
+            trigger['final'] = {'status': final, 'detail': detail}
+            self._transition(order_id, final, self._now_ms(), detail, trigger=trigger)
+            self._safe_notify(f'条件单已触发：{action_text(order)}，{mode}，{detail}')
+            return
+        if status in RECEIVER_PENDING:
+            self._transition(order_id, cond_model.SENT, self._now_ms(), '已发给下单器，等待结果', trigger=trigger)
+            self._safe_notify(f'条件单已触发：{action_text(order)}，{mode}，已发给下单器')
+        else:
+            # `unknown` (timeout / no reply) or anything unexpected: stay `triggering` and ask the receiver by id.
+            self.store.patch(order_id, self._now_ms(), trigger=trigger, status_detail='未收到回执，正在查询结果')
+            self._safe_notify(f'条件单已触发：{action_text(order)}，{mode}，未收到回执，正在查询')
+        self._enqueue_track(order_id)
+
+    # --- tracking (design §6 step 8, §3.3 crash recovery) ------------------------------------------------------
+    def track(self, order_id: str, recovered: bool = False) -> None:
+        try:
+            self._track(order_id, recovered)
+        except CondStoreError as error:
+            self._store_failed(error)
+        except Exception as error:
+            jh.debug(f'条件单 {order_id}：查回执出错 {type(error).__name__}: {error}')
+
+    def _track(self, order_id: str, recovered: bool) -> None:
+        sid = cond_model.signal_id(order_id)
+        deadline = self._mono() + STATUS_TRACK_SECONDS
+        while True:
+            order = self.store.get(order_id)
+            if order is None or order.get('status') not in (cond_model.TRIGGERING, cond_model.SENT):
+                return
+            try:
+                answer = self._signal.get_status(sid)
+            except Exception:
+                answer = {}
+            status = str((answer or {}).get('status') or '')
+            detail = str((answer or {}).get('detail') or '')
+            trigger = dict(order.get('trigger') or {})
+            if status in RECEIVER_FINAL:
+                final = RECEIVER_FINAL[status]
+                text = (f'下单器已完成{"：" + detail if detail else ""}' if final == cond_model.DONE
+                        else f'下单器执行失败：{detail or status}')
+                trigger['final'] = {'status': final, 'detail': detail or status}
+                self._transition(order_id, final, self._now_ms(), text, trigger=trigger)
+                return
+            if status in RECEIVER_PENDING and order.get('status') == cond_model.TRIGGERING:
+                self._transition(order_id, cond_model.SENT, self._now_ms(), '已发给下单器，等待结果')
+            if self._mono() >= deadline:
+                text = ('触发时进程中断，状态未知，请到 Deepcoin 确认' if recovered
+                        else '状态未知，请到 Deepcoin 确认')
+                trigger['final'] = {'status': cond_model.UNKNOWN, 'detail': text}
+                self._transition(order_id, cond_model.UNKNOWN, self._now_ms(), text, trigger=trigger)
+                self._safe_notify(f'条件单{action_text(order)}{text}')
+                return
+            if self._wait(STATUS_POLL_SECONDS):
+                return  # shutting down: the order stays on disk as it is and is queried after the next start
+
+    # --- notifications and page events -------------------------------------------------------------------------
+    def _safe_notify(self, text: str) -> None:
+        try:
+            self._notify(text)
+        except Exception as error:
+            jh.debug(f'条件单：MQTT 语音提醒发送失败（{type(error).__name__}）')
+
+    def _event(self, order: dict, kind: str, text: str) -> None:
+        with self._events_lock:
+            self.seq += 1
+            self._events.append({'seq': self.seq, 'id': order.get('id'), 'kind': kind,
+                                 'status': order.get('status'), 'text': text, 'ts': self._now_ms()})
+
+    def events_since(self, seq: int) -> list:
+        with self._events_lock:
+            return [event for event in self._events if event['seq'] > seq]
+
+    def latest_price(self) -> Optional[dict]:
+        """The last accepted price for create-time arming (C4), or None when the feed is down or not started."""
+        if self._ticker is None or self._last_price is None or self._ticker.state() == 'feed_down':
+            return None
+        price, source, at_ms = self._last_price
+        return {'price': price, 'source': source, 'age_ms': self._now_ms() - at_ms}
+
+    def status(self) -> dict:
+        feed = self._ticker.state() if self._ticker is not None else 'off'
+        state = self.state
+        if state == 'running' and feed == 'feed_down':
+            state = 'feed_down'
+        price = self._last_price
+        return {'state': state, 'feed': 'down' if feed == 'feed_down' else feed,
+                'price': price[0] if price else None,
+                'price_age_ms': self._now_ms() - price[2] if price else None,
+                'live_allowed': LIVE_ALLOWED, 'seq': self.seq,
+                'store_error': self._store_error}
+
+
+# --- process-wide engine (used by app.py lifespan and, in C4, by the routes) ---------------------------------------
+_ENGINE: Optional[CondEngine] = None
+_ENGINE_LOCK = threading.Lock()
+
+
+def get_engine() -> CondEngine:
+    global _ENGINE
+    with _ENGINE_LOCK:
+        if _ENGINE is None:
+            _ENGINE = CondEngine()
+        return _ENGINE
+
+
+def ensure_running() -> bool:
+    """Start the engine if it is not running (after an order is created). False when another process holds the lock."""
+    return get_engine().start()
+
+
+def start_if_needed() -> bool:
+    """App startup: run the engine only when there is something to watch or to recover. Never raises: a damaged
+    orders file must not stop `jesse run`; it is reported (log + voice reminder) and the engine stays off."""
+    engine = get_engine()
+    try:
+        orders = engine.store.list_orders(include_closed=False)
+    except CondStoreError as error:
+        engine.state = 'store_error'
+        engine._store_error = str(error)
+        jh.debug(f'条件单引擎：条件单文件损坏或无法读取，引擎未启动（{error}）')
+        engine._safe_notify('条件单文件无法读取，条件单引擎未启动，请检查')
+        return False
+    except Exception as error:
+        jh.debug(f'条件单引擎：启动检查出错 {type(error).__name__}: {error}')
+        return False
+    if not any(order.get('status') in UNFINISHED for order in orders):
+        return False
+    try:
+        return ensure_running()
+    except Exception as error:
+        jh.debug(f'条件单引擎：启动失败 {type(error).__name__}: {error}')
+        return False
+
+
+def shutdown(timeout: float = SHUTDOWN_SECONDS) -> None:
+    """App shutdown: stop the engine within `timeout` seconds (no-op when it never started)."""
+    with _ENGINE_LOCK:
+        engine = _ENGINE
+    if engine is None or not engine.is_running():
+        return
+    engine.stop(timeout)

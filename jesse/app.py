@@ -24,7 +24,14 @@ JESSE_DIR = os.path.dirname(os.path.abspath(__file__))
 async def lifespan(app):
     from jesse.services import research_jobs
     research_jobs.accept_jobs()
+    from jesse.services import cond_engine
+    # Conditional orders keep firing with the page closed, so the engine resumes with the process. It starts only when
+    # the orders file holds unfinished orders, and never raises (a damaged file is reported, not fatal).
+    cond_engine.start_if_needed()
     yield
+    # Stops within cond_engine.SHUTDOWN_SECONDS; an order caught mid-trigger is already saved as `triggering` and is
+    # only queried, never resent, after the next start.
+    cond_engine.shutdown()
     from jesse.services import deepcoin_stream
     # The fills push is a daemon thread with its own socket: closing it here is an orderly exit (Ctrl+C never waits for
     # it), and a listenKey is otherwise simply left to expire.
