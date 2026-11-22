@@ -448,3 +448,6 @@ body.legend-off .market-legend{display:none}
 /* Phone: keep a blank page strip to the right of the chart cards, outside them, so a finger can start a page
    scroll there without touching the price scale (which stretches the candles). */
 @media(max-width:700px){.market .chart-grid{margin-left:18px;margin-right:26px}}
+
+/* Phone: one column, smallest timeframe first (5m on top, growing downwards). The DOM keeps the desktop order. */
+@media(max-width:700px){.market .chart-grid{display:flex;flex-direction:column-reverse;gap:8px}}
