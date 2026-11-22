@@ -385,17 +385,23 @@ main[hidden]{display:none}
 
 /* Phone, Deepcoin-app style (2026-11-21): watchlist strip on top, the chart takes the screen, positions below it, and the
    fixed bottom bar is ONE row 「做多 | 数量 | 做空」 (+ 全平 under it). 「详情」 opens the steppers, 按资金, limit and checks. */
-.trade-pnl{display:none}
-.trade-pnl.up{color:var(--up)}
-.trade-pnl.down{color:var(--down)}
+.trade-summary,.trade-handle{display:none}
 @media(max-width:700px){
   .market .side-col{display:contents}
   .market aside{order:1}
   .market .review{order:2}
-  .market .positions-panel{order:3}
+  .market .positions-panel{display:none}
+  .market.pos-open .positions-panel:not([hidden]){display:flex;position:fixed;left:0;right:0;bottom:var(--trade-bar-h,150px);z-index:49;max-height:45vh;overflow-y:auto;border-radius:12px 12px 0 0;border-bottom:0;box-shadow:0 -4px 18px rgba(0,0,0,.2)}
   .market .chart-host{height:max(300px,calc(100svh - var(--trade-bar-h,150px) - 330px))}
-  .trade-pnl{display:inline;margin-left:auto;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}
-  .trade-pnl+.trade-expand{margin-left:6px}
+  .trade-expand{display:none}
+  .trade-summary{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;min-height:36px;border:0;background:transparent;padding:4px 2px;font-size:14px;font-weight:600;color:var(--text-secondary);font-variant-numeric:tabular-nums}
+  .trade-summary:hover{background:transparent}
+  .trade-summary.up .trade-summary-amt{color:var(--up)}
+  .trade-summary.down .trade-summary-amt{color:var(--down)}
+  .trade-summary-amt::after{content:' ▴';color:var(--text-meta)}
+  .trade-summary[aria-expanded=true] .trade-summary-amt::after{content:' ▾'}
+  .trade-handle{display:flex;justify-content:center;align-items:center;min-height:22px;margin:-2px 0;touch-action:none;cursor:grab}
+  .trade-handle span{width:44px;height:5px;border-radius:3px;background:var(--border-control)}
   .trade-panel:not(.expanded) .trade-rtt{display:none}
   .trade-panel:not(.expanded) .trade-body{display:grid;grid-template-columns:minmax(0,1fr) 30% minmax(0,1fr);gap:8px}
   .trade-panel:not(.expanded) .trade-qty-row,.trade-panel:not(.expanded) .trade-actions{display:contents}

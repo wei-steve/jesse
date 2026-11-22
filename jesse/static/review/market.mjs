@@ -7,63 +7,63 @@
 // yields have no push at all: CNBC's one-minute series and its quote are polled every 15 seconds.
 // The chart behaviour (range linking, price zoom, snapshots) and the overlays (the review page's display settings)
 // are reused from the review/finder modules instead of being reimplemented.
-import { t as createChart } from './lightweight-charts.mjs?v=20261121a';
-import { linkTimeRanges } from './data.mjs?v=20261121a';
-import { enablePriceZoom } from './pricezoom.mjs?v=20261121a';
-import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261121a';
-import { calculateIndicator, formingTail } from './indicators.mjs?v=20261121a';
-import { mountIndicatorEditor } from './controls.mjs?v=20261121a';
-import { legendItems } from './market-legend.mjs?v=20261121a';
+import { t as createChart } from './lightweight-charts.mjs?v=20261121b';
+import { linkTimeRanges } from './data.mjs?v=20261121b';
+import { enablePriceZoom } from './pricezoom.mjs?v=20261121b';
+import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261121b';
+import { calculateIndicator, formingTail } from './indicators.mjs?v=20261121b';
+import { mountIndicatorEditor } from './controls.mjs?v=20261121b';
+import { legendItems } from './market-legend.mjs?v=20261121b';
 import { klineStreamUrl, streamUrl, openTicker, openKlines, openMessages, okxCandleChannels, openOkxKlines,
-  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261121a';
-import { addSnapshotButton, addMaximizeButton, captureCard, openAnnotator, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261121a';
-import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, FIT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261121a';
+  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261121b';
+import { addSnapshotButton, addMaximizeButton, captureCard, openAnnotator, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261121b';
+import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, FIT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261121b';
 import { BINANCE_SOURCE, DAY_BOUNDARY_KEY, DAY_BOUNDARY_UTC8, DEEPCOIN_SOURCE, MARKETS, MARKET_SOURCES, OKX_SOURCE,
   YIELD_SOURCE, YIELD_INSTRUMENTS, DEFAULT_YIELD_SYMBOL, YIELD_POLL_RANGE, aggregateCandles, barOpen, candleRequest,
   cnbcSymbolOf, dayOffsetSeconds, exchangeOf, instrumentName, isYieldSource, marketLabel, marketsOf, mergeYieldBars,
   mergeYieldDailyClose, normalizeDayBoundary, normalizeMarket, normalizeYieldSymbol, parseCnbcBars, parseCnbcQuote,
   parseMarketCandles, restoreDayBoundary, restoreSource, sessionIndicator, sessionTail, signedPoints, sourceLabel,
-  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261121a';
+  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261121b';
 import { BINANCE_FAPI_MAX_LIMIT, BREAKOUT_DAYS, MARKET_KEYS, MARKET_TIMEFRAMES, MAX_BARS, MAX_WATCHLIST, PRODUCT_PAGE, PROXY_CANDLES,
   PROXY_TICKERS, aggregateAnswer, addToWatchlist, breakoutStatus, cnbcChartUrl, cnbcQuoteUrl, defaultSymbolFor, endTimeBefore,
   filterProducts, isBreakoutWatched, klinesUrlFor, mergeCandles, miniTickerStreamUrl, minutesOf, nextTheme, pageSizeOf, parseKlines,
   parseMiniTicker, parseOkxCandles, proxyTickerRows, removeFromWatchlist, moveWatchItem, orderTimeframes,
   resolveTheme, restoreAsideCollapsed, restoreAsideTab, restoreListMarket, restoreSelection, restoreTheme,
   restoreTimeframes, restoreWatchlist, sameWatchItem, shiftLogical, synthesizeBeijingDailyFrom8h, tickerRows,
-  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261121a';
+  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261121b';
 // Candle notes (double-click a bar): the same box, key, 「注」 markers and stored file as the factor finder; the shared
 // module is why a note written on one page shows up on the other.
 import { barLabel, barsFor, createBarNoteBox, createBookPicker, barNoteBody, barNoteKey, barNoteOf, filterNoteRows,
   noteDigest, noteIdentity, noteMarkers, noteRowsFrom, noteSummary, noteTimeText, noteWhere, rememberNote, snapshotOf
-  } from './bar-notes.mjs?v=20261121a';
+  } from './bar-notes.mjs?v=20261121b';
 // The open 备注本 (`storage/labels/<book>.jsonl`): the same notebook as the factor finder, kept in one localStorage key.
-import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261121a';
+import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261121b';
 // The owner's own Deepcoin fills (T-59): 「我的成交」 marks his 开多 / 平多 / 开空 / 平空 on the candles of any crypto
 // source. The instrument mapping, the per-candle buckets, the markers and their line under the chart are pure functions
 // in market-fills.mjs; this page owns the request and the polling.
 import { FILLS_ENDPOINT, FILLS_KEY, FILLS_NOT_CONFIGURED, FILLS_POLL_MS, FILLS_WAIT_ENDPOINT, applyFillsWait,
   bucketFills, configuredOf, fillGroupsText, fillLabelsFit, fillsHave, fillsProgressText, fillsRequest, fillsStatusLine,
   fillsStreamText, fillsWaitBackoff, fillsWaitBody, mergeFillRows, mergeMarkers, parseFills }
-  from './market-fills.mjs?v=20261121a';
+  from './market-fills.mjs?v=20261121b';
 // The 价位 marks (T-62): one small triangle / circle per order at its own average price, drawn as a series primitive so
 // a mark sits on the price instead of under the candle, and switched on / off per timeframe (1h / 4h / 1D start off).
 import { FILL_PRICES_KEY, FillPricesPrimitive, fillArrowMarkers, fillPriceMarksOn, orderMarks, orderMarksText,
-  readFillPrices, toggleFillPrices } from './fill-prices.mjs?v=20261121a';
+  readFillPrices, toggleFillPrices } from './fill-prices.mjs?v=20261121b';
 // Current-candle close countdown (T-64): sits on the price axis right below the 「实时」 label.
-import { CountdownPrimitive } from './bar-countdown.mjs?v=20261121a';
+import { CountdownPrimitive } from './bar-countdown.mjs?v=20261121b';
 // Deepcoin swap positions panel (T-70, T-72): live floating PnL in the bottom-left of the sidebar.
 import {
   POSITIONS_ENDPOINT, POSITIONS_POLL_MS, POSITIONS_TICKER_MS, aggregatePositions, createFillRefreshCoalescer, formatPositionsUpdatedText,
   formatQty, formatSignedPct, formatSignedUsdt, mergeDeepcoinSubscriptionSymbols, positionBase,
   positionsNeedingTickerFallback, summarizePositions,
-} from './market-positions.mjs?v=20261121a';
+} from './market-positions.mjs?v=20261121b';
 // Trade signal panel (T-73): right-column card below positions; relays intents via Jesse backend.
 import {
   TRADE_CLOCK_SYNC_MS, TRADE_DEBOUNCE_MS, TRADE_DEFAULT_MAX_QTY, TRADE_DEFAULT_QTY, TRADE_ENDPOINTS,
   TRADE_HEALTH_POLL_MS, TRADE_KEYS, TRADE_LOCK_MS, TRADE_SYMBOL, TRADE_TTL_MS,
   buildIntentBody, calcClockOffset, computeTradeButtonStates, tradeShortcutAction, ratioQty, restoreTradePanel, TRADE_BALANCE_ENDPOINT, TRADE_BALANCE_POLL_MS, TRADE_PANEL_KEY, createDebouncer, describeHealthState, effectiveReceiptState, evaluateTradeGate,
   formatTradeStatusText, loadPendingSignals, removePendingSignal, savePendingSignal, stepQty, validateTradeQty,
-} from './market-trade.mjs?v=20261121a';
+} from './market-trade.mjs?v=20261121b';
 
 const $ = id => document.getElementById(id);
 const UP = '#16a082', DOWN = '#dd6070', SCALE_WIDTH = 72;
@@ -2549,11 +2549,13 @@ function paintPositions() {
   const amount = document.createElement('span');
   amount.textContent = `${formatSignedUsdt(total)} USDT`;
   totalEl.replaceChildren(label, amount);
-  // The phone's bottom bar shows the same total (Deepcoin app's 「汇总」 line), so P&L stays visible above the charts.
-  const pnlChip = $('trade-pnl');
-  if (pnlChip) {
-    pnlChip.textContent = rows.length ? `持仓 ${formatSignedUsdt(total)}` : '';
-    pnlChip.className = `trade-pnl${totalDir}`;
+  // The phone's bottom bar shows the same total (Deepcoin app's 「汇总」 row); tapping it opens the details.
+  const summaryBtn = $('trade-summary');
+  if (summaryBtn) {
+    const [labelEl, amtEl] = summaryBtn.children;
+    labelEl.textContent = rows.length ? `汇总：(${rows.length})` : '汇总：无持仓';
+    amtEl.textContent = rows.length ? `${formatSignedUsdt(total)} USDT` : '';
+    summaryBtn.className = `trade-summary${totalDir}`;
   }
 }
 
@@ -3086,11 +3088,39 @@ function syncTradeHealthPolling() {
 function bindTradePanel() {
   const barPanel = $('trade-panel');
   const expandBtn = $('trade-expand');
-  expandBtn.onclick = () => {
-    const open = barPanel.classList.toggle('expanded');
+  const handle = $('trade-handle');
+  const setExpanded = open => {
+    barPanel.classList.toggle('expanded', open);
     expandBtn.textContent = open ? '收起 ▾' : '详情 ▴';
     expandBtn.setAttribute('aria-expanded', String(open));
+    handle?.setAttribute('aria-expanded', String(open));
   };
+  expandBtn.onclick = () => setExpanded(!barPanel.classList.contains('expanded'));
+  // Phone: drag the little bar above the quantity up (down) to open (close) the quantity settings; a plain tap toggles too.
+  if (handle) {
+    let startY = null;
+    handle.addEventListener('pointerdown', event => { startY = event.clientY; handle.setPointerCapture?.(event.pointerId); });
+    handle.addEventListener('pointermove', event => {
+      if (startY === null) return;
+      const dy = event.clientY - startY;
+      if (Math.abs(dy) < 18) return; // below this it is still a tap
+      setExpanded(dy < 0);
+      startY = null;
+    });
+    handle.addEventListener('pointerup', () => {
+      if (startY !== null) setExpanded(!barPanel.classList.contains('expanded'));
+      startY = null;
+    });
+    handle.addEventListener('pointercancel', () => { startY = null; });
+  }
+  // Phone: the 汇总 row shows / hides the position details (the positions card floats above the bar).
+  const summaryBtn = $('trade-summary');
+  if (summaryBtn) {
+    summaryBtn.onclick = () => {
+      const open = document.body.classList.toggle('pos-open');
+      summaryBtn.setAttribute('aria-expanded', String(open));
+    };
+  }
   // Phone bottom bar: tell the page how tall it is so the last chart is not hidden behind it.
   if (typeof ResizeObserver === 'function') {
     new ResizeObserver(() => {

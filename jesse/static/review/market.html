@@ -19,7 +19,7 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="./review.css?v=20261121a">
+  <link rel="stylesheet" href="./review.css?v=20261121b">
 </head>
 <body class="market">
   <header>
@@ -109,7 +109,6 @@
           <span class="trade-title">下单</span>
           <span id="trade-mode-badge" class="trade-badge dry">演练</span>
         </div>
-        <span id="trade-pnl" class="trade-pnl" aria-label="持仓合计盈亏"></span>
         <button type="button" id="trade-expand" class="trade-expand" aria-expanded="false">详情 ▴</button>
         <div class="trade-health-group">
           <span id="trade-health-dot" class="trade-dot offline" aria-hidden="true"></span>
@@ -117,6 +116,9 @@
           <span id="trade-rtt" class="trade-rtt">往返 — ms</span>
         </div>
       </div>
+      <!-- Phone only (Deepcoin-app style): 汇总 row opens the position details; the handle drags up for the qty settings. -->
+      <button type="button" id="trade-summary" class="trade-summary" aria-expanded="false" aria-controls="positions-panel"><span>汇总：—</span><span class="trade-summary-amt"></span></button>
+      <div id="trade-handle" class="trade-handle" role="separator" aria-expanded="false" aria-label="向上拖动，展开下单数量设置"><span></span></div>
       <div id="trade-unconfigured" class="trade-unconfigured" hidden>下单器未配置</div>
       <div id="trade-body" class="trade-body" data-panel="standard">
         <div class="trade-meta-row">
@@ -164,7 +166,7 @@
   <script type="module">
     // REVIEW_VERSION: change it (and every "?v=" in the .mjs imports and the stylesheet link) whenever
     // any file in this folder changes. tests/review-version.test.mjs checks that they all match.
-    const REVIEW_VERSION = '20261121a';
+    const REVIEW_VERSION = '20261121b';
     // 本页自带登录：没有登录凭证时，页头出现密码框，填一次（和 Jesse 登录是同一个密码、同一个凭证），不必去 Jesse 主页登录。
     // 凭证和主页共用 localStorage 的 `main` 键，所以这里登录后主页也是已登录。
     const hasToken = () => { try { return !!JSON.parse(localStorage.getItem('main') ?? '{}').authToken; } catch { return false; } };
