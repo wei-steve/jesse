@@ -109,24 +109,44 @@ export function enablePriceZoom(chart, series, host) {
     const width = chart.priceScale('right').width();
     return width > 0 && event.clientX >= host.getBoundingClientRect().right - width;
   };
-  // capture: runs before the chart's own wheel handler, which would otherwise zoom the time axis
-  host.addEventListener('wheel', event => {
-    if (!overScale(event)) return;
-    event.preventDefault(); event.stopPropagation();
+  // One stretch step (wheel notch or touch drag); deltaY < 0 stretches the candles taller.
+  const stretchBy = deltaY => {
     fit = false;
     if (stretched() && autoScaleOn()) {
       // this module owns the range: continue from its own span, the middle stays (offset is in price)
-      span = nextSpan(span, event.deltaY, autoSpan > 0 ? autoSpan : span);
+      span = nextSpan(span, deltaY, autoSpan > 0 ? autoSpan : span);
     } else {
       const seen = visibleRange();
       const base = seen ? seen.top - seen.bottom : autoSpan;
       if (!(base > 0)) return;
-      span = nextSpan(base, event.deltaY, autoSpan > 0 ? autoSpan : base);
+      span = nextSpan(base, deltaY, autoSpan > 0 ? autoSpan : base);
       pinMid = seen ? (seen.top + seen.bottom) / 2 : null;
       if (pinMid === null) offset = 0;
     }
     apply();
+  };
+  // capture: runs before the chart's own wheel handler, which would otherwise zoom the time axis
+  host.addEventListener('wheel', event => {
+    if (!overScale(event)) return;
+    event.preventDefault(); event.stopPropagation();
+    stretchBy(event.deltaY);
   }, { capture: true, passive: false });
+  // Phone: the library's price-scale drag is mouse-only, so a finger sliding up/down on the scale does the same
+  // stretch (up = taller candles). 3 wheel units per pixel ~ one wheel notch per 33 px of finger travel.
+  const TOUCH_DELTA_PER_PX = 3;
+  let touchY = null;
+  host.addEventListener('touchstart', event => {
+    touchY = event.touches.length === 1 && overScale(event.touches[0]) ? event.touches[0].clientY : null;
+    if (touchY !== null) event.stopPropagation();
+  }, { capture: true, passive: true });
+  host.addEventListener('touchmove', event => {
+    if (touchY === null || event.touches.length !== 1) return;
+    const y = event.touches[0].clientY;
+    stretchBy((y - touchY) * TOUCH_DELTA_PER_PX);
+    touchY = y;
+    event.preventDefault(); event.stopPropagation();
+  }, { capture: true, passive: false });
+  for (const type of ['touchend', 'touchcancel']) host.addEventListener(type, () => { touchY = null; }, { capture: true, passive: true });
   // up/down drag in the plot while stretched; not stopped, so the chart still pans time with the same drag
   let drag = null, frame = 0;
   host.addEventListener('pointerdown', event => {
