@@ -19,7 +19,7 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="./review.css?v=20261121t">
+  <link rel="stylesheet" href="./review.css?v=20261121u">
 </head>
 <body class="market">
   <header>
@@ -154,10 +154,28 @@
           <button type="button" id="trade-short" class="trade-btn short" title="快捷键 Shift+E">做空 <small>⇧E</small></button>
           <button type="button" id="trade-close-all" class="trade-btn close-all" title="快捷键 Shift+Q"><span>全平</span><small>全账户 ⇧Q</small></button>
         </div>
+        <!-- 条件单 (C5): the entry sits in the card (phone: only in the expanded bottom bar). 「条件单」 shows / hides the list, 「+ 新建」 opens the dialog. -->
+        <div class="cond-entry-row">
+          <button type="button" id="cond-toggle" class="cond-entry-btn" aria-expanded="false" aria-controls="cond-panel">条件单 <span id="cond-count" class="cond-order-count" hidden>0</span></button>
+          <button type="button" id="cond-new" class="cond-entry-btn">+ 新建条件单</button>
+        </div>
         <div id="trade-gate" class="trade-gate" role="status"></div>
         <ul id="trade-checks" class="trade-checks" aria-label="下单器状态对照"></ul>
         <div id="trade-status" class="trade-status" role="status"></div>
       </div>
+    </section>
+    <!-- 条件单 list (C5): below the trade card on desktop; on the phone a layer above the bottom bar (body.cond-open). Hidden when logged out. -->
+    <section id="cond-panel" class="cond-order-panel" aria-label="条件单" hidden>
+      <div class="cond-order-head">
+        <span class="cond-order-title">条件单</span>
+        <span class="trade-badge dry" id="cond-phase-badge">演练</span>
+        <button type="button" id="cond-new-2" class="cond-order-new">+ 新建</button>
+        <button type="button" id="cond-close" class="cond-order-close" aria-label="关闭条件单列表">关闭</button>
+      </div>
+      <div id="cond-engine" class="cond-order-engine" role="status"></div>
+      <div id="cond-notice" class="cond-order-notice" role="status"></div>
+      <div id="cond-list" class="cond-order-list"></div>
+      <label class="cond-order-closed"><input type="checkbox" id="cond-show-closed"> 显示已结束的单</label>
     </section>
     </div>
     <section class="review">
@@ -165,10 +183,60 @@
       <div id="charts" class="chart-grid"></div>
     </section>
   </main>
+  <!-- 条件单 create dialog (C5, fixed-price orders only). -->
+  <dialog id="cond-dialog" class="cond-order-dialog" aria-labelledby="cond-dialog-title">
+    <form id="cond-form" method="dialog" autocomplete="off" novalidate>
+      <div class="cond-order-dlg-head">
+        <h2 id="cond-dialog-title">新建条件单 · BTCUSDT 永续</h2>
+        <span id="cond-dialog-badge" class="trade-badge dry">演练</span>
+      </div>
+      <p id="cond-dialog-phase" class="cond-order-phase"></p>
+      <div id="cond-preview" class="cond-order-preview" role="status"></div>
+      <fieldset class="cond-order-field"><legend>方向</legend>
+        <div class="cond-order-seg cond-order-seg4" role="group" aria-label="触发方向">
+          <button type="button" class="cond-order-opt" data-dir="up">上穿 ↗</button>
+          <button type="button" class="cond-order-opt" data-dir="down">下穿 ↘</button>
+        </div>
+      </fieldset>
+      <label class="cond-order-field">触发价
+        <input id="cond-price" type="text" inputmode="decimal" aria-label="触发价" spellcheck="false">
+      </label>
+      <div class="cond-order-steps" id="cond-steps"></div>
+      <fieldset class="cond-order-field"><legend>触发后</legend>
+        <div class="cond-order-seg cond-order-seg4" role="group" aria-label="触发后的动作">
+          <button type="button" class="cond-order-opt" data-act="long">开多</button>
+          <button type="button" class="cond-order-opt" data-act="short">开空</button>
+          <button type="button" class="cond-order-opt" data-act="close_all">全平</button>
+          <button type="button" class="cond-order-opt" data-act="close_position">平指定持仓</button>
+        </div>
+      </fieldset>
+      <fieldset class="cond-order-field" id="cond-qty-field"><legend>数量</legend>
+        <div class="cond-order-seg" role="group" aria-label="数量方式">
+          <button type="button" class="cond-order-opt" data-qm="fixed">固定</button>
+          <button type="button" class="cond-order-opt" data-qm="half">半量</button>
+          <button type="button" class="cond-order-opt" data-qm="full">全量</button>
+        </div>
+        <input id="cond-qty" type="text" inputmode="decimal" aria-label="固定数量 (BTC)" spellcheck="false">
+        <small id="cond-qty-hint" class="cond-order-hint"></small>
+      </fieldset>
+      <label class="cond-order-field" id="cond-position-field">要平的持仓
+        <select id="cond-position" aria-label="要平的持仓"></select>
+      </label>
+      <div class="cond-order-row2">
+        <label class="cond-order-field">有效期（小时）<input id="cond-hours" type="text" inputmode="numeric" aria-label="有效期（小时）" value="24"></label>
+        <label class="cond-order-field">备注（选填）<input id="cond-note" type="text" maxlength="60" aria-label="备注"></label>
+      </div>
+      <div id="cond-error" class="cond-order-error" role="alert"></div>
+      <div class="cond-order-dlg-actions">
+        <button type="button" id="cond-cancel-dlg" class="cond-order-secondary">取消</button>
+        <button type="submit" id="cond-submit" class="cond-order-primary">创建条件单</button>
+      </div>
+    </form>
+  </dialog>
   <script type="module">
     // REVIEW_VERSION: change it (and every "?v=" in the .mjs imports and the stylesheet link) whenever
     // any file in this folder changes. tests/review-version.test.mjs checks that they all match.
-    const REVIEW_VERSION = '20261121t';
+    const REVIEW_VERSION = '20261121u';
     // 本页自带登录：没有登录凭证时，页头出现密码框，填一次（和 Jesse 登录是同一个密码、同一个凭证），不必去 Jesse 主页登录。
     // 凭证和主页共用 localStorage 的 `main` 键，所以这里登录后主页也是已登录。
     const hasToken = () => { try { return !!JSON.parse(localStorage.getItem('main') ?? '{}').authToken; } catch { return false; } };
