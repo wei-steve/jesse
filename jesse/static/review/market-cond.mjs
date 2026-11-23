@@ -2,9 +2,9 @@
 // No DOM, no fetch: tests/review-market-cond.test.mjs runs every function here directly with node.
 // The server (jesse/services/cond_model.py) owns every rule and answers with Chinese messages; the checks here only
 // catch typos before a request goes out, so a rule changed on the server never needs a matching change here to stay safe.
-import { validateTradeQty } from './market-trade.mjs?v=20261121w';
-import { tailBars } from './indicators.mjs?v=20261121w';
-import { validateIndicator } from './settings.mjs?v=20261121w';
+import { validateTradeQty } from './market-trade.mjs?v=20261122a';
+import { tailBars } from './indicators.mjs?v=20261122a';
+import { validateIndicator } from './settings.mjs?v=20261122a';
 
 export const COND_ENDPOINTS = {
   list: '/review/market/cond/list',
@@ -457,4 +457,34 @@ export function condRuntimeText(order) {
   if (Number.isFinite(Number(runtime.target))) parts.push(`触发价 ${fix2(runtime.target)}`);
   if (Number.isFinite(Number(runtime.price))) parts.push(`现价 ${fix2(runtime.price)}`);
   return parts.join(' · ');
+}
+
+// ---- Phase 3: pointing at a chart line ------------------------------------------------------------------------------
+export const COND_HIT_RADIUS_DESKTOP = 8; // px: a mouse is precise
+export const COND_HIT_RADIUS_TOUCH = 14;  // px: a fingertip covers a thin line, so the target is wider
+export const COND_TAP_MAX_MS = 1000;      // a touch counts as a tap only when released within this long...
+export const COND_TAP_MAX_MOVE_PX = 10;   // ...and moved no further than this (a drag or a pinch is the chart's own gesture)
+
+/**
+ * The line nearest to a click, or null. `lines`: [{key, label, y}] with `y` the line's pixel row on the chart (a line
+ * with no finite `y`, e.g. off the visible price range, is ignored). Only lines within `radiusPx` count; on a tie the
+ * earlier one in the list wins. Returns the matching element of `lines`.
+ */
+export function hitTestLine(clickY, lines, { radiusPx = COND_HIT_RADIUS_DESKTOP } = {}) {
+  const y = typeof clickY === 'number' ? clickY : NaN;
+  if (!Number.isFinite(y) || !Array.isArray(lines)) return null;
+  let best = null;
+  let bestGap = Infinity;
+  for (const line of lines) {
+    const lineY = typeof line?.y === 'number' ? line.y : NaN;
+    if (!Number.isFinite(lineY)) continue;
+    const gap = Math.abs(lineY - y);
+    if (gap <= radiusPx && gap < bestGap) { best = line; bestGap = gap; }
+  }
+  return best;
+}
+
+/** True when a press-and-release is a plain tap: quick, nearly still, one finger. */
+export function isTap({ downMs, upMs, dx = 0, dy = 0, pointers = 1 }) {
+  return pointers <= 1 && upMs - downMs <= COND_TAP_MAX_MS && Math.hypot(dx, dy) <= COND_TAP_MAX_MOVE_PX;
 }

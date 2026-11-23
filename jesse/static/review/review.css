@@ -528,3 +528,7 @@ body.legend-off .market-legend{display:none}
   .cond-order-field input,.cond-order-field select{min-height:44px;font-size:16px}
   .cond-order-secondary,.cond-order-primary{min-height:48px;font-size:16px}
 }
+/* 条件单 (C11): the little menu that appears beside a clicked indicator line. */
+.cond-line-menu{position:absolute;z-index:6;background:var(--bg-card);border:1px solid var(--border);border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.22);padding:3px}
+.cond-line-menu-btn{border:0;background:transparent;font-size:12px;font-weight:600;padding:7px 10px;white-space:nowrap;color:var(--accent)}
+@media(max-width:700px){.cond-line-menu-btn{min-height:44px;font-size:14px;padding:0 14px}}
