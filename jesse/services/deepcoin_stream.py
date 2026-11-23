@@ -59,6 +59,7 @@ a fake clock; nothing here opens a socket or reads a real key during the tests.
 import asyncio
 import json
 import math
+import os
 import re
 import threading
 import time
@@ -519,13 +520,28 @@ def positions_snapshot():
         return (dict(snapshot) if snapshot is not None else None), _STATE['positions_seq']
 
 
+def _diag(event: str, **fields) -> None:
+    """Timing breadcrumbs for the push → REST → page chain (storage/logs/positions-push.jsonl): which frame arrived and
+    when, how long the forced read took and what it saw. Never holds a key or a frame body; failures are ignored."""
+    try:
+        os.makedirs('storage/logs', exist_ok=True)
+        with open('storage/logs/positions-push.jsonl', 'a', encoding='utf-8') as handle:
+            handle.write(json.dumps({'ts_ms': int(wall_time() * 1000), 'event': event, **fields}) + '\n')
+    except Exception:
+        pass
+
+
 def refresh_positions() -> int:
     """One forced REST positions read (cache bypassed), stored as the snapshot; returns the new positions `seq`.
 
     An unconfigured project stores nothing. A refused venue raises DeepcoinError (the worker swallows it: the next
     trigger or the page's fallback poll tries again).
     """
+    started = monotonic()
     answer = deepcoin_private.read_positions(force=True)
+    rows = answer.get('positions') if isinstance(answer, dict) else None
+    _diag('rest_read', took_ms=int((monotonic() - started) * 1000),
+          rows=sorted(f"{r.get('side')}:{r.get('qty')}@{r.get('avg_px_str')}" for r in rows or []))
     if not isinstance(answer, dict) or not answer.get('configured'):
         return positions_seq()
     with _LOCK:
@@ -809,6 +825,7 @@ class Worker:
             # One incremental REST sync per instrument per burst: `_flush_pending` runs it when the debounce is over.
             self._pending[inst_id] = monotonic() + SYNC_DEBOUNCE
         if positions_trigger(payload):
+            _diag('frame', tables=sorted(frame_tables(payload)))
             # One open / close pushes Account, Trade, Order and Position frames within ~0.2 s in no fixed order: the
             # first trigger asks for a read now, and every trigger moves the follow-up read to a second after itself.
             now = monotonic()
