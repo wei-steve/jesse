@@ -92,6 +92,24 @@ def test_parse_positions_missing_fields_and_invalid_rows():
     }]
 
 
+def test_parse_positions_opened_ms_optional_from_exchange_time():
+    row = {'instId': 'BTC-USDT-SWAP', 'posSide': 'long', 'pos': '1', 'avgPx': '90000', 'posId': 'x'}
+    assert 'opened_ms' not in deepcoin_private.parse_positions([row], {})[0]
+    assert deepcoin_private.parse_positions([{**row, 'cTime': '1700000000'}], {})[0]['opened_ms'] == 1700000000000
+    assert deepcoin_private.parse_positions([{**row, 'createTime': 1700000000123}], {})[0]['opened_ms'] == 1700000000123
+    assert 'posId' not in deepcoin_private.parse_positions([row], {})[0]
+
+
+def test_stamp_opened_ms_first_seen_persisted_and_cleaned(tmp_path):
+    pos = {'side': 'long', 'contracts': 5.0, 'avg_px_str': '90000'}
+    assert deepcoin_private.stamp_opened_ms([dict(pos)], str(tmp_path), now_ms=1000)[0]['opened_ms'] == 1000
+    assert deepcoin_private.stamp_opened_ms([dict(pos)], str(tmp_path), now_ms=9000)[0]['opened_ms'] == 1000
+    deepcoin_private.stamp_opened_ms([], str(tmp_path), now_ms=9500)
+    assert deepcoin_private.stamp_opened_ms([dict(pos)], str(tmp_path), now_ms=9999)[0]['opened_ms'] == 9999
+    (tmp_path / deepcoin_private.SEEN_FILE).write_text('not json')
+    assert deepcoin_private.stamp_opened_ms([dict(pos)], str(tmp_path), now_ms=7)[0]['opened_ms'] == 7
+
+
 def test_whitelist_rejects_non_readonly_paths():
     assert deepcoin_private.check_read_path('/deepcoin/account/positions') == '/deepcoin/account/positions'
     assert deepcoin_private.check_read_path('/deepcoin/market/instruments?instType=SWAP') == '/deepcoin/market/instruments'

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   COND_DRY_NOTE, COND_LIVE_NOTE, COND_LOCKED_NOTE, buildCondCreateBody, condCreateMode, condEventNotice, condOrderView,
   condReconcileView,
-} from '../jesse/static/review/market-cond.mjs?v=20261122h';
+} from '../jesse/static/review/market-cond.mjs?v=20261123a';
 
 const form = { direction: 'up', price: '93500.5', action: 'long', qtyMode: 'fixed', qty: '0.05', hours: 24, note: '', position: null };
 

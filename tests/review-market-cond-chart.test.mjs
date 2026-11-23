@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   hitTestLine, isTap, COND_HIT_RADIUS_DESKTOP, COND_HIT_RADIUS_TOUCH, COND_LINE_COLORS, condIndicatorLineId, condLineSpecs,
   condLineTitle, condLocalTarget, indicatorLineChoices, dragOffset, dragTarget, dragDirection, dragLabel,
-} from '../jesse/static/review/market-cond.mjs?v=20261122h';
+} from '../jesse/static/review/market-cond.mjs?v=20261123a';
 
 test('dragOffset: above, below, zero and rounding to 0.1', () => {
   assert.deepEqual(dragOffset({ lineValue: 100, dragPrice: 125 }), { mode: 'above', value: '25.0' });

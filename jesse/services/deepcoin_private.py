@@ -755,6 +755,60 @@ def parse_positions(rows, ct_vals: Optional[dict] = None) -> list:
             'avg_px_str': str(row.get('avgPx') or ''),
             'liq_px_str': str(row.get('liqPx') or ''),
         })
+        # Optional: the exchange's own open time when the row carries one (not confirmed for every account);
+        # read_positions fills the rest from first-seen times.
+        opened_ms = _opened_ms(row)
+        if opened_ms is not None:
+            positions[-1]['opened_ms'] = opened_ms
+    return positions
+
+
+def _opened_ms(row: dict) -> Optional[int]:
+    """Open time in ms from a raw row's `cTime` / `createTime`, or None. Seconds (< 1e11) are converted to ms."""
+    for key in ('cTime', 'createTime'):
+        value = _number(row.get(key))
+        if value is not None and value > 0:
+            return int(value * 1000) if value < 1e11 else int(value)
+    return None
+
+
+SEEN_FILE = os.path.join('storage', 'deepcoin-positions-seen.json')
+_SEEN_LOCK = threading.Lock()
+
+
+def stamp_opened_ms(positions: list, folder: Optional[str] = None, now_ms: Optional[int] = None) -> list:
+    """Give every position without an exchange open time its first-seen time (`opened_ms`).
+
+    Key is side|contracts|avg_px_str (the identity 「平指定持仓」 uses). Keys no longer open are dropped; a position
+    already open at the first start gets the time it was first seen. The file is written through a temp file +
+    os.replace and a missing / corrupt file reads as empty, so this never breaks the positions read.
+    """
+    path = os.path.join(folder or os.getcwd(), SEEN_FILE)
+    now_ms = int(time.time() * 1000) if now_ms is None else now_ms
+    with _SEEN_LOCK:
+        try:
+            with open(path, encoding='utf-8') as handle:
+                seen = json.load(handle)
+            if not isinstance(seen, dict):
+                seen = {}
+        except (OSError, ValueError):
+            seen = {}
+        kept = {}
+        for item in positions:
+            key = f"{item['side']}|{item['contracts']}|{item['avg_px_str']}"
+            first = seen.get(key)
+            kept[key] = first if isinstance(first, (int, float)) and first > 0 else now_ms
+            if 'opened_ms' not in item:
+                item['opened_ms'] = int(kept[key])
+        if kept != seen:
+            try:
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                tmp = f'{path}.tmp'
+                with open(tmp, 'w', encoding='utf-8') as handle:
+                    json.dump(kept, handle)
+                os.replace(tmp, path)
+            except OSError:
+                pass  # read-only volume: this read's times are still right, only the memory across restarts is lost
     return positions
 
 
@@ -812,7 +866,7 @@ def read_positions(fresh: bool = False, force: bool = False) -> dict:
                 return {**_POSITIONS_CACHE['data'], 'cached': True}
         rows = fetch_positions(credentials)
         ct_vals = fetch_swap_ct_vals()
-        positions = parse_positions(rows, ct_vals)
+        positions = stamp_opened_ms(parse_positions(rows, ct_vals))
         answer = {'configured': True, 'positions': positions, 'fetched_at': int(time.time()), 'cached': False}
         _POSITIONS_CACHE['data'] = answer
         _POSITIONS_CACHE['at'] = time.monotonic()

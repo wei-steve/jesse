@@ -19,7 +19,7 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="./review.css?v=20261122h">
+  <link rel="stylesheet" href="./review.css?v=20261123a">
 </head>
 <body class="market">
   <header>
@@ -100,6 +100,8 @@
       <div class="positions-head"><span>Deepcoin 持仓</span><button type="button" id="pnl-mode" class="pnl-mode" aria-label="持仓盈亏显示：金额（点击切换）" title="持仓盈亏显示：金额 / 价差（币价差，不受仓位大小影响）">金额</button><span id="positions-updated" class="positions-updated"></span></div>
       <div id="signal-banner" class="signal-banner" role="status" aria-live="polite" hidden></div>
       <div id="positions-list" class="positions-list"></div>
+      <button type="button" id="close-newest" class="close-newest" disabled>平最新仓 (Shift+A)</button>
+      <div id="close-newest-note" class="close-newest-note" hidden></div>
       <div id="positions-summary" class="positions-summary" hidden></div>
       <div id="positions-total" class="positions-total"></div>
     </section>
@@ -293,7 +295,7 @@
   <script type="module">
     // REVIEW_VERSION: change it (and every "?v=" in the .mjs imports and the stylesheet link) whenever
     // any file in this folder changes. tests/review-version.test.mjs checks that they all match.
-    const REVIEW_VERSION = '20261122h';
+    const REVIEW_VERSION = '20261123a';
     // 本页自带登录：没有登录凭证时，页头出现密码框，填一次（和 Jesse 登录是同一个密码、同一个凭证），不必去 Jesse 主页登录。
     // 凭证和主页共用 localStorage 的 `main` 键，所以这里登录后主页也是已登录。
     const hasToken = () => { try { return !!JSON.parse(localStorage.getItem('main') ?? '{}').authToken; } catch { return false; } };

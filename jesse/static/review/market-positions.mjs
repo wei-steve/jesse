@@ -435,3 +435,35 @@ export function readPositionsWait(answer) {
   const changed = configured && answer?.changed === true && Array.isArray(answer?.positions);
   return { seq: positionsWaitSeq(answer), configured, changed };
 }
+
+/**
+ * The most recently opened position: the row with the largest `opened_ms`. A tie goes to the later row of the list;
+ * rows without a usable `opened_ms` count as 0, so if none has one the last row wins. Null for an empty list.
+ */
+export function newestPosition(rows) {
+  let best = null;
+  let bestAt = -1;
+  for (const row of Array.isArray(rows) ? rows : []) {
+    const at = Number(row?.opened_ms);
+    const value = Number.isFinite(at) && at > 0 ? at : 0;
+    if (value >= bestAt) { best = row; bestAt = value; }
+  }
+  return best;
+}
+
+/** Why 平最新仓 (button and Shift+A alike) is unavailable, or '' when it may be pressed. */
+export function closeNewestReason(newest, closeDisabled, locked) {
+  if (!newest) return '没有可平的 BTC 持仓';
+  if (closeDisabled) return '平仓不可用（实盘开关未开或下单通道未就绪）';
+  if (locked) return '刚发过平仓，稍候';
+  return '';
+}
+
+/** Text of the 平最新仓 confirmation, e.g. `多 0.05 BTC 均价 90000，开仓约 3 分钟前，将市价平掉`. */
+export function closeNewestConfirmText(row, nowMs) {
+  const side = row.side === 'short' ? '空' : '多';
+  const at = Number(row.opened_ms);
+  const minutes = Number.isFinite(at) && at > 0 ? Math.max(0, Math.round((nowMs - at) / 60000)) : null;
+  const age = minutes === null ? '开仓时间未知' : `开仓约 ${minutes} 分钟前`;
+  return `${side} ${formatQty(row.qty)} ${positionBase(row.inst_id || row.symbol)} 均价 ${row.avg_px_str || row.avg_px}，${age}，将市价平掉`;
+}
