@@ -14,11 +14,16 @@ Design: `jesse-project/docs/DESIGN-conditional-orders.md` §4.2 (threads), §5 (
    price on the first new price is marked `missed`, not fired. A shorter gap fires "late" (recorded as `late_ms`).
 3. **Opening is bounded, closing is not.** An open whose actual price is more than `OPEN_GAP_LIMIT` away from its
    trigger price is abandoned (`gap_too_far`); closes always go.
-4. **Dry run is forced.** While `LIVE_ALLOWED` is False every intent carries `dry_run: true`, whatever the order says.
-   Turning it on is task C14 and needs the owner's explicit approval.
+4. **Live only when both switches say so.** `LIVE_ALLOWED` (on since task C14, owner's approval 2026-11-22) is the
+   backend master switch: while it is False every intent carries `dry_run: true`, whatever the order says. With it on,
+   an order is live only when it was created with the page's 实盘 switch on (`dry_run: false`); the switch is off on
+   every page load, so an order the owner did not deliberately make live stays a rehearsal.
 5. **No retries, no copies of the signal path.** Health, sending and status all go through `trade_signal`
    (`get_health` / `send_intent` / `get_status`), so its validation, TTL, position cap, signing and dry-run handling stay
    the only implementation. Any failure ends the order as `failed` with a Chinese reason; it is never resent.
+6. **Reconciliation only reports.** A live order that ends `done` is checked against the Deepcoin positions for up to
+   `RECONCILE_SECONDS` (design §6 step 9). A mismatch or an unreadable answer adds a `reconcile` note, a journal line, a
+   page event and a voice reminder - it never sends, retries or "repairs" anything.
 
 Indicator orders (design §4.4, §5.4): the line value L is the page's tail value with the forming bar's close = the
 price being judged, so the trigger price T = L + offset moves with every price and jumps when a bar closes. Crossing
@@ -29,7 +34,9 @@ judged at all; that time counts as a blind period per order, so the long-gap rul
 
 Threads: one engine thread owns the price feed and judges every price; one dispatch thread sends (closes are queued
 ahead of opens); one tracking thread polls `/signal/status`, so a 60-second status wait never delays another order's
-send; one candle thread keeps the indicator charts current (network reads never block judging). Every clock, the feed, the receiver, the balance/position reads, the voice notifier and `caffeinate` are injected,
+send; one candle thread keeps the indicator charts current (network reads never block judging); each live `done`
+order gets its own short-lived reconcile thread, so a 10-second position check never delays a send, a status poll or
+another order's check. Every clock, the feed, the receiver, the balance/position reads, the voice notifier and `caffeinate` are injected,
 which is how the tests run without a network, a real receiver, MQTT or `caffeinate`.
 """
 import itertools
@@ -48,9 +55,10 @@ from jesse.services import cond_candles, cond_model, deepcoin_ticker
 from jesse.services.cond_candles import CondCandles
 from jesse.services.cond_store import CondStore, CondStoreError
 
-# Phase 1/2 safety switch: False forces every trigger into a dry run. Only task C14, after the owner's written
-# approval, may change it (design §6 step 2, owner decision 6).
-LIVE_ALLOWED = False
+# Backend master switch (design §6 step 2, owner decision 6). False forces every trigger into a dry run. Turned on by
+# task C14 after the owner's explicit approval (2026-11-22); an order is still a rehearsal unless the page's 实盘 switch
+# was on when it was created. Setting it back to False is the emergency brake: it also covers orders already waiting.
+LIVE_ALLOWED = True
 
 # Owner decision 1: an open whose actual price is more than 0.5% from the trigger price is abandoned. Exactly 0.5% is
 # still allowed ("超过" = strictly more). Closes have no limit: getting out matters more than the price.
@@ -73,6 +81,15 @@ SHUTDOWN_SECONDS = 3.0
 MAX_EVENTS = 200
 # The candle thread checks whether a chart bar closed (and needs its fill) this often.
 CANDLE_REFRESH_SECONDS = 1.0
+# Design §6 step 9: after a live `done`, read the positions every second for at most this long. The receiver reports
+# `done` once its click went through; the exchange's position list can lag that by a moment, hence several reads.
+RECONCILE_SECONDS = 10.0
+RECONCILE_POLL_SECONDS = 1.0
+# The "before" position snapshot of a live open is read right before sending. The intent's TTL is 3 s from the
+# trigger, so the snapshot may take at most this long; a slower read sends without one (reconcile: unavailable)
+# rather than letting a bookkeeping read make the order itself late.
+RECONCILE_SNAPSHOT_SECONDS = 1.0
+RECONCILE_ALERT = '条件单对账不一致，请到 Deepcoin 确认'
 
 # Receiver `/signal/status` values (contract §3) and what they make of an order.
 RECEIVER_FINAL = {'done': cond_model.DONE, 'failed': cond_model.FAILED, 'expired': cond_model.FAILED,
@@ -195,6 +212,95 @@ def action_text(order: dict) -> str:
     return '全平'
 
 
+# --- reconciliation (design §6 step 9) ----------------------------------------------------------------------------
+SIDE_TEXT = {'long': '多', 'short': '空'}
+
+
+def _qty_text(value) -> Optional[str]:
+    """A position or order quantity as a plain decimal string ('0.05'), or None when it is not a positive number.
+    `parse_positions` gives floats rounded to 12 places; going through `repr` keeps 0.05 as 0.05, not 0.05000000001."""
+    try:
+        dec = Decimal(repr(value)) if isinstance(value, float) else Decimal(str(value))
+    except (InvalidOperation, ValueError, TypeError):
+        return None
+    if not dec.is_finite() or dec <= 0:
+        return None
+    text = format(dec.normalize(), 'f')
+    return text
+
+
+def btc_rows(answer) -> Optional[list]:
+    """The BTC perpetual rows of a `read_positions` answer as `[{side, qty, avg_px}]`, or None when the answer cannot be
+    trusted for counting (not configured, malformed, or a row whose quantity is unknown because the contract size
+    could not be read). Only these three fields are kept: they identify a split-position row, like the receiver does."""
+    if not isinstance(answer, dict) or not answer.get('configured'):
+        return None
+    positions = answer.get('positions')
+    if not isinstance(positions, list):
+        return None
+    rows = []
+    for row in positions:
+        if not isinstance(row, dict) or row.get('symbol') != cond_model.SYMBOL:
+            continue
+        if row.get('side') not in SIDE_TEXT:
+            continue
+        qty = _qty_text(row.get('qty'))
+        if qty is None:
+            return None
+        rows.append({'side': row['side'], 'qty': qty, 'avg_px': str(row.get('avg_px_str') or '').strip()})
+    return rows
+
+
+def _row_key(row: dict) -> tuple:
+    return row['side'], row['qty'], row['avg_px']
+
+
+def _rows_text(rows: list) -> str:
+    if not rows:
+        return '无'
+    return '、'.join(f"{SIDE_TEXT[r['side']]} {r['qty']} BTC（均价 {r['avg_px'] or '?'}）" for r in rows)
+
+
+def reconcile_check(action: dict, qty, before: Optional[list], after: Optional[list]) -> tuple:
+    """`(status, detail)` of one position read after a live `done`: status is 'ok', 'mismatch' or 'unavailable'.
+
+    - open: the side's row count went up by exactly one and the one new row (by side + qty + avg_px) has the order's
+      quantity. Needs the snapshot taken right before sending; without it the answer is 'unavailable', never a guess.
+    - close_position: the target row (side + qty + avg_px) is gone.
+    - close_all: no BTC row is left.
+    """
+    action_type = action.get('type')
+    if action_type == 'open' and before is None:
+        return 'unavailable', '触发前没读到持仓，无法对账'
+    if after is None:
+        return 'unavailable', '读不到持仓，无法对账'
+    if action_type == 'open':
+        side = action.get('side')
+        want = _qty_text(qty)
+        old = [r for r in before if r['side'] == side]
+        new = [r for r in after if r['side'] == side]
+        remaining = [_row_key(r) for r in old]
+        added = []
+        for row in new:
+            if _row_key(row) in remaining:
+                remaining.remove(_row_key(row))
+            else:
+                added.append(row)
+        if len(new) == len(old) + 1 and len(added) == 1 and added[0]['qty'] == want:
+            return 'ok', f"新增{SIDE_TEXT[side]}仓 {added[0]['qty']} BTC（均价 {added[0]['avg_px'] or '?'}）"
+        return 'mismatch', (f'期望{SIDE_TEXT.get(side, "")}仓多一张 {want} BTC，实际{SIDE_TEXT.get(side, "")}仓 '
+                            f'{len(old)} 张 → {len(new)} 张，新出现：{_rows_text(added)}')
+    if action_type == 'close_position':
+        target = (action.get('side'), _qty_text(action.get('qty')), str(action.get('avg_px') or '').strip())
+        if any(_row_key(r) == target for r in after):
+            return 'mismatch', (f"要平的那张（{SIDE_TEXT.get(target[0], '')} {target[1]} BTC，均价 {target[2]}）"
+                                f"还在")
+        return 'ok', '要平的那张持仓已消失'
+    if after:
+        return 'mismatch', f'全平后 BTC 仍有 {len(after)} 张持仓：{_rows_text(after)}'
+    return 'ok', 'BTC 持仓已为 0'
+
+
 # --- side effects that are injected in tests ----------------------------------------------------------------------
 def mqtt_notify(text: str, popen=subprocess.Popen) -> None:
     """Fire-and-forget voice reminder. Failures are swallowed (a reminder must never affect an order) and only the
@@ -302,6 +408,9 @@ class CondEngine:
         self._workers: list = []
         self._dispatch_queue: queue.PriorityQueue = queue.PriorityQueue()
         self._track_queue: queue.Queue = queue.Queue()
+        # Reconcile jobs: one thread each when threaded; `drain()` runs them in tests.
+        self._reconcile_queue: queue.Queue = queue.Queue()
+        self._reconcile_threads: list = []
         self._order_counter = itertools.count()
         self._busy = 0  # queued or running dispatch/track jobs; the engine never idles out while one is pending
         self._busy_lock = threading.Lock()
@@ -382,9 +491,10 @@ class CondEngine:
                 ticker.stop(timeout=0)  # closes the socket, which unblocks a read in progress
             except Exception:
                 pass
-        for thread in [self._thread, *self._workers]:
+        for thread in [self._thread, *self._workers, *self._reconcile_threads]:
             if thread is not None and thread is not threading.current_thread():
                 thread.join(max(0.0, deadline - time.monotonic()))
+        self._reconcile_threads = []
         self._ticker = None
         self._keep_awake.set(False)
         if self._active:
@@ -799,8 +909,28 @@ class CondEngine:
             finally:
                 self._done_job()
 
+    def _enqueue_reconcile(self, order_id: str) -> None:
+        """Check a live `done` order's positions. Its own thread when threaded: the check waits up to
+        RECONCILE_SECONDS and must delay neither the dispatch/track threads nor another order's check."""
+        with self._busy_lock:
+            self._busy += 1
+        if not self._threaded:
+            self._reconcile_queue.put(order_id)
+            return
+        self._reconcile_threads = [t for t in self._reconcile_threads if t.is_alive()]
+        thread = threading.Thread(target=self._reconcile_job, args=(order_id,), name=f'cond-reconcile-{order_id}',
+                                  daemon=True)
+        self._reconcile_threads.append(thread)
+        thread.start()
+
+    def _reconcile_job(self, order_id: str) -> None:
+        try:
+            self.reconcile(order_id)
+        finally:
+            self._done_job()
+
     def drain(self) -> None:
-        """Run queued dispatch and tracking jobs in the calling thread (tests, `threaded=False`)."""
+        """Run queued dispatch, tracking and reconcile jobs in the calling thread (tests, `threaded=False`)."""
         while True:
             try:
                 _, _, order_id = self._dispatch_queue.get_nowait()
@@ -819,6 +949,12 @@ class CondEngine:
                 self.track(order_id, recovered)
             finally:
                 self._done_job()
+        while True:
+            try:
+                order_id = self._reconcile_queue.get_nowait()
+            except queue.Empty:
+                break
+            self._reconcile_job(order_id)
 
     # --- dispatch (design §6) ----------------------------------------------------------------------------------
     def dispatch(self, order_id: str) -> None:
@@ -902,6 +1038,10 @@ class CondEngine:
             intent.update({'side': action.get('side'), 'qty': action.get('qty'), 'avg_px': action.get('avg_px')})
         if qty is not None:
             trigger['qty'] = qty
+        if not dry_run and action_type == 'open':
+            # Design §6 step 9 needs the open's "before" picture, taken before the signal goes out. Saved in the
+            # trigger (with the receipt) so a check after a restart can still use it; None = could not be read.
+            trigger['positions_before'] = self._snapshot_positions()
 
         sent_at = self._now_ms()
         try:
@@ -924,8 +1064,10 @@ class CondEngine:
             final = RECEIVER_FINAL[status]
             detail = '下单器已完成' if final == cond_model.DONE else f'下单器执行失败：{reason or status}'
             trigger['final'] = {'status': final, 'detail': detail}
-            self._transition(order_id, final, self._now_ms(), detail, trigger=trigger)
+            updated = self._transition(order_id, final, self._now_ms(), detail, trigger=trigger)
             self._safe_notify(f'条件单已触发：{action_text(order)}，{mode}，{detail}')
+            if updated is not None and final == cond_model.DONE and not dry_run:
+                self._enqueue_reconcile(order_id)
             return
         if status in RECEIVER_PENDING:
             self._transition(order_id, cond_model.SENT, self._now_ms(), '已发给下单器，等待结果', trigger=trigger)
@@ -964,7 +1106,9 @@ class CondEngine:
                 text = (f'下单器已完成{"：" + detail if detail else ""}' if final == cond_model.DONE
                         else f'下单器执行失败：{detail or status}')
                 trigger['final'] = {'status': final, 'detail': detail or status}
-                self._transition(order_id, final, self._now_ms(), text, trigger=trigger)
+                updated = self._transition(order_id, final, self._now_ms(), text, trigger=trigger)
+                if updated is not None and final == cond_model.DONE and self._is_live(updated):
+                    self._enqueue_reconcile(order_id)
                 return
             if status in RECEIVER_PENDING and order.get('status') == cond_model.TRIGGERING:
                 self._transition(order_id, cond_model.SENT, self._now_ms(), '已发给下单器，等待结果')
@@ -978,6 +1122,98 @@ class CondEngine:
             if self._wait(STATUS_POLL_SECONDS):
                 return  # shutting down: the order stays on disk as it is and is queried after the next start
 
+    # --- reconciliation (design §6 step 9) ----------------------------------------------------------------------
+    @staticmethod
+    def _is_live(order: dict) -> bool:
+        """Whether the signal of this order went out live. The trigger records the decision made at send time; an order
+        recovered from a crash before that was saved falls back to the same rule `_dispatch` applies."""
+        trigger = order.get('trigger') or {}
+        if 'dry_run' in trigger:
+            return trigger['dry_run'] is False
+        return order.get('dry_run', True) is False and LIVE_ALLOWED
+
+    def _snapshot_positions(self) -> Optional[list]:
+        """BTC rows right before a live open is sent, or None. Bounded by RECONCILE_SNAPSHOT_SECONDS in threaded mode
+        (a read still running after that is abandoned and its late answer never used). `read_positions(fresh=True)`
+        keeps its answer for 1 s, so `send_intent`'s own max_positions check reuses this read instead of a second one."""
+        box = {}
+
+        def read():
+            try:
+                box['answer'] = self._read_positions()
+            except Exception as error:
+                box['error'] = type(error).__name__
+
+        if not self._threaded:
+            read()
+        else:
+            thread = threading.Thread(target=read, name='cond-snapshot', daemon=True)
+            thread.start()
+            thread.join(RECONCILE_SNAPSHOT_SECONDS)
+            if thread.is_alive():
+                return None
+        return btc_rows(box.get('answer'))
+
+    def reconcile(self, order_id: str) -> None:
+        try:
+            self._reconcile(order_id)
+        except CondStoreError as error:
+            self._store_failed(error)
+        except Exception as error:
+            jh.debug(f'条件单 {order_id}：对账出错 {type(error).__name__}: {error}')
+
+    def _reconcile(self, order_id: str) -> None:
+        """Read the positions every RECONCILE_POLL_SECONDS until they match or RECONCILE_SECONDS pass, then record the
+        result. Whatever comes out, nothing is sent: a mismatch is the owner's to look at on Deepcoin."""
+        order = self.store.get(order_id)
+        if order is None or order.get('status') != cond_model.DONE or not self._is_live(order):
+            return
+        trigger = order.get('trigger') or {}
+        action = order.get('action') or {}
+        before = trigger.get('positions_before')
+        qty = trigger.get('qty', action.get('qty'))
+        deadline = self._mono() + RECONCILE_SECONDS
+        reads = 0
+        last_readable = None  # (status, detail) of the last position answer that could be judged
+        result = None
+        while True:
+            if action.get('type') == 'open' and before is None:
+                result = reconcile_check(action, qty, before, None)  # no snapshot: more reads cannot help
+                break
+            try:
+                after = btc_rows(self._read_positions())
+            except Exception:
+                after = None
+            reads += 1
+            status, detail = reconcile_check(action, qty, before, after)
+            if status == 'ok':
+                result = (status, detail)
+                break
+            if after is not None:
+                last_readable = (status, detail)
+            if self._mono() >= deadline:
+                break
+            if self._wait(RECONCILE_POLL_SECONDS):
+                result = last_readable or ('unavailable', 'jesse 正在关闭，对账未完成')
+                break
+        if result is None:
+            result = last_readable or ('unavailable', f'{int(RECONCILE_SECONDS)} 秒内读不到持仓，无法对账')
+        status, detail = result
+        now_ms = self._now_ms()
+        record = {'status': status, 'detail': detail, 'at_ms': now_ms, 'reads': reads}
+        updated = self.store.patch(order_id, now_ms, reconcile=record)
+        self.store.journal('reconcile', now_ms, id=order_id, status=status, detail=detail)
+        if status == 'ok':
+            text = f'对账一致：{detail}'
+        elif status == 'mismatch':
+            text = f'对账不一致：{detail}，请到 Deepcoin 确认'
+        else:
+            text = f'无法对账：{detail}，请到 Deepcoin 确认'
+        jh.debug(f'条件单 {order_id}：{text}')
+        self._event(updated or order, 'reconcile', text, reconcile=status)
+        if status != 'ok':
+            self._safe_notify(f'{RECONCILE_ALERT}：{action_text(order)}，{detail}')
+
     # --- notifications and page events -------------------------------------------------------------------------
     def _safe_notify(self, text: str) -> None:
         try:
@@ -985,11 +1221,11 @@ class CondEngine:
         except Exception as error:
             jh.debug(f'条件单：MQTT 语音提醒发送失败（{type(error).__name__}）')
 
-    def _event(self, order: dict, kind: str, text: str) -> None:
+    def _event(self, order: dict, kind: str, text: str, **extra) -> None:
         with self._events_lock:
             self.seq += 1
             self._events.append({'seq': self.seq, 'id': order.get('id'), 'kind': kind,
-                                 'status': order.get('status'), 'text': text, 'ts': self._now_ms()})
+                                 'status': order.get('status'), 'text': text, 'ts': self._now_ms(), **extra})
 
     def events_since(self, seq: int) -> list:
         with self._events_lock:

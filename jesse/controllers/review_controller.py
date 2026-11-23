@@ -652,8 +652,9 @@ def market_cond_list(request_json: Optional[CondListJson] = Body(default=None)) 
 async def market_cond_create(request_json: CondCreateJson) -> JSONResponse:
     """Create one order (idempotent on `client_id`), armed against the engine's current price.
 
-    Phase 1 is rehearsal only: `dry_run` is forced on while the engine's `LIVE_ALLOWED` is off, whatever the page sent,
-    and the answer says so (`dry_run`, `forced_dry_run`). Nothing in this route can turn live trading on.
+    An order is live only when the page sent `dry_run: false` (its 实盘 switch, off on every page load) AND the engine's
+    `LIVE_ALLOWED` master switch is on (C14). Anything else - a missing or non-boolean flag, or the master switch off -
+    stores a rehearsal, and the answer says so (`dry_run`, `forced_dry_run`). This route cannot turn the master switch on.
     """
     now_ms = _cond_now_ms()
     live_allowed = bool(cond_engine.LIVE_ALLOWED)

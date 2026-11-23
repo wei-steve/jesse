@@ -2,9 +2,9 @@
 // No DOM, no fetch: tests/review-market-cond.test.mjs runs every function here directly with node.
 // The server (jesse/services/cond_model.py) owns every rule and answers with Chinese messages; the checks here only
 // catch typos before a request goes out, so a rule changed on the server never needs a matching change here to stay safe.
-import { validateTradeQty } from './market-trade.mjs?v=20261122e';
-import { tailBars } from './indicators.mjs?v=20261122e';
-import { validateIndicator } from './settings.mjs?v=20261122e';
+import { validateTradeQty } from './market-trade.mjs?v=20261122f';
+import { tailBars } from './indicators.mjs?v=20261122f';
+import { validateIndicator } from './settings.mjs?v=20261122f';
 
 export const COND_ENDPOINTS = {
   list: '/review/market/cond/list',
@@ -24,8 +24,35 @@ export const COND_PREVIEW_MS = 1000;
 export const COND_CANCEL_CONFIRM_MS = 4000; // the second click on 撤销 must come within this long
 export const COND_PRICE_STEPS = ['-100', '-10', '-0.1', '0.1', '10', '100'];
 
-// Phase 1 is rehearsal only: every order is created with dry_run on, and the server forces it while LIVE_ALLOWED is off.
-export const COND_PHASE_NOTE = '只演练：触发后只检查下单器能否找到按钮，不会真下单。';
+// Live or rehearsal (C14): a new order is live only when the trade card's 实盘 switch (off on every page load) is on
+// AND the server's master switch LIVE_ALLOWED is on; the server stores a rehearsal otherwise and says so.
+export const COND_DRY_NOTE = '演练：触发后只检查下单器能否找到按钮，不会真下单。要实盘，先打开下单卡片的「实盘」开关再新建。';
+export const COND_LIVE_NOTE = '实盘：触发后会真实下单（市价），请确认方向和数量。';
+export const COND_LOCKED_NOTE = '后端实盘总闸关着：所有条件单都只演练，不会真下单。';
+
+/**
+ * What a new order would be: {live, label, note}. `liveSwitch` is the trade card's 实盘 switch, `engine` the `engine`
+ * object of /cond/list (null before the first load: the server is then the judge, and a refusal shows after create).
+ */
+export function condCreateMode(liveSwitch, engine = null) {
+  if (engine?.live_allowed === false) return { live: false, label: '演练', note: COND_LOCKED_NOTE };
+  const live = liveSwitch === true;
+  return { live, label: live ? '实盘' : '演练', note: live ? COND_LIVE_NOTE : COND_DRY_NOTE };
+}
+
+/**
+ * The position check of a live order after it is done (design §6 step 9): {text, tone} or null when there is none.
+ * mismatch / unavailable are yellow ('warn') and tell the owner to look on Deepcoin; ok is a small quiet line.
+ */
+export function condReconcileView(order) {
+  const rec = order?.reconcile;
+  if (!rec || typeof rec !== 'object') return null;
+  const detail = String(rec.detail ?? '').trim();
+  if (rec.status === 'ok') return { text: '对账一致', tone: 'ok', title: detail };
+  if (rec.status === 'mismatch') return { text: `对账不一致：${detail || '持仓和预期不符'}，请到 Deepcoin 确认`, tone: 'warn', title: '' };
+  if (rec.status === 'unavailable') return { text: `无法对账：${detail || '读不到持仓'}，请到 Deepcoin 确认`, tone: 'warn', title: '' };
+  return null;
+}
 
 // Indicator-line orders (phase 2, mirrors cond_model.py: the server stays the judge, these only stop typos early).
 export const COND_INDICATOR_TIMEFRAMES = ['1m', '3m', '5m', '15m', '30m', '1h', '4h', '1D']; // no 1W / 1M: the server refuses them
@@ -137,8 +164,8 @@ export function buildCondCondition(form) {
 }
 
 /**
- * The body of POST /cond/create. `ctx`: {clientId, dryRun, maxPositions}. `dryRun` defaults to true: phase 1 never
- * asks for a live order (the server would force it back anyway). Call validateCondForm first.
+ * The body of POST /cond/create. `ctx`: {clientId, dryRun, maxPositions}. `dryRun` defaults to true: only an explicit
+ * `dryRun: false` (from condCreateMode) asks for a live order. Call validateCondForm first.
  */
 export function buildCondCreateBody(form, { clientId, dryRun = true, maxPositions = null } = {}) {
   const spec = COND_ACTIONS[form.action];
@@ -239,6 +266,7 @@ export function condOrderView(order, { now = Date.now(), price = null } = {}) {
     runtime: indicator && active ? condRuntimeText(order) : '',
     paused: indicator && active && Boolean(order?.runtime?.paused),
     note: String(order?.note ?? ''),
+    reconcile: condReconcileView(order),
   };
 }
 
@@ -283,6 +311,11 @@ export function mergeCondEvents(seen, res) {
 
 /** Banner line + tone for one engine event: 「条件单触发：价格上穿 … → … · 演练：已完成」. */
 export function condEventNotice(event, order = null) {
+  if (event?.kind === 'reconcile') {
+    // The engine's text already reads 「对账一致：…」 / 「对账不一致：…，请到 Deepcoin 确认」.
+    const what = order ? `（${order.summary || describeCondOrder(order)}）` : '';
+    return { text: `条件单${what}：${roundCondPrices(String(event?.text ?? '').trim())}`, tone: event.reconcile === 'ok' ? 'ok' : 'warn' };
+  }
   const status = event?.status ?? order?.status;
   const label = order?.status_label || { triggering: '触发中', sent: '已发出', done: '已完成', failed: '失败', unknown: '状态未知',
     cancelled: '已撤销', expired: '已过期', missed: '已错过' }[status] || status || '';

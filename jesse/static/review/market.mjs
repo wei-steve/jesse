@@ -7,72 +7,72 @@
 // yields have no push at all: CNBC's one-minute series and its quote are polled every 15 seconds.
 // The chart behaviour (range linking, price zoom, snapshots) and the overlays (the review page's display settings)
 // are reused from the review/finder modules instead of being reimplemented.
-import { t as createChart } from './lightweight-charts.mjs?v=20261122e';
-import { linkTimeRanges } from './data.mjs?v=20261122e';
-import { enablePriceZoom } from './pricezoom.mjs?v=20261122e';
-import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261122e';
-import { calculateIndicator, formingTail } from './indicators.mjs?v=20261122e';
-import { mountIndicatorEditor } from './controls.mjs?v=20261122e';
-import { legendItems } from './market-legend.mjs?v=20261122e';
+import { t as createChart } from './lightweight-charts.mjs?v=20261122f';
+import { linkTimeRanges } from './data.mjs?v=20261122f';
+import { enablePriceZoom } from './pricezoom.mjs?v=20261122f';
+import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261122f';
+import { calculateIndicator, formingTail } from './indicators.mjs?v=20261122f';
+import { mountIndicatorEditor } from './controls.mjs?v=20261122f';
+import { legendItems } from './market-legend.mjs?v=20261122f';
 import { klineStreamUrl, streamUrl, openTicker, openKlines, openMessages, okxCandleChannels, openOkxKlines,
-  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261122e';
-import { addSnapshotButton, addMaximizeButton, captureCard, openAnnotator, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261122e';
-import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, FIT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261122e';
+  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261122f';
+import { addSnapshotButton, addMaximizeButton, captureCard, openAnnotator, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261122f';
+import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, FIT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261122f';
 import { BINANCE_SOURCE, DAY_BOUNDARY_KEY, DAY_BOUNDARY_UTC8, DEEPCOIN_SOURCE, MARKETS, MARKET_SOURCES, OKX_SOURCE,
   YIELD_SOURCE, YIELD_INSTRUMENTS, DEFAULT_YIELD_SYMBOL, YIELD_POLL_RANGE, aggregateCandles, barOpen, candleRequest,
   cnbcSymbolOf, dayOffsetSeconds, exchangeOf, instrumentName, isYieldSource, marketLabel, marketsOf, mergeYieldBars,
   mergeYieldDailyClose, normalizeDayBoundary, normalizeMarket, normalizeYieldSymbol, parseCnbcBars, parseCnbcQuote,
   parseMarketCandles, restoreDayBoundary, restoreSource, sessionIndicator, sessionTail, signedPoints, sourceLabel,
-  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261122e';
+  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261122f';
 import { BINANCE_FAPI_MAX_LIMIT, BREAKOUT_DAYS, MARKET_KEYS, MARKET_TIMEFRAMES, MAX_BARS, MAX_WATCHLIST, PRODUCT_PAGE, PROXY_CANDLES,
   PROXY_TICKERS, aggregateAnswer, addToWatchlist, breakoutStatus, cnbcChartUrl, cnbcQuoteUrl, defaultSymbolFor, endTimeBefore,
   filterProducts, isBreakoutWatched, klinesUrlFor, mergeCandles, miniTickerStreamUrl, minutesOf, nextTheme, pageSizeOf, parseKlines,
   parseMiniTicker, parseOkxCandles, proxyTickerRows, removeFromWatchlist, moveWatchItem, orderTimeframes,
   resolveTheme, restoreAsideCollapsed, restoreAsideTab, restoreListMarket, restoreSelection, restoreTheme,
   restoreTimeframes, restoreWatchlist, sameWatchItem, shiftLogical, synthesizeBeijingDailyFrom8h, tickerRows,
-  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261122e';
+  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261122f';
 // Candle notes (double-click a bar): the same box, key, 「注」 markers and stored file as the factor finder; the shared
 // module is why a note written on one page shows up on the other.
 import { barLabel, barsFor, createBarNoteBox, createBookPicker, barNoteBody, barNoteKey, barNoteOf, filterNoteRows,
   noteDigest, noteIdentity, noteMarkers, noteRowsFrom, noteSummary, noteTimeText, noteWhere, rememberNote, snapshotOf
-  } from './bar-notes.mjs?v=20261122e';
+  } from './bar-notes.mjs?v=20261122f';
 // The open 备注本 (`storage/labels/<book>.jsonl`): the same notebook as the factor finder, kept in one localStorage key.
-import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261122e';
+import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261122f';
 // The owner's own Deepcoin fills (T-59): 「我的成交」 marks his 开多 / 平多 / 开空 / 平空 on the candles of any crypto
 // source. The instrument mapping, the per-candle buckets, the markers and their line under the chart are pure functions
 // in market-fills.mjs; this page owns the request and the polling.
 import { FILLS_ENDPOINT, FILLS_KEY, FILLS_NOT_CONFIGURED, FILLS_POLL_MS, FILLS_WAIT_ENDPOINT, applyFillsWait,
   bucketFills, configuredOf, fillGroupsText, fillLabelsFit, fillsHave, fillsProgressText, fillsRequest, fillsStatusLine,
   fillsStreamText, fillsWaitBackoff, fillsWaitBody, mergeFillRows, mergeMarkers, parseFills }
-  from './market-fills.mjs?v=20261122e';
+  from './market-fills.mjs?v=20261122f';
 // The 价位 marks (T-62): one small triangle / circle per order at its own average price, drawn as a series primitive so
 // a mark sits on the price instead of under the candle, and switched on / off per timeframe (1h / 4h / 1D start off).
 import { FILL_PRICES_KEY, FillPricesPrimitive, fillArrowMarkers, fillPriceMarksOn, orderMarks, orderMarksText,
-  readFillPrices, toggleFillPrices } from './fill-prices.mjs?v=20261122e';
+  readFillPrices, toggleFillPrices } from './fill-prices.mjs?v=20261122f';
 // Current-candle close countdown (T-64): sits on the price axis right below the 「实时」 label.
-import { CountdownPrimitive } from './bar-countdown.mjs?v=20261122e';
+import { CountdownPrimitive } from './bar-countdown.mjs?v=20261122f';
 // Deepcoin swap positions panel (T-70, T-72): live floating PnL in the bottom-left of the sidebar.
 import {
   PNL_MODE_KEY, readPnlMode, formatSignedPrice, POSITIONS_ENDPOINT, POSITIONS_POLL_MS, POSITIONS_TICKER_MS, aggregatePositions, createFillRefreshCoalescer, formatPositionsUpdatedText,
   formatQty, formatSignedPct, formatSignedUsdt, mergeDeepcoinSubscriptionSymbols, positionBase,
   positionsNeedingTickerFallback, summarizePositions,
-} from './market-positions.mjs?v=20261122e';
+} from './market-positions.mjs?v=20261122f';
 // Trade signal panel (T-73): right-column card below positions; relays intents via Jesse backend.
 import {
   TRADE_CLOCK_SYNC_MS, TRADE_DEBOUNCE_MS, TRADE_DEFAULT_MAX_QTY, TRADE_DEFAULT_QTY, TRADE_ENDPOINTS,
   TRADE_HEALTH_POLL_MS, TRADE_KEYS, TRADE_LOCK_MS, TRADE_SYMBOL, TRADE_TTL_MS,
   buildIntentBody, calcClockOffset, computeTradeButtonStates, tradeShortcutAction, ratioQty, restoreTradePanel, TRADE_BALANCE_ENDPOINT, TRADE_BALANCE_POLL_MS, TRADE_PANEL_KEY, createDebouncer, describeHealthState, effectiveReceiptState, evaluateTradeGate,
   formatTradeStatusText, parseMaxPositions, positionQtyString, loadPendingSignals, removePendingSignal, savePendingSignal, stepQty, validateTradeQty,
-} from './market-trade.mjs?v=20261122e';
+} from './market-trade.mjs?v=20261122f';
 // 条件单 (C5, phase 1: fixed-price orders, rehearsal only): pure helpers; the server owns every rule and engine.
 import {
-  COND_ACTIONS, COND_CANCEL_CONFIRM_MS, COND_DEFAULT_HOURS, COND_ENDPOINTS, COND_PHASE_NOTE, COND_PREVIEW_MS, COND_PRICE_STEPS,
+  COND_ACTIONS, COND_CANCEL_CONFIRM_MS, COND_DEFAULT_HOURS, COND_ENDPOINTS, COND_LOCKED_NOTE, COND_PREVIEW_MS, COND_PRICE_STEPS,
   COND_INDICATOR_NOTE, COND_RETRY_MS, COND_WAIT_SECONDS, defaultIndicatorTimeframe, indicatorLineChoices, indicatorSourceCheck,
-  condIndicatorTimeframes, buildCondCondition, buildCondCreateBody, condDirectionFor, condEngineNotice, condEventNotice,
+  condIndicatorTimeframes, buildCondCondition, buildCondCreateBody, condDirectionFor, condEngineNotice, condEventNotice, condCreateMode,
   condOrderView, condPreviewText, condRefusalText, countActiveCondOrders, mergeCondEvents, parseCondPrice, sortCondOrders,
   stepCondPrice, validateCondForm, hitTestLine, isTap, condIndicatorLineId, condLineSpecs, condLocalTarget, COND_HIT_RADIUS_DESKTOP, COND_HIT_RADIUS_TOUCH,
   COND_DRAG_MIN_PX, dragOffset, dragTarget, dragDirection, dragLabel,
-} from './market-cond.mjs?v=20261122e';
+} from './market-cond.mjs?v=20261122f';
 
 const $ = id => document.getElementById(id);
 const UP = '#16a082', DOWN = '#dd6070', SCALE_WIDTH = window.matchMedia?.('(max-width: 700px)').matches ? 54 : 72; // phone: the 72 px minimum left blank space beside the labels
@@ -2821,8 +2821,9 @@ function paintCondList() {
   countEl.textContent = String(active);
   countEl.hidden = active === 0;
   const engineNote = condEngineNotice(condEngine, active);
-  const phase = condEngine && condEngine.live_allowed === false ? COND_PHASE_NOTE : '';
+  const phase = condEngine && condEngine.live_allowed === false ? COND_LOCKED_NOTE : '';
   condMessage('cond-engine', engineNote.text || phase, engineNote.text ? engineNote.tone : '');
+  paintCondMode();
 
   const list = $('cond-list');
   list.textContent = '';
@@ -2881,6 +2882,14 @@ function paintCondList() {
       detail.className = `cond-order-detail ${view.tone}`;
       detail.textContent = view.detail;
       row.append(detail);
+    }
+    if (view.reconcile) {
+      // Live orders only (design §6 step 9): yellow when the positions did not match, a small quiet line when they did.
+      const rec = document.createElement('div');
+      rec.className = `cond-order-reconcile ${view.reconcile.tone}`;
+      rec.textContent = view.reconcile.text;
+      if (view.reconcile.title) rec.title = view.reconcile.title;
+      row.append(rec);
     }
     list.append(row);
   }
@@ -2979,7 +2988,21 @@ function readCondForm() {
     note: $('cond-note').value.trim(), position: condForm.action === 'close_position' ? (choices[Number($('cond-position').value)] ?? null) : null };
 }
 
+/** The 「实盘 / 演练」 badges of the 条件单 panel and dialog: what an order created now would be (condCreateMode). */
+function paintCondMode() {
+  const mode = condCreateMode(tradeLiveMode, condEngine);
+  for (const id of ['cond-phase-badge', 'cond-dialog-badge']) {
+    const badge = $(id);
+    if (!badge) continue;
+    badge.textContent = mode.label;
+    badge.className = `trade-badge ${mode.live ? 'live' : 'dry'}`;
+    badge.title = mode.note;
+  }
+  condMessage('cond-dialog-phase', mode.note, mode.live ? 'warn' : '');
+}
+
 function paintCondDialog() {
+  paintCondMode();
   const dlg = $('cond-dialog');
   for (const btn of dlg.querySelectorAll('[data-dir]')) btn.setAttribute('aria-pressed', String(btn.dataset.dir === condForm.direction));
   for (const btn of dlg.querySelectorAll('[data-act]')) btn.setAttribute('aria-pressed', String(btn.dataset.act === condForm.action));
@@ -3111,7 +3134,7 @@ async function openCondDialog(prefill = {}) {
   $('cond-note').value = '';
   condMessage('cond-error', '');
   condMessage('cond-preview', '正在读取现价…');
-  condMessage('cond-dialog-phase', COND_PHASE_NOTE);
+  paintCondMode();
   paintCondPositionOptions();
   paintCondDialog();
   dlg.showModal();
@@ -3152,7 +3175,9 @@ async function submitCondOrder() {
   try {
     // One client_id per dialog: a weak-network resend of the same request gets the same order back, not a second one.
     condForm.clientId = condForm.clientId || nextTradeId();
-    const body = buildCondCreateBody(form, { clientId: condForm.clientId, dryRun: true, maxPositions: parseMaxPositions($('trade-max-pos')?.value).value });
+    // Live only when the trade card's 实盘 switch is on now (the dialog badge said so); the server still has the last word.
+    const mode = condCreateMode(tradeLiveMode, condEngine);
+    const body = buildCondCreateBody(form, { clientId: condForm.clientId, dryRun: !mode.live, maxPositions: parseMaxPositions($('trade-max-pos')?.value).value });
     const res = await post(COND_ENDPOINTS.create, body);
     if (res?.ok === false) {
       condForm.clientId = ''; // the request was refused, so a corrected form is a new order
@@ -3160,7 +3185,8 @@ async function submitCondOrder() {
       return;
     }
     closeCondDialog();
-    condMessage('cond-notice', `已创建${res?.order?.summary ? `：${res.order.summary}` : ''}${res?.warning ? `（${res.warning}）` : ''}`, res?.warning ? 'warn' : 'ok');
+    const forced = mode.live && res?.order?.dry_run !== false ? '（后端实盘总闸关着，已按演练创建）' : '';
+    condMessage('cond-notice', `已创建${res?.order?.summary ? `：${res.order.summary}` : ''}${res?.warning ? `（${res.warning}）` : ''}${forced}`, res?.warning || forced ? 'warn' : 'ok');
     if (getComputedStyle($('trade-panel')).position === 'fixed') { setCondTab('list'); if (!condListOpen) setCondListOpen(true); }
     await loadCondOrders();
   } catch (error) {
@@ -3431,7 +3457,7 @@ function bindCondPanel() {
   if (!dlg) return;
   document.addEventListener('pointerdown', event => { if (!event.target.closest?.('.cond-line-menu, .chart-host')) closeCondLineMenu(); }, { passive: true });
   document.addEventListener('keydown', event => { if (event.key === 'Escape') closeCondLineMenu(); });
-  $('cond-phase-badge').title = COND_PHASE_NOTE;
+  paintCondMode();
   // Desktop shows the list all the time, so the button only brings it into view; on the phone it opens the layer.
   $('cond-toggle').onclick = () => {
     if (getComputedStyle($('trade-panel')).position !== 'fixed') $('cond-panel').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -4030,6 +4056,7 @@ function bindTradePanel() {
     liveSwitch.onchange = () => {
       tradeLiveMode = Boolean(liveSwitch.checked);
       paintTradePanel();
+      paintCondMode();
     };
   }
   const updateQty = updateTradeQty = nextVal => {

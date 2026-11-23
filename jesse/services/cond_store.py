@@ -37,7 +37,8 @@ FILE_VERSION = 1
 MAX_CLOSED_ORDERS = 500
 
 # Fields a caller may change without a state change (`patch`). Everything else only moves through `transition`.
-PATCHABLE_FIELDS = frozenset({'armed', 'status_detail', 'trigger', 'warning'})
+# `reconcile` is the live-order position check written after `done` (design §6 step 9); it never changes the status.
+PATCHABLE_FIELDS = frozenset({'armed', 'status_detail', 'trigger', 'warning', 'reconcile'})
 
 
 def default_storage_dir() -> str:

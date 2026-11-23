@@ -188,6 +188,19 @@ def test_create_honours_the_page_flag_only_when_the_engine_allows_live(client, e
     assert rehearsal['order']['dry_run'] is True
 
 
+def test_create_is_a_rehearsal_unless_the_page_asks_for_live(client, engine):
+    # LIVE_ALLOWED is on (C14): only an explicit `dry_run: false` (the page's 实盘 switch, off on every page load) makes
+    # a live order. A missing or non-boolean flag stays a rehearsal.
+    assert cond_engine.LIVE_ALLOWED is True
+    missing = post(client, 'create', {k: v for k, v in create_body('cid-0003').items() if k != 'dry_run'}).json()
+    assert missing['order']['dry_run'] is True and missing['forced_dry_run'] is False
+    for n, value in enumerate(['false', 0, None]):
+        odd = post(client, 'create', create_body(f'cid-01{n:02d}', price=str(93500 + n), dry_run=value)).json()
+        assert odd['order']['dry_run'] is True, value
+    live = post(client, 'create', create_body('cid-0004', price='93600', dry_run=False)).json()
+    assert live['order']['dry_run'] is False
+
+
 def test_create_warns_when_the_trigger_is_very_close(client, engine):
     data = post(client, 'create', create_body(price='93010')).json()
     assert data['ok'] is True and 'warning' in data
@@ -222,7 +235,7 @@ def test_a_store_error_while_saving_is_reported_not_raised(client, engine, monke
 def test_list_returns_orders_and_engine_state(client, engine):
     empty = post(client, 'list').json()
     assert empty['ok'] is True and empty['orders'] == []
-    assert empty['engine']['state'] == 'stopped' and empty['engine']['live_allowed'] is False
+    assert empty['engine']['state'] == 'stopped' and empty['engine']['live_allowed'] is True
     first = post(client, 'create', create_body()).json()['order']
     done = post(client, 'create', create_body('cid-0002', price='95000')).json()['order']
     post(client, 'cancel', {'id': done['id']})

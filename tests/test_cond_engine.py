@@ -5,6 +5,7 @@ Nothing here opens a socket, talks to the receiver, publishes MQTT or starts `ca
 import json
 import os
 import sys
+import threading
 import time
 
 import pytest
@@ -95,6 +96,7 @@ class Harness:
         self.keep_awake = FakeKeepAwake()
         self.balance = {'configured': True, 'balance': {'ccy': 'USDT', 'bal': '3080'}}
         self.positions = {'configured': True, 'positions': []}
+        self.position_reads = 0
         self.ticker = None
         self.kwargs = engine_kwargs
         self.engine = None
@@ -109,9 +111,11 @@ class Harness:
         return self.balance
 
     def _positions(self):
-        if isinstance(self.positions, Exception):
-            raise self.positions
-        return self.positions
+        self.position_reads += 1
+        answer = self.positions() if callable(self.positions) else self.positions
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
 
     def make_engine(self):
         return ce.CondEngine(self.store, ticker_factory=self._ticker, signal=self.signal,
@@ -561,11 +565,14 @@ def test_close_position_target_missing(h, positions, reason):
 
 
 # --- the live switch ------------------------------------------------------------------------------------------------
-def test_live_allowed_is_off_in_this_phase():
-    assert ce.LIVE_ALLOWED is False
+def test_live_allowed_is_on_since_c14():
+    # C14 (owner's approval 2026-11-22). An order is still a rehearsal unless the page's 实盘 switch was on.
+    assert ce.LIVE_ALLOWED is True
 
 
-def test_live_order_is_forced_to_dry_run(h):
+def test_live_order_is_forced_to_dry_run(h, monkeypatch):
+    # The emergency brake: with the master switch off, a live order is rehearsed, whatever it says.
+    monkeypatch.setattr(ce, 'LIVE_ALLOWED', False)
     order_id = started(h, dry_run=False)
     assert h.order(order_id)['dry_run'] is False
     h.price(93500.0)
@@ -1011,7 +1018,8 @@ def test_restart_on_the_before_side_keeps_watching(hi):
     assert hi.status(order_id) == m.DONE
 
 
-def test_indicator_order_is_forced_to_dry_run(hi):
+def test_indicator_order_is_forced_to_dry_run(hi, monkeypatch):
+    monkeypatch.setattr(ce, 'LIVE_ALLOWED', False)
     order_id = create_indicator(hi)
     with open(hi.store.orders_path, encoding='utf-8') as file:
         data = json.load(file)
@@ -1030,3 +1038,290 @@ def test_engine_status_reports_the_candle_series(hi):
     started_indicator(hi, 89900.0)
     series = hi.engine.status()['candles']['15m']
     assert series['bars'] == 120 and series['error'] is None and series['last_closed'] == BAR_OPEN_S - 900
+
+
+# --- live orders and reconciliation (C14, design §6 step 9) ---------------------------------------------------------
+def pos(*rows):
+    return {'configured': True, 'positions': [{'symbol': 'BTCUSDT', 'side': side, 'qty': qty, 'avg_px_str': avg}
+                                              for side, qty, avg in rows]}
+
+
+def sequence(*answers):
+    """Position answers in order; the last one repeats. An Exception instance is raised when its turn comes."""
+    items = list(answers)
+    return lambda: items.pop(0) if len(items) > 1 else items[0]
+
+
+LONG_OLD = ('long', 0.1, '60000.1')
+LONG_NEW = ('long', 0.05, '93500.2')
+
+
+def reconcile_events(h, order_id):
+    return [e for e in h.engine.events_since(0) if e['id'] == order_id and e['kind'] == 'reconcile']
+
+
+def test_live_open_takes_the_snapshot_before_sending_and_reconciles_ok(h):
+    order_id = started(h, dry_run=False, action={'type': 'open', 'side': 'long', 'qty_mode': 'fixed', 'qty': '0.05',
+                                                 'max_positions': 3})
+    reads_at_send = []
+    real_send = h.signal.send_intent
+
+    def send(intent):
+        reads_at_send.append(h.position_reads)
+        return real_send(intent)
+
+    h.signal.send_intent = send
+    # snapshot, first check (not there yet), second check (the new row appeared)
+    h.positions = sequence(pos(LONG_OLD), pos(LONG_OLD), pos(LONG_OLD, LONG_NEW))
+    h.price(93500.0)
+    order = h.order(order_id)
+    assert order['status'] == m.DONE
+    assert reads_at_send == [1]  # the "before" picture is read before the signal goes out
+    # Live goes through the one signal path, with the page's position cap for send_intent / the receiver to enforce.
+    assert h.signal.sent == [{'type': 'open', 'id': f'co-{order_id}', 'seq': 0, 'clicked_ms': order['trigger']['at_ms'],
+                              'symbol': 'BTCUSDT', 'dry_run': False, 'side': 'long', 'qty': '0.05',
+                              'ref_price': 93500.0, 'max_positions': 3}]
+    assert order['trigger']['dry_run'] is False
+    assert order['trigger']['positions_before'] == [{'side': 'long', 'qty': '0.1', 'avg_px': '60000.1'}]
+    assert order['reconcile']['status'] == 'ok' and order['reconcile']['reads'] == 2
+    assert '0.05' in order['reconcile']['detail'] and '93500.2' in order['reconcile']['detail']
+    journal = [e for e in h.store.read_journal() if e.get('id') == order_id and e['event'] == 'reconcile']
+    assert journal[0]['status'] == 'ok'
+    assert reconcile_events(h, order_id)[0]['text'].startswith('对账一致')
+    assert not any(ce.RECONCILE_ALERT in note for note in h.notes)
+    assert '实盘' in h.notes[0]
+
+
+def test_live_open_mismatch_only_reports_and_never_sends_again(h):
+    order_id = started(h, dry_run=False)
+    h.positions = pos(LONG_OLD)  # the new position never shows up
+    h.price(93500.0)
+    order = h.order(order_id)
+    assert order['status'] == m.DONE
+    assert order['reconcile']['status'] == 'mismatch'
+    assert order['reconcile']['reads'] == 11  # one read per second for 10 seconds
+    assert '期望多仓多一张 0.05 BTC' in order['reconcile']['detail']
+    assert reconcile_events(h, order_id)[0]['text'].endswith('请到 Deepcoin 确认')
+    assert ce.RECONCILE_ALERT in h.notes[-1]
+    status_calls = len(h.signal.status_calls)
+    for value in (93600.0, 93400.0, 93700.0):
+        h.price(value)
+    h.engine.housekeeping()
+    h.engine.drain()
+    assert len(h.signal.sent) == 1 and len(h.signal.status_calls) == status_calls
+    assert h.order(order_id)['status'] == m.DONE
+
+
+def test_live_open_without_a_snapshot_is_unavailable_not_a_false_alarm(h):
+    order_id = started(h, dry_run=False)
+    h.positions = sequence(RuntimeError('net'), pos(LONG_OLD, LONG_NEW))
+    h.price(93500.0)
+    order = h.order(order_id)
+    assert len(h.signal.sent) == 1 and h.signal.sent[0]['dry_run'] is False  # the order itself still goes
+    assert order['trigger']['positions_before'] is None
+    assert order['reconcile']['status'] == 'unavailable' and '触发前没读到持仓' in order['reconcile']['detail']
+    assert h.position_reads == 1  # no point reading again without a "before" to compare with
+    assert ce.RECONCILE_ALERT in h.notes[-1]
+
+
+def test_live_open_with_positions_unreadable_afterwards_is_unavailable(h):
+    order_id = started(h, dry_run=False)
+    unknown_size = {'configured': True, 'positions': [{'symbol': 'BTCUSDT', 'side': 'long', 'qty': None,
+                                                       'avg_px_str': '1'}]}
+    h.positions = sequence(pos(LONG_OLD), unknown_size)
+    h.price(93500.0)
+    reconcile = h.order(order_id)['reconcile']
+    assert reconcile['status'] == 'unavailable' and '10 秒内读不到持仓' in reconcile['detail']
+    assert len(h.signal.sent) == 1
+
+
+def test_live_close_position_reconciles_when_the_row_is_gone(h):
+    target = ('long', 0.05, '60196.4')
+    order_id = started(h, direction='down', action=CLOSE_ONE, first_price=94000.0, dry_run=False)
+    # pre-send check, first reconcile read (still there), second (gone)
+    h.positions = sequence(pos(target, LONG_OLD), pos(target, LONG_OLD), pos(LONG_OLD))
+    h.price(93500.0)
+    order = h.order(order_id)
+    assert order['status'] == m.DONE and h.signal.sent[0]['dry_run'] is False
+    assert order['reconcile']['status'] == 'ok' and order['reconcile']['reads'] == 2
+
+
+def test_live_close_position_still_there_is_a_mismatch(h):
+    target = ('long', 0.05, '60196.4')
+    order_id = started(h, direction='down', action=CLOSE_ONE, first_price=94000.0, dry_run=False)
+    h.positions = pos(target)
+    h.price(93500.0)
+    reconcile = h.order(order_id)['reconcile']
+    assert reconcile['status'] == 'mismatch' and '还在' in reconcile['detail']
+    assert len(h.signal.sent) == 1
+
+
+def test_live_close_all_done_receipt_reconciles(h):
+    order_id = started(h, direction='down', action={'type': 'close_all'}, first_price=94000.0, dry_run=False)
+    h.signal.receipt = {'configured': True, 'ok': True, 'status': 'done', 'reason': ''}  # final in the receipt itself
+    h.positions = sequence(pos(LONG_OLD), pos())
+    h.price(93500.0)
+    order = h.order(order_id)
+    assert order['status'] == m.DONE and h.signal.status_calls == []
+    assert order['reconcile']['status'] == 'ok' and order['reconcile']['detail'] == 'BTC 持仓已为 0'
+
+
+def test_live_close_all_leftover_is_a_mismatch(h):
+    order_id = started(h, direction='down', action={'type': 'close_all'}, first_price=94000.0, dry_run=False)
+    h.positions = pos(LONG_OLD)
+    h.price(93500.0)
+    reconcile = h.order(order_id)['reconcile']
+    assert reconcile['status'] == 'mismatch' and '仍有 1 张' in reconcile['detail']
+
+
+def test_rehearsals_are_never_reconciled(h):
+    order_id = started(h)  # dry_run: true, as every order made with the page's 实盘 switch off
+    h.price(93500.0)
+    order = h.order(order_id)
+    assert order['status'] == m.DONE and 'reconcile' not in order
+    assert 'positions_before' not in order['trigger']
+    assert h.position_reads == 0
+
+
+def test_brake_off_forces_rehearsal_and_skips_reconcile(h, monkeypatch):
+    monkeypatch.setattr(ce, 'LIVE_ALLOWED', False)
+    order_id = started(h, dry_run=False)
+    h.price(93500.0)
+    order = h.order(order_id)
+    assert h.signal.sent[0]['dry_run'] is True and 'reconcile' not in order and h.position_reads == 0
+
+
+@pytest.mark.parametrize('receipt,statuses,final', [
+    ({'status': 'rejected', 'reason': 'max_positions'}, None, m.FAILED),
+    ({'status': 'unknown', 'reason': 'timeout'}, [{'status': 'unknown'}], m.UNKNOWN),
+    ({'status': 'queued'}, [{'status': 'failed', 'detail': 'rejected:qty_over_limit'}], m.FAILED),
+])
+def test_live_orders_that_do_not_end_done_are_not_reconciled_or_resent(h, receipt, statuses, final):
+    order_id = started(h, dry_run=False)
+    h.signal.receipt = {'configured': True, **receipt}
+    if statuses:
+        h.signal.statuses = statuses
+    h.positions = pos(LONG_OLD)
+    h.price(93500.0)
+    order = h.order(order_id)
+    assert order['status'] == final and 'reconcile' not in order
+    assert len(h.signal.sent) == 1
+    assert h.position_reads == 1  # the snapshot only
+
+
+def live_crashed_mid_trigger(h, action=None):
+    order_id = h.create(dry_run=False, action=action)
+    trigger = {'at_ms': h.clock.ms, 'price': '93500', 'target': '93500', 'intent_id': f'co-{order_id}'}
+    h.store.transition(order_id, m.TRIGGERING, h.clock.ms, '已触发，正在下单', trigger=trigger)
+    h.clock.advance(30)
+    return order_id
+
+
+def test_live_open_recovered_after_a_crash_is_queried_not_resent(h):
+    order_id = live_crashed_mid_trigger(h)
+    h.signal.statuses = [{'status': 'done', 'detail': 'ok'}]
+    h.start()
+    h.engine.drain()
+    order = h.order(order_id)
+    assert order['status'] == m.DONE and h.signal.sent == []
+    # The "before" picture died with the crash: unavailable, not a guess.
+    assert order['reconcile']['status'] == 'unavailable' and h.position_reads == 0
+    h.price(93600.0)
+    assert h.signal.sent == []
+
+
+def test_live_close_all_recovered_after_a_crash_still_reconciles(h):
+    order_id = live_crashed_mid_trigger(h, action={'type': 'close_all'})
+    h.signal.statuses = [{'status': 'done'}]
+    h.positions = pos()
+    h.start()
+    h.engine.drain()
+    order = h.order(order_id)
+    assert h.signal.sent == [] and order['reconcile']['status'] == 'ok'
+
+
+def test_reconcile_stops_at_shutdown_without_acting(h):
+    order_id = started(h, dry_run=False)
+    h.positions = pos(LONG_OLD)
+    h.engine._wait = lambda _seconds: True  # the stop flag is set while the check waits
+    h.price(93500.0)
+    order = h.order(order_id)
+    assert order['reconcile']['status'] == 'mismatch' and order['reconcile']['reads'] == 1
+    assert len(h.signal.sent) == 1
+
+
+def test_reconcile_runs_in_its_own_thread_and_never_blocks(tmp_path, monkeypatch):
+    store = CondStore(str(tmp_path / 'storage'))
+    engine = ce.CondEngine(store, ticker_factory=FakeTicker, signal=FakeSignal(), notify=lambda _t: None,
+                           keep_awake=FakeKeepAwake())
+    release = threading.Event()
+    running = []
+
+    def slow_reconcile(order_id):
+        running.append(order_id)
+        release.wait(5)
+
+    monkeypatch.setattr(engine, 'reconcile', slow_reconcile)
+    began = time.monotonic()
+    engine._enqueue_reconcile('aaaaaaaaaaaa')
+    engine._enqueue_reconcile('bbbbbbbbbbbb')
+    assert time.monotonic() - began < 0.5  # the caller (dispatch / track thread) is never held up
+    deadline = time.monotonic() + 2
+    while len(running) < 2 and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert sorted(running) == ['aaaaaaaaaaaa', 'bbbbbbbbbbbb']  # both checks run at the same time
+    assert engine._busy == 2
+    release.set()
+    for thread in engine._reconcile_threads:
+        thread.join(2)
+    assert engine._busy == 0
+
+
+def test_a_slow_snapshot_read_does_not_hold_the_open_back(tmp_path, monkeypatch):
+    monkeypatch.setattr(ce, 'RECONCILE_SNAPSHOT_SECONDS', 0.05)
+    gate = threading.Event()
+
+    def slow_positions():
+        gate.wait(5)
+        return pos(LONG_OLD)
+
+    engine = ce.CondEngine(CondStore(str(tmp_path / 'storage')), ticker_factory=FakeTicker, signal=FakeSignal(),
+                           read_positions=slow_positions, notify=lambda _t: None, keep_awake=FakeKeepAwake())
+    began = time.monotonic()
+    assert engine._snapshot_positions() is None
+    assert time.monotonic() - began < 1
+    gate.set()
+
+
+@pytest.mark.parametrize('action,qty,before,after,status', [
+    # open: exactly one new row of the order's size on that side
+    ({'type': 'open', 'side': 'long'}, '0.05', [LONG_OLD], [LONG_OLD, LONG_NEW], 'ok'),
+    ({'type': 'open', 'side': 'long'}, '0.050', [], [('long', 0.05, '93500')], 'ok'),
+    ({'type': 'open', 'side': 'long'}, '0.05', [LONG_OLD], [LONG_OLD], 'mismatch'),
+    ({'type': 'open', 'side': 'long'}, '0.05', [LONG_OLD], [LONG_OLD, ('long', 0.06, '93500')], 'mismatch'),
+    # someone closed another long by hand at the same moment: count unchanged -> reported (false alarm, by design)
+    ({'type': 'open', 'side': 'long'}, '0.05', [LONG_OLD], [LONG_NEW], 'mismatch'),
+    # a short opened meanwhile does not disturb a long open
+    ({'type': 'open', 'side': 'long'}, '0.05', [], [LONG_NEW, ('short', 0.2, '93000')], 'ok'),
+    ({'type': 'open', 'side': 'long'}, '0.05', None, [LONG_NEW], 'unavailable'),
+    ({'type': 'open', 'side': 'long'}, '0.05', [], None, 'unavailable'),
+    ({'type': 'close_position', 'side': 'long', 'qty': '0.05', 'avg_px': '60196.4'}, None, None,
+     [LONG_OLD], 'ok'),
+    ({'type': 'close_position', 'side': 'long', 'qty': '0.050', 'avg_px': '60196.4'}, None, None,
+     [('long', 0.05, '60196.4')], 'mismatch'),
+    ({'type': 'close_all'}, None, None, [], 'ok'),
+    ({'type': 'close_all'}, None, None, [('short', 0.01, '1')], 'mismatch'),
+])
+def test_reconcile_check(action, qty, before, after, status):
+    def rows(items):
+        return None if items is None else ce.btc_rows(pos(*items))
+
+    assert ce.reconcile_check(action, qty, rows(before), rows(after))[0] == status
+
+
+def test_btc_rows_ignores_other_symbols_and_refuses_unknown_sizes():
+    answer = pos(LONG_OLD)
+    answer['positions'].append({'symbol': 'ETHUSDT', 'side': 'long', 'qty': 1.0, 'avg_px_str': '3000'})
+    assert ce.btc_rows(answer) == [{'side': 'long', 'qty': '0.1', 'avg_px': '60000.1'}]
+    assert ce.btc_rows({'configured': False}) is None
+    assert ce.btc_rows(pos(('long', None, '1'))) is None
