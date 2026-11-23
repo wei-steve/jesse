@@ -218,15 +218,29 @@ export function mergeCandles(...lists) {
 /**
  * The forming bar of a bucketed panel (Deepcoin's 3m, built from 1m bars): the 1m bars of the bucket the forming bar
  * belongs to, plus the forming bar itself. `closed` loses that half-built bucket — it is not a closed bar yet.
+ *
+ * A bucket is closed only when it is complete AND its window has passed (`nowSeconds`). Deepcoin hands back its newest
+ * 1m bar as closed while the next one is not listed yet (its window passed, the next bar takes up to ~2 s to appear),
+ * which used to make a bucket that held a single minute look finished: the page appended that half-built bar as closed
+ * and could never correct it afterwards (2026-11-23). With no forming bar and time left in the newest bucket, that
+ * bucket becomes the forming bar. The oldest bucket of a page is dropped when the page starts in the middle of it — its
+ * open is not the bucket's open, and the next page cannot complete it either.
  */
-export function aggregateAnswer(closed, forming, minutes) {
-  if (!Number.isInteger(minutes) || minutes <= 0) return { closed: Array.isArray(closed) ? closed : [], forming };
-  if (minutes === 1) return { closed: Array.isArray(closed) ? closed : [], forming };
+export function aggregateAnswer(closed, forming, minutes, nowSeconds = Date.now() / 1000) {
+  const list = Array.isArray(closed) ? closed : [];
+  if (!Number.isInteger(minutes) || minutes <= 0) return { closed: list, forming };
+  if (minutes === 1) return { closed: list, forming };
   const width = minutes * 60;
-  const buckets = aggregateCandles([...(Array.isArray(closed) ? closed : []),
-    ...(forming ? [forming] : [])], minutes);
-  const formingStart = forming ? Math.floor(forming.time / width) * width : null;
-  return { closed: buckets.filter(bucket => bucket.time !== formingStart), forming:
+  const buckets = aggregateCandles([...list, ...(forming ? [forming] : [])], minutes);
+  let formingStart = forming ? Math.floor(forming.time / width) * width : null;
+  if (formingStart === null && buckets.length && buckets.at(-1).time + width > nowSeconds) {
+    formingStart = buckets.at(-1).time;
+  }
+  const closedBuckets = buckets.filter(bucket => bucket.time !== formingStart);
+  // Only the leading bucket can be cut by the page: the first 1m bar decides (the list is oldest first).
+  const firstTime = list.reduce((oldest, candle) => (Number.isFinite(candle?.time) && candle.time < oldest ? candle.time : oldest), Infinity);
+  if (closedBuckets.length && firstTime !== Infinity && firstTime > closedBuckets[0].time) closedBuckets.shift();
+  return { closed: closedBuckets, forming:
     formingStart === null ? null : buckets.find(bucket => bucket.time === formingStart) ?? forming };
 }
 

@@ -607,3 +607,32 @@ test('breakoutStatus handles insufficient history (<20 vs 20..59 closed bars) an
   yieldBars[10].close = 4.512;
   assert.deepEqual(breakoutStatus(yieldBars, 4.52), { state: 'high', level: 4.512, since: yieldBars[10].time });
 });
+
+test('a bucket that has not finished yet is the forming bar, never a closed one', () => {
+  // Deepcoin still lists 10:00 as its newest 1m bar a moment past 10:00 (the next bar takes up to ~2 s to appear), so
+  // its proxy reports no forming bar. The 3m bucket of 10:00 holds one minute then: it must stay forming, or the page
+  // appends a half-built bar as closed and can never replace it (diagnosis B1, 2026-11-23).
+  const T0 = Date.UTC(2026, 10, 23, 10, 0) / 1000;
+  const one = (k, o, h, l, c) => ({ time: T0 + k * 60, open: o, high: h, low: l, close: c, volume: 1 });
+  const ones = [one(-5, 100, 101, 99, 100), one(-4, 100, 102, 99, 101), one(-3, 101, 103, 100, 102),
+    one(-2, 102, 104, 101, 103), one(-1, 103, 105, 102, 104), one(0, 104, 104.5, 103.5, 104.2)];
+  // 09:54 holds only its last minute (the page cut the bucket): it is dropped instead of shown with a wrong open.
+  const answer = aggregateAnswer(ones, null, 3, T0 + 1);
+  assert.deepEqual(answer.closed.map(bar => bar.time), [T0 - 180]);
+  assert.deepEqual(answer.forming, { time: T0, open: 104, high: 104.5, low: 103.5, close: 104.2, volume: 1 });
+  // A bucket is closed once it is full AND its window has passed.
+  const full = [...ones, one(1, 104.2, 108, 104, 107), one(2, 107, 107.5, 95, 96)];
+  const building = aggregateAnswer(full, null, 3, T0 + 120);
+  assert.deepEqual(building.closed.map(bar => bar.time), [T0 - 180]);
+  assert.deepEqual(building.forming, { time: T0, open: 104, high: 108, low: 95, close: 96, volume: 3 });
+  const closed = aggregateAnswer(full, null, 3, T0 + 180);
+  assert.deepEqual(closed.closed.map(bar => bar.time), [T0 - 180, T0]);
+  assert.equal(closed.forming, null);
+  // The forming bar the venue does send stays forming, whatever the clock says.
+  const venue = aggregateAnswer(full, one(3, 96, 97, 95, 96.5), 3, T0 + 190);
+  assert.deepEqual(venue.closed.map(bar => bar.time), [T0 - 180, T0]);
+  assert.equal(venue.forming.time, T0 + 180);
+  // A page that starts on a bucket boundary keeps its oldest bucket.
+  const aligned = aggregateAnswer([one(-6, 99, 101, 98, 100), ...ones], null, 3, T0 + 1);
+  assert.deepEqual(aligned.closed.map(bar => bar.time), [T0 - 360, T0 - 180]);
+});
