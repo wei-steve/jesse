@@ -216,6 +216,21 @@ export function mergeCandles(...lists) {
 }
 
 /**
+ * What the newest closed bar of a poll means for a panel that already shows candles: `'append'` for a newer bar,
+ * `'replace'` when the venue rewrote the bar the panel already has (Deepcoin keeps correcting the last seconds of a
+ * bar for a few seconds after it closed), `null` when the panel is already in step or the bar is older.
+ * `last` is the panel's newest closed candle (undefined / null before the first one).
+ */
+export function closedCorrection(last, newest) {
+  if (!Number.isFinite(newest?.time)) return null;
+  if (!Number.isFinite(last?.time)) return 'append';
+  if (newest.time > last.time) return 'append';
+  if (newest.time < last.time) return null;
+  const changed = field => Number.isFinite(last[field]) && Number.isFinite(newest[field]) && newest[field] !== last[field];
+  return ['open', 'high', 'low', 'close', 'volume'].some(changed) ? 'replace' : null;
+}
+
+/**
  * The forming bar of a bucketed panel (Deepcoin's 3m, built from 1m bars): the 1m bars of the bucket the forming bar
  * belongs to, plus the forming bar itself. `closed` loses that half-built bucket — it is not a closed bar yet.
  *

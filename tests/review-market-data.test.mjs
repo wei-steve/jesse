@@ -4,7 +4,7 @@ import { klinesUrl, endTimeBefore, parseKlines, mergeCandles, parseMiniTicker,
   miniTickerStreamUrl, restoreWatchlist, addToWatchlist, removeFromWatchlist, moveWatchItem, restoreTimeframes,
   orderTimeframes, shiftLogical, spotKlinesUrl, klinesUrlFor, okxCandlesUrl, tickersUrlFor, watchItem, watchKey,
   withDefaultYields, restoreSelection, defaultSymbolFor, restoreAsideCollapsed, restoreAsideTab, restoreListMarket, parseOkxCandles,
-  aggregateAnswer, tickerRows, proxyTickerRows, orderProducts, filterProducts, pageSizeOf, sameWatchItem, OKX_LIMIT,
+  aggregateAnswer, closedCorrection, tickerRows, proxyTickerRows, orderProducts, filterProducts, pageSizeOf, sameWatchItem, OKX_LIMIT,
   OKX_HISTORY_LIMIT, cnbcChartUrl, cnbcQuoteUrl, MARKET_TIMEFRAMES, minutesOf, synthesizeBeijingDailyFrom8h,
   PRODUCT_PAGE, DEFAULT_WATCHLIST, DEFAULT_TIMEFRAMES, KLINE_LIMIT, MAX_BARS, MAX_WATCHLIST, MARKET_KEYS,
   THEME_MODES, DEFAULT_THEME, restoreTheme, resolveTheme, nextTheme,
@@ -635,4 +635,24 @@ test('a bucket that has not finished yet is the forming bar, never a closed one'
   // A page that starts on a bucket boundary keeps its oldest bucket.
   const aligned = aggregateAnswer([one(-6, 99, 101, 98, 100), ...ones], null, 3, T0 + 1);
   assert.deepEqual(aligned.closed.map(bar => bar.time), [T0 - 360, T0 - 180]);
+});
+
+test('a closed bar the venue corrected replaces the panel copy instead of being ignored', () => {
+  // Deepcoin keeps changing the last seconds of a bar for a few seconds after it closed (measured: 22:36 went from
+  // 61166 to 61179.6 4.7 s after the next bar appeared). The poll used to append a closed bar once and never look at
+  // it again, so the page kept the early close/high/low (diagnosis B2, 2026-11-23).
+  const before = candle(600, 61166);
+  assert.equal(closedCorrection(null, before), 'append');
+  assert.equal(closedCorrection(undefined, before), 'append');
+  assert.equal(closedCorrection(candle(540, 60000), before), 'append');
+  assert.equal(closedCorrection(before, { ...before, close: 61179.6 }), 'replace');
+  assert.equal(closedCorrection(before, { ...before, high: 61179.6 }), 'replace');
+  assert.equal(closedCorrection(before, { ...before, low: 61000 }), 'replace');
+  assert.equal(closedCorrection(before, { ...before, open: 61100 }), 'replace');
+  assert.equal(closedCorrection(before, { ...before, volume: 9 }), 'replace');
+  // Already in step, older than the panel, or no bar at all: nothing to do.
+  assert.equal(closedCorrection(before, { ...before }), null);
+  assert.equal(closedCorrection(before, candle(540, 60000)), null);
+  assert.equal(closedCorrection(before, null), null);
+  assert.equal(closedCorrection(before, { ...before, time: NaN }), null);
 });

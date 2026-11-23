@@ -25,7 +25,7 @@ import { BINANCE_SOURCE, DAY_BOUNDARY_KEY, DAY_BOUNDARY_UTC8, DEEPCOIN_SOURCE, M
   parseMarketCandles, restoreDayBoundary, restoreSource, sessionIndicator, sessionTail, signedPoints, sourceLabel,
   symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261123h';
 import { BINANCE_FAPI_MAX_LIMIT, BREAKOUT_DAYS, MARKET_KEYS, MARKET_TIMEFRAMES, MAX_BARS, MAX_WATCHLIST, PRODUCT_PAGE, PROXY_CANDLES,
-  PROXY_TICKERS, aggregateAnswer, addToWatchlist, breakoutStatus, cnbcChartUrl, cnbcQuoteUrl, defaultSymbolFor, endTimeBefore,
+  PROXY_TICKERS, aggregateAnswer, addToWatchlist, breakoutStatus, cnbcChartUrl, cnbcQuoteUrl, closedCorrection, defaultSymbolFor, endTimeBefore,
   filterProducts, isBreakoutWatched, klinesUrlFor, mergeCandles, miniTickerStreamUrl, minutesOf, nextTheme, pageSizeOf, parseKlines,
   parseMiniTicker, parseOkxCandles, proxyTickerRows, removeFromWatchlist, moveWatchItem, orderTimeframes,
   resolveTheme, restoreAsideCollapsed, restoreAsideTab, restoreListMarket, restoreSelection, restoreTheme,
@@ -542,6 +542,16 @@ function appendClosed(panel, candle) {
   paintIndicatorTail(panel, candle);
   paintMeta(panel);
   paintLegend(panel, panel.hoverTime ?? null);
+}
+
+// The venue rewrote a bar it had already closed (Deepcoin keeps changing the last seconds of a bar, see
+// closedCorrection). `series.update` cannot touch a bar that is not the last point of the data set (the forming bar
+// follows it), so the whole set is handed to setBars, which keeps the visible window when the bar count is unchanged.
+function replaceClosed(panel, candle) {
+  const candles = panel.candles.slice();
+  if (!candles.length || candles.at(-1).time !== candle.time) return;
+  candles[candles.length - 1] = candle;
+  setBars(panel, candles);
 }
 
 const visibleLogical = panel => {
@@ -1827,11 +1837,14 @@ async function pollDeepcoin() {
       }
       const newest = closed.at(-1);
       const lastClosed = panel.candles.at(-1)?.time ?? -Infinity;
-      if (newest && newest.time > lastClosed) {
+      const action = closedCorrection(panel.candles.at(-1), newest);
+      if (action === 'append') {
         // One or two bars arrived. More than one bar of gap means a whole bar was missed (the tab was busy or the
         // poll failed): the page of bars is refetched and merged instead of a hole being left in the overlay lines.
         if (!isSynthesizedDailyTf(panel.tf) && newest.time > lastClosed + panel.interval * 60) refreshPanel(panel, version);
         else appendClosed(panel, candleOf(newest));
+      } else if (action === 'replace') {
+        replaceClosed(panel, candleOf(newest));
       }
       if (forming) paintForming(panel, forming);
       // No ticker socket for this market (spot): the newest close is the price line.
