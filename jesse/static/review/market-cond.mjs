@@ -2,9 +2,9 @@
 // No DOM, no fetch: tests/review-market-cond.test.mjs runs every function here directly with node.
 // The server (jesse/services/cond_model.py) owns every rule and answers with Chinese messages; the checks here only
 // catch typos before a request goes out, so a rule changed on the server never needs a matching change here to stay safe.
-import { validateTradeQty } from './market-trade.mjs?v=20261122a';
-import { tailBars } from './indicators.mjs?v=20261122a';
-import { validateIndicator } from './settings.mjs?v=20261122a';
+import { validateTradeQty } from './market-trade.mjs?v=20261122b';
+import { tailBars } from './indicators.mjs?v=20261122b';
+import { validateIndicator } from './settings.mjs?v=20261122b';
 
 export const COND_ENDPOINTS = {
   list: '/review/market/cond/list',
@@ -487,4 +487,56 @@ export function hitTestLine(clickY, lines, { radiusPx = COND_HIT_RADIUS_DESKTOP 
 /** True when a press-and-release is a plain tap: quick, nearly still, one finger. */
 export function isTap({ downMs, upMs, dx = 0, dy = 0, pointers = 1 }) {
   return pointers <= 1 && upMs - downMs <= COND_TAP_MAX_MS && Math.hypot(dx, dy) <= COND_TAP_MAX_MOVE_PX;
+}
+
+// ---- Phase 3: trigger lines on the chart ----------------------------------------------------------------------------
+export const COND_LINE_COLORS = { dry: '#8a94a6', live: '#f08c00' }; // rehearsal grey, real-money orange
+
+/** The id `indicatorLineChoices` gives the line an indicator order follows (so a chart line can be matched to it). */
+export function condIndicatorLineId(indicator) {
+  if (!indicator) return '';
+  if (indicator.type === 'MAGROUP') return `MAGROUP:${indicator.mode}:${indicator.line_period}`;
+  if (indicator.type === 'BOLL') return `BOLL:${indicator.period}:${indicator.deviation}:${indicator.band}`;
+  return `${indicator.type}:${indicator.period}`;
+}
+
+/**
+ * An indicator order's trigger price from a line value the page has on screen: the line itself (触碰), or the line
+ * plus / minus the offset (价差 in price, 百分比 of the line value). Null when the value or the offset is unusable.
+ */
+export function condLocalTarget(order, lineValue) {
+  const offset = order?.condition?.offset;
+  const base = Number(lineValue);
+  if (!Number.isFinite(base) || base <= 0) return null;
+  if (!offset || !offset.mode || offset.mode === 'touch') return base;
+  const value = Number(offset.value);
+  if (!Number.isFinite(value) || value < 0) return null;
+  const delta = offset.unit === 'pct' ? base * value / 100 : value;
+  return offset.mode === 'above' ? base + delta : base - delta;
+}
+
+/** 「条件 多 93,500」: the label of a trigger line. Closing orders read 「平」 / 「平多」 / 「平空」. */
+export function condLineTitle(order, price) {
+  const action = order?.action ?? {};
+  const side = { long: '多', short: '空' }[action.side] ?? '';
+  const what = action.type === 'open' ? side : (action.type === 'close_position' ? `平${side}` : '平');
+  return `条件 ${what} ${Number(price).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+}
+
+/**
+ * What to draw: one spec {id, price, title, color} per order still waiting (status active, not past its expiry).
+ * `priceOf(order)` may supply a fresher trigger price (an indicator order following its line on screen); when it gives
+ * nothing the order's own price / the engine's `runtime.target` is used. Orders without a usable price are skipped.
+ */
+export function condLineSpecs(orders, { now = Date.now(), priceOf = null } = {}) {
+  const specs = [];
+  for (const order of orders ?? []) {
+    if (!condIsActive(order)) continue;
+    if (Number.isFinite(Number(order?.expires_ms)) && Number(order.expires_ms) <= now) continue;
+    const fresh = priceOf ? priceOf(order) : null;
+    const price = Number.isFinite(fresh) && fresh > 0 ? fresh : condTargetOf(order);
+    if (!Number.isFinite(price) || price <= 0) continue;
+    specs.push({ id: order.id, price, title: condLineTitle(order, price), color: COND_LINE_COLORS[order?.dry_run === false ? 'live' : 'dry'] });
+  }
+  return specs;
 }
