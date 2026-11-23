@@ -4,7 +4,7 @@
 // No DOM, no fetch, no websocket: tests/review-market-data.test.mjs runs every function in this file with node.
 import { BINANCE_SOURCE, DEFAULT_MARKET, DEFAULT_SOURCE, DEFAULT_YIELD_SYMBOLS, OKX_SOURCE, YIELD_SOURCE, MARKETS,
   aggregateCandles, barOpen, candleRequest, defaultSymbolOf, migrateSource, normalizeMarket, normalizeSymbol,
-  symbolOf } from './market-sources.mjs?v=20261123f';
+  symbolOf } from './market-sources.mjs?v=20261123g';
 
 // Binance USDTⓈ-M futures, public and CORS-open (`access-control-allow-origin: *`), so the browser talks to the
 // exchange directly: any USDT perpetual can be watched, nothing has to be imported into Jesse's database and no
@@ -526,6 +526,18 @@ export function nextTheme(mode) {
  * number of new bars — that is what keeps the picture from jumping when an earlier page lands.
  */
 export const shiftLogical = (range, added) => (range ? { from: range.from + added, to: range.to + added } : null);
+
+/**
+ * How far the visible window must move when a panel's bars are replaced (`setData` never scrolls by itself).
+ * Viewing the newest bar (`range.to` reaches the old last bar): follow the new bars, so the right edge stays on the latest
+ * candle instead of drifting back one candle per refresh (the 1m chart bug). Otherwise keep the same candles in view:
+ * `firstIndex` = where the old oldest bar sits now (-1 = trimmed off the front, `trimmed` bars were cut).
+ */
+export function barsViewShift(range, oldLen, newLen, firstIndex, trimmed = 0) {
+  if (!range || !Number.isFinite(range.to) || !Number.isFinite(range.from)) return 0;
+  if (oldLen > 0 && range.to >= oldLen - 1) return newLen - oldLen;
+  return firstIndex >= 0 ? firstIndex : -trimmed;
+}
 
 // --- Cross-market breakout badge ----------------------------------------------------------------------------------
 
