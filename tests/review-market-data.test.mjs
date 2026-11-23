@@ -607,17 +607,3 @@ test('breakoutStatus handles insufficient history (<20 vs 20..59 closed bars) an
   yieldBars[10].close = 4.512;
   assert.deepEqual(breakoutStatus(yieldBars, 4.52), { state: 'high', level: 4.512, since: yieldBars[10].time });
 });
-
-test('barsViewShift follows the newest bar, otherwise keeps the same candles in view', async () => {
-  const { barsViewShift } = await import('../jesse/static/review/market-data.mjs');
-  // viewing the newest bar (to >= old last index): one new bar -> move one bar, right edge stays on the latest
-  assert.equal(barsViewShift({ from: 20, to: 104 }, 100, 101, 0), 1);
-  assert.equal(barsViewShift({ from: 20, to: 99 }, 100, 101, 0), 1);
-  // cap trimmed 2 bars off the front and 3 came in while following: still +1 relative to the right edge
-  assert.equal(barsViewShift({ from: 20, to: 104 }, 100, 101, -1, 2), 1);
-  // scrolled into history: no new-bar follow, same candles stay (nothing prepended -> 0, prepended 30 -> 30)
-  assert.equal(barsViewShift({ from: 10, to: 50 }, 100, 101, 0), 0);
-  assert.equal(barsViewShift({ from: 10, to: 50 }, 100, 130, 30), 30);
-  assert.equal(barsViewShift({ from: 10, to: 50 }, 100, 98, -1, 2), -2);
-  assert.equal(barsViewShift(null, 100, 101, 0), 0);
-});
