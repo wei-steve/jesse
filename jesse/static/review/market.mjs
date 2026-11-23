@@ -7,50 +7,50 @@
 // yields have no push at all: CNBC's one-minute series and its quote are polled every 15 seconds.
 // The chart behaviour (range linking, price zoom, snapshots) and the overlays (the review page's display settings)
 // are reused from the review/finder modules instead of being reimplemented.
-import { t as createChart } from './lightweight-charts.mjs?v=20261123b';
-import { linkTimeRanges } from './data.mjs?v=20261123b';
-import { enablePriceZoom } from './pricezoom.mjs?v=20261123b';
-import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261123b';
-import { calculateIndicator, formingTail } from './indicators.mjs?v=20261123b';
-import { mountIndicatorEditor } from './controls.mjs?v=20261123b';
-import { legendItems } from './market-legend.mjs?v=20261123b';
+import { t as createChart } from './lightweight-charts.mjs?v=20261123c';
+import { linkTimeRanges } from './data.mjs?v=20261123c';
+import { enablePriceZoom } from './pricezoom.mjs?v=20261123c';
+import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261123c';
+import { calculateIndicator, formingTail } from './indicators.mjs?v=20261123c';
+import { mountIndicatorEditor } from './controls.mjs?v=20261123c';
+import { legendItems } from './market-legend.mjs?v=20261123c';
 import { klineStreamUrl, streamUrl, openTicker, openKlines, openMessages, okxCandleChannels, openOkxKlines,
-  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261123b';
-import { addSnapshotButton, addMaximizeButton, captureCard, openAnnotator, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261123b';
-import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, FIT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261123b';
+  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261123c';
+import { addSnapshotButton, addMaximizeButton, captureCard, openAnnotator, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261123c';
+import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, FIT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261123c';
 import { BINANCE_SOURCE, DAY_BOUNDARY_KEY, DAY_BOUNDARY_UTC8, DEEPCOIN_SOURCE, MARKETS, MARKET_SOURCES, OKX_SOURCE,
   YIELD_SOURCE, YIELD_INSTRUMENTS, DEFAULT_YIELD_SYMBOL, YIELD_POLL_RANGE, aggregateCandles, barOpen, candleRequest,
   cnbcSymbolOf, dayOffsetSeconds, exchangeOf, instrumentName, isYieldSource, marketLabel, marketsOf, mergeYieldBars,
   mergeYieldDailyClose, normalizeDayBoundary, normalizeMarket, normalizeYieldSymbol, parseCnbcBars, parseCnbcQuote,
   parseMarketCandles, restoreDayBoundary, restoreSource, sessionIndicator, sessionTail, signedPoints, sourceLabel,
-  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261123b';
+  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261123c';
 import { BINANCE_FAPI_MAX_LIMIT, BREAKOUT_DAYS, MARKET_KEYS, MARKET_TIMEFRAMES, MAX_BARS, MAX_WATCHLIST, PRODUCT_PAGE, PROXY_CANDLES,
   PROXY_TICKERS, aggregateAnswer, addToWatchlist, breakoutStatus, cnbcChartUrl, cnbcQuoteUrl, defaultSymbolFor, endTimeBefore,
   filterProducts, isBreakoutWatched, klinesUrlFor, mergeCandles, miniTickerStreamUrl, minutesOf, nextTheme, pageSizeOf, parseKlines,
   parseMiniTicker, parseOkxCandles, proxyTickerRows, removeFromWatchlist, moveWatchItem, orderTimeframes,
   resolveTheme, restoreAsideCollapsed, restoreAsideTab, restoreListMarket, restoreSelection, restoreTheme,
   restoreTimeframes, restoreWatchlist, sameWatchItem, shiftLogical, synthesizeBeijingDailyFrom8h, tickerRows,
-  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261123b';
+  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261123c';
 // Candle notes (double-click a bar): the same box, key, 「注」 markers and stored file as the factor finder; the shared
 // module is why a note written on one page shows up on the other.
 import { barLabel, barsFor, createBarNoteBox, createBookPicker, barNoteBody, barNoteKey, barNoteOf, filterNoteRows,
   noteDigest, noteIdentity, noteMarkers, noteRowsFrom, noteSummary, noteTimeText, noteWhere, rememberNote, snapshotOf
-  } from './bar-notes.mjs?v=20261123b';
+  } from './bar-notes.mjs?v=20261123c';
 // The open 备注本 (`storage/labels/<book>.jsonl`): the same notebook as the factor finder, kept in one localStorage key.
-import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261123b';
+import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261123c';
 // The owner's own Deepcoin fills (T-59): 「我的成交」 marks his 开多 / 平多 / 开空 / 平空 on the candles of any crypto
 // source. The instrument mapping, the per-candle buckets, the markers and their line under the chart are pure functions
 // in market-fills.mjs; this page owns the request and the polling.
 import { FILLS_ENDPOINT, FILLS_KEY, FILLS_NOT_CONFIGURED, FILLS_POLL_MS, FILLS_WAIT_ENDPOINT, applyFillsWait,
   bucketFills, configuredOf, fillGroupsText, fillLabelsFit, fillsHave, fillsProgressText, fillsRequest, fillsStatusLine,
   fillsStreamText, fillsWaitBackoff, fillsWaitBody, mergeFillRows, mergeMarkers, parseFills }
-  from './market-fills.mjs?v=20261123b';
+  from './market-fills.mjs?v=20261123c';
 // The 价位 marks (T-62): one small triangle / circle per order at its own average price, drawn as a series primitive so
 // a mark sits on the price instead of under the candle, and switched on / off per timeframe (1h / 4h / 1D start off).
 import { FILL_PRICES_KEY, FillPricesPrimitive, fillArrowMarkers, fillPriceMarksOn, orderMarks, orderMarksText,
-  readFillPrices, toggleFillPrices } from './fill-prices.mjs?v=20261123b';
+  readFillPrices, toggleFillPrices } from './fill-prices.mjs?v=20261123c';
 // Current-candle close countdown (T-64): sits on the price axis right below the 「实时」 label.
-import { CountdownPrimitive } from './bar-countdown.mjs?v=20261123b';
+import { CountdownPrimitive } from './bar-countdown.mjs?v=20261123c';
 // Deepcoin swap positions panel (T-70, T-72): live floating PnL in the bottom-left of the sidebar.
 import {
   PNL_MODE_KEY, readPnlMode, formatSignedPrice, POSITIONS_ENDPOINT, POSITIONS_POLL_MS, POSITIONS_TICKER_MS, aggregatePositions, createFillRefreshCoalescer, formatPositionsUpdatedText,
@@ -58,14 +58,14 @@ import {
   formatQty, formatSignedPct, formatSignedUsdt, mergeDeepcoinSubscriptionSymbols, positionBase,
   positionsNeedingTickerFallback, summarizePositions, newestPosition, closeNewestConfirmText, closeNewestReason,
   POSITIONS_WAIT_ENDPOINT, isNewerPositions, positionsWaitBackoff, positionsWaitBody, readPositionsWait,
-} from './market-positions.mjs?v=20261123b';
+} from './market-positions.mjs?v=20261123c';
 // Trade signal panel (T-73): right-column card below positions; relays intents via Jesse backend.
 import {
   TRADE_CLOCK_SYNC_MS, TRADE_DEBOUNCE_MS, TRADE_DEFAULT_MAX_QTY, TRADE_DEFAULT_QTY, TRADE_ENDPOINTS,
   TRADE_HEALTH_POLL_MS, TRADE_KEYS, TRADE_LOCK_MS, TRADE_SYMBOL, TRADE_TTL_MS,
   buildIntentBody, calcClockOffset, computeTradeButtonStates, tradeShortcutAction, ratioQty, restoreTradePanel, TRADE_BALANCE_ENDPOINT, TRADE_BALANCE_POLL_MS, TRADE_PANEL_KEY, createDebouncer, describeHealthState, effectiveReceiptState, evaluateTradeGate,
   formatTradeStatusText, parseMaxPositions, positionQtyString, loadPendingSignals, removePendingSignal, savePendingSignal, stepQty, validateTradeQty,
-} from './market-trade.mjs?v=20261123b';
+} from './market-trade.mjs?v=20261123c';
 // 条件单 (C5, phase 1: fixed-price orders, rehearsal only): pure helpers; the server owns every rule and engine.
 import {
   COND_ACTIONS, COND_CANCEL_CONFIRM_MS, COND_DEFAULT_HOURS, COND_ENDPOINTS, COND_LOCKED_NOTE, COND_PREVIEW_MS, COND_PRICE_STEPS,
@@ -74,7 +74,7 @@ import {
   condOrderView, condPreviewText, condRefusalText, countActiveCondOrders, mergeCondEvents, parseCondPrice, sortCondOrders,
   stepCondPrice, validateCondForm, hitTestLine, isTap, condIndicatorLineId, condLineSpecs, condLocalTarget, COND_HIT_RADIUS_DESKTOP, COND_HIT_RADIUS_TOUCH,
   COND_DRAG_MIN_PX, dragOffset, dragTarget, dragDirection, dragLabel,
-} from './market-cond.mjs?v=20261123b';
+} from './market-cond.mjs?v=20261123c';
 
 const $ = id => document.getElementById(id);
 const UP = '#16a082', DOWN = '#dd6070', SCALE_WIDTH = window.matchMedia?.('(max-width: 700px)').matches ? 54 : 72; // phone: the 72 px minimum left blank space beside the labels
@@ -3795,7 +3795,7 @@ function paintPositionCloseButtons() {
 }
 
 // 平最新仓: the newest BTCUSDT position (only that symbol can be closed here), closed through closeOnePosition, the very
-// same path as the row's own 平仓 button. Only the confirm dialog's OK sends anything; nothing is ever sent by itself.
+// same path as the row's own 平仓 button. Sent only by a click / Shift+A, never by itself.
 function paintCloseNewestButton() {
   const btn = $('close-newest');
   if (!btn) return;
@@ -3803,21 +3803,18 @@ function paintCloseNewestButton() {
   const locked = newest && Number(tradeLocks[positionLockKey(newest)] || 0) > Date.now();
   const reason = closeNewestReason(newest, positionCloseDisabled, locked);
   btn.disabled = Boolean(reason);
-  btn.title = reason || '平掉最近开出来的那一笔持仓（快捷键 Shift+A，会先弹确认框）';
+  btn.title = reason || '平掉最近开出来的那一笔持仓（快捷键 Shift+A，直接平，不再确认）';
   btn.textContent = '平最新仓 (Shift+A)';
   const note = $('close-newest-note');
   if (note) { note.textContent = reason; note.hidden = !reason; }
 }
 
-let closeNewestAsking = false;
+// Owner's rule (2026-11-23): no confirm dialog, the click / Shift+A closes the newest position at once. The only guards
+// left are the button's own gates (no position, 「实盘下单」 off, a close just sent) and the receiver's own checks.
 function closeNewestPosition() {
-  if (closeNewestAsking) return;
   const row = newestPosition(positionRows.filter(r => r.symbol === TRADE_SYMBOL));
   if (!row || positionCloseDisabled) return;
-  closeNewestAsking = true;
-  let ok = false;
-  try { ok = window.confirm(closeNewestConfirmText(row, Date.now())); } finally { closeNewestAsking = false; }
-  if (ok) closeOnePosition(row);
+  closeOnePosition(row);
 }
 
 function closeOnePosition(row) {
@@ -4301,7 +4298,7 @@ function bindTradePanel() {
     lockTradeButton('close_all');
     sendTradeSignal('close_all');
   };
-  // 平最新仓 (also Shift+A): asks for confirmation inside, only the confirm sends anything.
+  // 平最新仓 (also Shift+A): closes straight away, no confirm.
   $('close-newest').onclick = closeNewestPosition;
   // Shift+Q / W / E = the 全平 / 做多 / 做空 buttons, with exactly the button's own gates (a dimmed or locked button
   // ignores the key), plus the owner's rule: only while this page is the focused, visible window AND 「实盘下单」 is on.
@@ -4310,7 +4307,7 @@ function bindTradePanel() {
     const action = tradeShortcutAction(event);
     if (!action) return;
     if (action === 'close_newest') {
-      // Only presses the button: its handler still asks for confirmation (a modal confirm cannot be re-opened on top).
+      // Presses the button (no confirm dialog by the owner's rule).
       const newestBtn = $('close-newest');
       if (!newestBtn || !document.hasFocus() || document.visibilityState !== 'visible') return;
       event.preventDefault();
