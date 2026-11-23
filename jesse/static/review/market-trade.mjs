@@ -484,7 +484,7 @@ export function effectiveReceiptState(receipt) {
 }
 
 
-// ---- Ratio panel (全量 / 半量) ---------------------------------------------------------------------------------
+// ---- Ratio panel (全量 / 半量 / 1/3量) ---------------------------------------------------------------------------------
 export const TRADE_PANEL_KEY = 'jesse.market.trade.panel.v1';
 export const TRADE_BALANCE_ENDPOINT = '/review/market/balance';
 export const TRADE_BALANCE_POLL_MS = 15000;
@@ -493,14 +493,14 @@ const RATIO_UNIT_SCALED = 100 * 1_000_000;
 
 /**
  * Quantity for the ratio panel from the wallet balance `bal` (floating P&L excluded by the caller's choice of field).
- * full = floor(bal / 100) * 0.01; half = floor(bal / 200) * 0.01, so 3080 -> 0.30 / 0.15 and 3735.93 -> 0.37 / 0.18.
+ * full = floor(bal / 100) * 0.01; half = floor(bal / 200) * 0.01; third = floor(bal / 300) * 0.01, so 3080 -> 0.30 / 0.15 and 3735.93 -> 0.37 / 0.18.
  * Integer arithmetic on the scaled decimal: no float drift, never rounds up. Returns '' when no valid balance
  * or the result is below the 0.001 minimum.
  */
 export function ratioQty(balance, mode) {
   const scaled = parseDecimalScaled(balance);
   if (scaled === null) return '';
-  const divisor = mode === 'half' ? 2 * RATIO_UNIT_SCALED : RATIO_UNIT_SCALED;
+  const divisor = (mode === 'half' ? 2 : mode === 'third' ? 3 : 1) * RATIO_UNIT_SCALED;
   const hundredths = Math.floor(scaled / divisor);
   if (hundredths < 1) return '';
   return formatScaledDecimal(hundredths * 10_000);
@@ -516,10 +516,10 @@ export function restoreTradePanel(storage) {
 }
 
 
-export const TRADE_SHORTCUTS = { KeyQ: 'close_all', KeyW: 'long', KeyE: 'short', KeyS: 'half', KeyD: 'full', KeyA: 'close_newest' };
+export const TRADE_SHORTCUTS = { KeyQ: 'close_all', KeyW: 'long', KeyE: 'short', KeyS: 'third', KeyD: 'half', KeyF: 'full', KeyA: 'close_newest' };
 
 /**
- * Owner's shortcuts: Shift+Q = 全平, Shift+W = 做多, Shift+E = 做空, Shift+S = 半量, Shift+A = 平最新仓 (only presses its button, which asks to confirm), Shift+D = 全量 (the last two only set the quantity). Returns the action for a bare Shift+<key> that is
+ * Owner's shortcuts: Shift+Q = 全平, Shift+W = 做多, Shift+E = 做空, Shift+S = 1/3量, Shift+D = 半量, Shift+F = 全量 (these three only set the quantity), Shift+A = 平最新仓 (closes at once, no confirm). Returns the action for a bare Shift+<key> that is
  * not auto-repeat and not typed into a field (typing a capital letter in the quantity / limit / note boxes must never
  * trade), else null.
  */
