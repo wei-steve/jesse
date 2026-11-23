@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   positionsSignature, positionsChanged, createBurstRefresher, signalActionLabel, signalBannerView,
-} from '../jesse/static/review/market-positions.mjs?v=20261123a';
+} from '../jesse/static/review/market-positions.mjs?v=20261123b';
 
 // Fake clock: timers fire only when advance() is called; `load` may be async.
 function fakeEnv() {
