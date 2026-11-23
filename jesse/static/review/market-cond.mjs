@@ -2,9 +2,9 @@
 // No DOM, no fetch: tests/review-market-cond.test.mjs runs every function here directly with node.
 // The server (jesse/services/cond_model.py) owns every rule and answers with Chinese messages; the checks here only
 // catch typos before a request goes out, so a rule changed on the server never needs a matching change here to stay safe.
-import { validateTradeQty } from './market-trade.mjs?v=20261122d';
-import { tailBars } from './indicators.mjs?v=20261122d';
-import { validateIndicator } from './settings.mjs?v=20261122d';
+import { validateTradeQty } from './market-trade.mjs?v=20261122e';
+import { tailBars } from './indicators.mjs?v=20261122e';
+import { validateIndicator } from './settings.mjs?v=20261122e';
 
 export const COND_ENDPOINTS = {
   list: '/review/market/cond/list',
@@ -487,6 +487,45 @@ export function hitTestLine(clickY, lines, { radiusPx = COND_HIT_RADIUS_DESKTOP 
 /** True when a press-and-release is a plain tap: quick, nearly still, one finger. */
 export function isTap({ downMs, upMs, dx = 0, dy = 0, pointers = 1 }) {
   return pointers <= 1 && upMs - downMs <= COND_TAP_MAX_MS && Math.hypot(dx, dy) <= COND_TAP_MAX_MOVE_PX;
+}
+
+// ---- Phase 3: dragging the selected line to set the offset -----------------------------------------------------------
+export const COND_DRAG_MIN_PX = 4; // a press that moves less than this is a plain click, not a drag
+
+/**
+ * The 上浮 / 下浮 offset a drag implies: dragging above the line's value = above, below = below, as an absolute price gap
+ * rounded to `step` (0.1). A gap that rounds to zero means 触碰. `value` is the string the offset input takes ('25.0').
+ */
+export function dragOffset({ lineValue, dragPrice, step = 0.1 }) {
+  const line = Number(lineValue), drag = Number(dragPrice);
+  if (!Number.isFinite(line) || !Number.isFinite(drag) || !(step > 0)) return { mode: 'touch', value: '' };
+  const diff = drag - line;
+  const units = Math.round(Math.abs(diff) / step);
+  if (units === 0) return { mode: 'touch', value: '' };
+  const decimals = Math.max(0, Math.ceil(-Math.log10(step) - 1e-9));
+  return { mode: diff > 0 ? 'above' : 'below', value: (units * step).toFixed(decimals) };
+}
+
+/** The trigger price an offset gives (the line value itself for 触碰). */
+export function dragTarget({ lineValue, mode, value }) {
+  const line = Number(lineValue), gap = Number(value);
+  if (mode === 'above') return line + gap;
+  if (mode === 'below') return line - gap;
+  return line;
+}
+
+/** 上穿 when the trigger sits above the live price, 下穿 below it; null when equal or there is no live price. */
+export function dragDirection({ livePrice, target }) {
+  const live = Number(livePrice), goal = Number(target);
+  if (livePrice === null || livePrice === undefined || !Number.isFinite(live) || !Number.isFinite(goal)) return null;
+  return goal > live ? 'up' : goal < live ? 'down' : null;
+}
+
+/** The floating label of the drag line: 「SMA7 +25.0」 / 「SMA7 -12.5」 / 「SMA7 触碰」. */
+export function dragLabel({ label, mode, value }) {
+  if (mode === 'above') return `${label} +${value}`;
+  if (mode === 'below') return `${label} -${value}`;
+  return `${label} 触碰`;
 }
 
 // ---- Phase 3: trigger lines on the chart ----------------------------------------------------------------------------

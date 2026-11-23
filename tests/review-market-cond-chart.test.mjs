@@ -2,8 +2,34 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   hitTestLine, isTap, COND_HIT_RADIUS_DESKTOP, COND_HIT_RADIUS_TOUCH, COND_LINE_COLORS, condIndicatorLineId, condLineSpecs,
-  condLineTitle, condLocalTarget, indicatorLineChoices,
-} from '../jesse/static/review/market-cond.mjs?v=20261122c';
+  condLineTitle, condLocalTarget, indicatorLineChoices, dragOffset, dragTarget, dragDirection, dragLabel,
+} from '../jesse/static/review/market-cond.mjs?v=20261122e';
+
+test('dragOffset: above, below, zero and rounding to 0.1', () => {
+  assert.deepEqual(dragOffset({ lineValue: 100, dragPrice: 125 }), { mode: 'above', value: '25.0' });
+  assert.deepEqual(dragOffset({ lineValue: 100, dragPrice: 87.5 }), { mode: 'below', value: '12.5' });
+  assert.deepEqual(dragOffset({ lineValue: 100, dragPrice: 100 }), { mode: 'touch', value: '' });
+  assert.equal(dragOffset({ lineValue: 100, dragPrice: 100.04 }).mode, 'touch'); // rounds to 0.0
+  assert.deepEqual(dragOffset({ lineValue: 100, dragPrice: 100.06 }), { mode: 'above', value: '0.1' });
+  assert.deepEqual(dragOffset({ lineValue: 100, dragPrice: 93.26 }), { mode: 'below', value: '6.7' });
+  assert.equal(dragOffset({ lineValue: NaN, dragPrice: 1 }).mode, 'touch');
+});
+
+test('dragTarget and dragLabel', () => {
+  assert.equal(dragTarget({ lineValue: 100, mode: 'above', value: '25.0' }), 125);
+  assert.equal(dragTarget({ lineValue: 100, mode: 'below', value: '12.5' }), 87.5);
+  assert.equal(dragTarget({ lineValue: 100, mode: 'touch', value: '' }), 100);
+  assert.equal(dragLabel({ label: 'SMA7', mode: 'above', value: '25.0' }), 'SMA7 +25.0');
+  assert.equal(dragLabel({ label: 'SMA7', mode: 'below', value: '12.5' }), 'SMA7 -12.5');
+});
+
+test('dragDirection: trigger above live = up, below = down, equal or no live price = null', () => {
+  assert.equal(dragDirection({ livePrice: 100, target: 110 }), 'up');
+  assert.equal(dragDirection({ livePrice: 100, target: 90 }), 'down');
+  assert.equal(dragDirection({ livePrice: 100, target: 100 }), null);
+  assert.equal(dragDirection({ livePrice: null, target: 100 }), null);
+  assert.equal(dragDirection({ livePrice: undefined, target: 100 }), null);
+});
 
 const lines = [{ key: 'a', label: 'EMA20', y: 100 }, { key: 'b', label: 'EMA60', y: 110 }, { key: 'c', label: 'BOLL 上轨', y: 300 }];
 

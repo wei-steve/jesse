@@ -7,63 +7,63 @@
 // yields have no push at all: CNBC's one-minute series and its quote are polled every 15 seconds.
 // The chart behaviour (range linking, price zoom, snapshots) and the overlays (the review page's display settings)
 // are reused from the review/finder modules instead of being reimplemented.
-import { t as createChart } from './lightweight-charts.mjs?v=20261122d';
-import { linkTimeRanges } from './data.mjs?v=20261122d';
-import { enablePriceZoom } from './pricezoom.mjs?v=20261122d';
-import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261122d';
-import { calculateIndicator, formingTail } from './indicators.mjs?v=20261122d';
-import { mountIndicatorEditor } from './controls.mjs?v=20261122d';
-import { legendItems } from './market-legend.mjs?v=20261122d';
+import { t as createChart } from './lightweight-charts.mjs?v=20261122e';
+import { linkTimeRanges } from './data.mjs?v=20261122e';
+import { enablePriceZoom } from './pricezoom.mjs?v=20261122e';
+import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261122e';
+import { calculateIndicator, formingTail } from './indicators.mjs?v=20261122e';
+import { mountIndicatorEditor } from './controls.mjs?v=20261122e';
+import { legendItems } from './market-legend.mjs?v=20261122e';
 import { klineStreamUrl, streamUrl, openTicker, openKlines, openMessages, okxCandleChannels, openOkxKlines,
-  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261122d';
-import { addSnapshotButton, addMaximizeButton, captureCard, openAnnotator, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261122d';
-import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, FIT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261122d';
+  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261122e';
+import { addSnapshotButton, addMaximizeButton, captureCard, openAnnotator, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261122e';
+import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, FIT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261122e';
 import { BINANCE_SOURCE, DAY_BOUNDARY_KEY, DAY_BOUNDARY_UTC8, DEEPCOIN_SOURCE, MARKETS, MARKET_SOURCES, OKX_SOURCE,
   YIELD_SOURCE, YIELD_INSTRUMENTS, DEFAULT_YIELD_SYMBOL, YIELD_POLL_RANGE, aggregateCandles, barOpen, candleRequest,
   cnbcSymbolOf, dayOffsetSeconds, exchangeOf, instrumentName, isYieldSource, marketLabel, marketsOf, mergeYieldBars,
   mergeYieldDailyClose, normalizeDayBoundary, normalizeMarket, normalizeYieldSymbol, parseCnbcBars, parseCnbcQuote,
   parseMarketCandles, restoreDayBoundary, restoreSource, sessionIndicator, sessionTail, signedPoints, sourceLabel,
-  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261122d';
+  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261122e';
 import { BINANCE_FAPI_MAX_LIMIT, BREAKOUT_DAYS, MARKET_KEYS, MARKET_TIMEFRAMES, MAX_BARS, MAX_WATCHLIST, PRODUCT_PAGE, PROXY_CANDLES,
   PROXY_TICKERS, aggregateAnswer, addToWatchlist, breakoutStatus, cnbcChartUrl, cnbcQuoteUrl, defaultSymbolFor, endTimeBefore,
   filterProducts, isBreakoutWatched, klinesUrlFor, mergeCandles, miniTickerStreamUrl, minutesOf, nextTheme, pageSizeOf, parseKlines,
   parseMiniTicker, parseOkxCandles, proxyTickerRows, removeFromWatchlist, moveWatchItem, orderTimeframes,
   resolveTheme, restoreAsideCollapsed, restoreAsideTab, restoreListMarket, restoreSelection, restoreTheme,
   restoreTimeframes, restoreWatchlist, sameWatchItem, shiftLogical, synthesizeBeijingDailyFrom8h, tickerRows,
-  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261122d';
+  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261122e';
 // Candle notes (double-click a bar): the same box, key, 「注」 markers and stored file as the factor finder; the shared
 // module is why a note written on one page shows up on the other.
 import { barLabel, barsFor, createBarNoteBox, createBookPicker, barNoteBody, barNoteKey, barNoteOf, filterNoteRows,
   noteDigest, noteIdentity, noteMarkers, noteRowsFrom, noteSummary, noteTimeText, noteWhere, rememberNote, snapshotOf
-  } from './bar-notes.mjs?v=20261122d';
+  } from './bar-notes.mjs?v=20261122e';
 // The open 备注本 (`storage/labels/<book>.jsonl`): the same notebook as the factor finder, kept in one localStorage key.
-import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261122d';
+import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261122e';
 // The owner's own Deepcoin fills (T-59): 「我的成交」 marks his 开多 / 平多 / 开空 / 平空 on the candles of any crypto
 // source. The instrument mapping, the per-candle buckets, the markers and their line under the chart are pure functions
 // in market-fills.mjs; this page owns the request and the polling.
 import { FILLS_ENDPOINT, FILLS_KEY, FILLS_NOT_CONFIGURED, FILLS_POLL_MS, FILLS_WAIT_ENDPOINT, applyFillsWait,
   bucketFills, configuredOf, fillGroupsText, fillLabelsFit, fillsHave, fillsProgressText, fillsRequest, fillsStatusLine,
   fillsStreamText, fillsWaitBackoff, fillsWaitBody, mergeFillRows, mergeMarkers, parseFills }
-  from './market-fills.mjs?v=20261122d';
+  from './market-fills.mjs?v=20261122e';
 // The 价位 marks (T-62): one small triangle / circle per order at its own average price, drawn as a series primitive so
 // a mark sits on the price instead of under the candle, and switched on / off per timeframe (1h / 4h / 1D start off).
 import { FILL_PRICES_KEY, FillPricesPrimitive, fillArrowMarkers, fillPriceMarksOn, orderMarks, orderMarksText,
-  readFillPrices, toggleFillPrices } from './fill-prices.mjs?v=20261122d';
+  readFillPrices, toggleFillPrices } from './fill-prices.mjs?v=20261122e';
 // Current-candle close countdown (T-64): sits on the price axis right below the 「实时」 label.
-import { CountdownPrimitive } from './bar-countdown.mjs?v=20261122d';
+import { CountdownPrimitive } from './bar-countdown.mjs?v=20261122e';
 // Deepcoin swap positions panel (T-70, T-72): live floating PnL in the bottom-left of the sidebar.
 import {
   PNL_MODE_KEY, readPnlMode, formatSignedPrice, POSITIONS_ENDPOINT, POSITIONS_POLL_MS, POSITIONS_TICKER_MS, aggregatePositions, createFillRefreshCoalescer, formatPositionsUpdatedText,
   formatQty, formatSignedPct, formatSignedUsdt, mergeDeepcoinSubscriptionSymbols, positionBase,
   positionsNeedingTickerFallback, summarizePositions,
-} from './market-positions.mjs?v=20261122d';
+} from './market-positions.mjs?v=20261122e';
 // Trade signal panel (T-73): right-column card below positions; relays intents via Jesse backend.
 import {
   TRADE_CLOCK_SYNC_MS, TRADE_DEBOUNCE_MS, TRADE_DEFAULT_MAX_QTY, TRADE_DEFAULT_QTY, TRADE_ENDPOINTS,
   TRADE_HEALTH_POLL_MS, TRADE_KEYS, TRADE_LOCK_MS, TRADE_SYMBOL, TRADE_TTL_MS,
   buildIntentBody, calcClockOffset, computeTradeButtonStates, tradeShortcutAction, ratioQty, restoreTradePanel, TRADE_BALANCE_ENDPOINT, TRADE_BALANCE_POLL_MS, TRADE_PANEL_KEY, createDebouncer, describeHealthState, effectiveReceiptState, evaluateTradeGate,
   formatTradeStatusText, parseMaxPositions, positionQtyString, loadPendingSignals, removePendingSignal, savePendingSignal, stepQty, validateTradeQty,
-} from './market-trade.mjs?v=20261122d';
+} from './market-trade.mjs?v=20261122e';
 // 条件单 (C5, phase 1: fixed-price orders, rehearsal only): pure helpers; the server owns every rule and engine.
 import {
   COND_ACTIONS, COND_CANCEL_CONFIRM_MS, COND_DEFAULT_HOURS, COND_ENDPOINTS, COND_PHASE_NOTE, COND_PREVIEW_MS, COND_PRICE_STEPS,
@@ -71,7 +71,8 @@ import {
   condIndicatorTimeframes, buildCondCondition, buildCondCreateBody, condDirectionFor, condEngineNotice, condEventNotice,
   condOrderView, condPreviewText, condRefusalText, countActiveCondOrders, mergeCondEvents, parseCondPrice, sortCondOrders,
   stepCondPrice, validateCondForm, hitTestLine, isTap, condIndicatorLineId, condLineSpecs, condLocalTarget, COND_HIT_RADIUS_DESKTOP, COND_HIT_RADIUS_TOUCH,
-} from './market-cond.mjs?v=20261122d';
+  COND_DRAG_MIN_PX, dragOffset, dragTarget, dragDirection, dragLabel,
+} from './market-cond.mjs?v=20261122e';
 
 const $ = id => document.getElementById(id);
 const UP = '#16a082', DOWN = '#dd6070', SCALE_WIDTH = window.matchMedia?.('(max-width: 700px)').matches ? 54 : 72; // phone: the 72 px minimum left blank space beside the labels
@@ -3098,9 +3099,12 @@ async function openCondDialog(prefill = {}) {
     ? choices.find(item => item.id === prefill.line && !item.disabled) : null;
   condForm = { kind: wantLine ? 'indicator' : 'price', direction: wantLine ? prefill.direction ?? null : null, directionPinned: Boolean(wantLine && prefill.direction), action: prefill.action ?? 'long', qtyMode: 'fixed', clientId: '',
     choices, line: wantLine?.id ?? choices.find(item => !item.disabled)?.id ?? '', offsetMode: 'touch', offsetUnit: 'pct' };
+  // A dragged line brings its own offset (absolute price gap); the fields stay editable in the dialog.
+  const dragged = wantLine && (prefill.offsetMode === 'above' || prefill.offsetMode === 'below') && prefill.offsetUnit === 'abs' && prefill.offsetValue;
+  if (dragged) { condForm.offsetMode = prefill.offsetMode; condForm.offsetUnit = 'abs'; }
   const wantTf = wantLine && condIndicatorTimeframes(null).includes(prefill.timeframe) ? prefill.timeframe : null;
   paintCondIndicatorOptions(choices, wantTf ?? defaultIndicatorTimeframe((pointerPanel ?? panels.find(panel => !panel.empty))?.tf, shownTfs));
-  $('cond-offset').value = '';
+  $('cond-offset').value = dragged ? String(prefill.offsetValue) : '';
   $('cond-price').value = '';
   $('cond-qty').value = tradeQty || TRADE_DEFAULT_QTY;
   $('cond-hours').value = String(COND_DEFAULT_HOURS);
@@ -3292,14 +3296,114 @@ function showCondLineMenu(panel, host, point, target) {
   menu.style.top = `${Math.max(4, Math.min(point.y + 10, box.height - height - 4))}px`;
 }
 
+/**
+ * Drag the selected (bold) line up / down to set an 上浮 / 下浮 gap. Only a press within the hit radius of the selected
+ * line while its menu is showing arms it; any other press is left entirely to the chart. While armed the chart's own
+ * scroll / scale are switched off (original values restored by `finish`, on every exit path) so the press cannot pan it.
+ * Moving under COND_DRAG_MIN_PX is a plain click: nothing is changed and the chart's click handling runs as before.
+ */
+function createLineDrag(panel, host, onDragEnd) {
+  let st = null; // {pointerId, startY, target, touch, dragging, saved, priceLine, result, listeners}
+  const rowY = event => event.clientY - host.getBoundingClientRect().top;
+
+  function finish(openDialog) {
+    const s = st;
+    if (!s) return;
+    st = null;
+    try {
+      for (const [type, fn, opts] of s.listeners) window.removeEventListener(type, fn, opts);
+      host.removeEventListener('touchmove', preventTouchScroll);
+      host.style.touchAction = s.savedTouchAction;
+      try { host.releasePointerCapture?.(s.pointerId); } catch { /* not captured */ }
+    } finally {
+      try { panel.chart.applyOptions(s.saved); } catch { /* chart rebuilt: its options are fresh anyway */ }
+      if (s.priceLine) { try { panel.series.removePriceLine(s.priceLine); } catch { /* chart rebuilt */ } }
+    }
+    if (s.dragging) onDragEnd();
+    if (openDialog && s.dragging && s.result) {
+      const { mode, value, target } = s.result;
+      closeCondLineMenu(true); // the line stays bold while the dialog is open
+      openCondDialog({ kind: 'indicator', line: s.target.key, timeframe: panel.tf, offsetMode: mode, offsetUnit: 'abs', offsetValue: value,
+        direction: dragDirection({ livePrice, target }) });
+    }
+  }
+  const preventTouchScroll = event => { if (event.cancelable) event.preventDefault(); };
+
+  function onMove(event) {
+    const s = st;
+    if (!s || event.pointerId !== s.pointerId) return;
+    try {
+      const y = rowY(event);
+      if (!s.dragging) {
+        if (Math.abs(y - s.startY) < COND_DRAG_MIN_PX) return;
+        s.dragging = true;
+      }
+      if (event.cancelable) event.preventDefault();
+      const dragPrice = panel.series.coordinateToPrice(y);
+      if (!Number.isFinite(dragPrice)) return;
+      const { mode, value } = dragOffset({ lineValue: s.target.value, dragPrice });
+      const target = dragTarget({ lineValue: s.target.value, mode, value });
+      s.result = { mode, value, target };
+      const options = { price: target, color: '#f08c00', lineWidth: 1, lineStyle: 2, axisLabelVisible: true,
+        title: dragLabel({ label: s.target.label, mode, value }) };
+      if (s.priceLine) s.priceLine.applyOptions(options);
+      else s.priceLine = panel.series.createPriceLine(options);
+    } catch { finish(false); }
+  }
+  const onUp = event => { if (st && event.pointerId === st.pointerId) finish(true); };
+  const onCancel = event => { if (st && event.pointerId === st.pointerId) finish(false); };
+  const onKey = event => { if (event.key === 'Escape' && st) finish(false); };
+
+  return {
+    active: () => Boolean(st),
+    cancel: () => finish(false),
+    /** Arm on a press near the selected line; returns whether it did (then the caller must not close the menu). */
+    tryArm(event) {
+      if (st || !condLineMenu || condSelectedLine?.panel !== panel || event.isPrimary === false) return false;
+      if (event.pointerType === 'mouse' && event.button !== 0) return false;
+      if (!tokenOf() || !indicatorSourceCheck({ source, market, symbol }).ok) return false;
+      const touch = event.pointerType === 'touch';
+      const target = condLineTargets(panel).find(item => item.series === condSelectedLine.series);
+      if (!target) return false;
+      const hit = hitTestLine(rowY(event), [target], { radiusPx: touch ? COND_HIT_RADIUS_TOUCH : COND_HIT_RADIUS_DESKTOP });
+      if (!hit) return false;
+      let saved;
+      try {
+        const current = panel.chart.options();
+        saved = { handleScroll: current.handleScroll, handleScale: current.handleScale };
+      } catch { return false; }
+      st = { pointerId: event.pointerId, startY: rowY(event), target, touch, dragging: false, saved, priceLine: null, result: null,
+        savedTouchAction: host.style.touchAction, listeners: [] };
+      const listeners = [['pointermove', onMove, { capture: true, passive: false }], ['pointerup', onUp, { capture: true }],
+        ['pointercancel', onCancel, { capture: true }], ['keydown', onKey, { capture: true }], ['blur', () => finish(false), {}]];
+      try {
+        for (const [type, fn, opts] of listeners) window.addEventListener(type, fn, opts);
+        st.listeners = listeners;
+        panel.chart.applyOptions({ handleScroll: false, handleScale: false });
+        // Keep the page from scrolling under a finger that drags the line.
+        host.style.touchAction = 'none';
+        host.addEventListener('touchmove', preventTouchScroll, { passive: false });
+      } catch { finish(false); return false; }
+      return true;
+    },
+  };
+}
+
 // A click on a chart (lightweight-charts' own subscribeClick, so dragging, the crosshair and 双击写备注 are untouched):
 // when it lands on an indicator line of the Deepcoin BTC perpetual, offer to set an order on that line; anywhere else it
 // does nothing. A touch must be a real tap (see isTap) so a drag or pinch never opens the menu.
 function bindCondLineClick(panel, host) {
   const gesture = { type: 'mouse', downMs: 0, x: 0, y: 0, dx: 0, dy: 0, pointers: 0, maxPointers: 0 };
+  let suppressClickUntil = 0; // the chart's own click that follows a finished drag must not re-open the menu
+  const drag = createLineDrag(panel, host, () => { suppressClickUntil = performance.now() + 400; });
   host.addEventListener('pointerdown', event => {
     if (event.target.closest?.('.cond-line-menu')) return; // pressing the menu itself must not close it
-    if (gesture.pointers === 0) Object.assign(gesture, { type: event.pointerType, downMs: performance.now(), x: event.clientX, y: event.clientY, dx: 0, dy: 0, maxPointers: 0 });
+    if (drag.active()) { drag.cancel(); return; } // a second finger / button while dragging: abandon the drag
+    if (gesture.pointers === 0 && drag.tryArm(event)) { // pressed on the selected, bold line: a possible drag, the menu stays
+      Object.assign(gesture, { type: event.pointerType, downMs: performance.now(), x: event.clientX, y: event.clientY, dx: 0, dy: 0, maxPointers: 1, pointers: 1 });
+      return;
+    }
+    if (gesture.pointers === 0)Object.assign(gesture, { type: event.pointerType, downMs: performance.now(), x: event.clientX, y: event.clientY, dx: 0, dy: 0, maxPointers: 0 });
     gesture.pointers += 1;
     gesture.maxPointers = Math.max(gesture.maxPointers, gesture.pointers);
     closeCondLineMenu();
@@ -3313,6 +3417,7 @@ function bindCondLineClick(panel, host) {
   host.addEventListener('pointercancel', release, { capture: true, passive: true });
   panel.chart.subscribeClick(param => {
     if (!param?.point || !tokenOf() || !indicatorSourceCheck({ source, market, symbol }).ok) return;
+    if (performance.now() < suppressClickUntil) return;
     const touch = gesture.type === 'touch';
     if (touch && !isTap({ downMs: gesture.downMs, upMs: performance.now(), dx: gesture.dx, dy: gesture.dy, pointers: gesture.maxPointers })) return;
     const hit = hitTestLine(param.point.y, condLineTargets(panel), { radiusPx: touch ? COND_HIT_RADIUS_TOUCH : COND_HIT_RADIUS_DESKTOP });
