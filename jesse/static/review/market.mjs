@@ -7,64 +7,65 @@
 // yields have no push at all: CNBC's one-minute series and its quote are polled every 15 seconds.
 // The chart behaviour (range linking, price zoom, snapshots) and the overlays (the review page's display settings)
 // are reused from the review/finder modules instead of being reimplemented.
-import { t as createChart } from './lightweight-charts.mjs?v=20261122g';
-import { linkTimeRanges } from './data.mjs?v=20261122g';
-import { enablePriceZoom } from './pricezoom.mjs?v=20261122g';
-import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261122g';
-import { calculateIndicator, formingTail } from './indicators.mjs?v=20261122g';
-import { mountIndicatorEditor } from './controls.mjs?v=20261122g';
-import { legendItems } from './market-legend.mjs?v=20261122g';
+import { t as createChart } from './lightweight-charts.mjs?v=20261122h';
+import { linkTimeRanges } from './data.mjs?v=20261122h';
+import { enablePriceZoom } from './pricezoom.mjs?v=20261122h';
+import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261122h';
+import { calculateIndicator, formingTail } from './indicators.mjs?v=20261122h';
+import { mountIndicatorEditor } from './controls.mjs?v=20261122h';
+import { legendItems } from './market-legend.mjs?v=20261122h';
 import { klineStreamUrl, streamUrl, openTicker, openKlines, openMessages, okxCandleChannels, openOkxKlines,
-  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261122g';
-import { addSnapshotButton, addMaximizeButton, captureCard, openAnnotator, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261122g';
-import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, FIT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261122g';
+  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261122h';
+import { addSnapshotButton, addMaximizeButton, captureCard, openAnnotator, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261122h';
+import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, FIT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261122h';
 import { BINANCE_SOURCE, DAY_BOUNDARY_KEY, DAY_BOUNDARY_UTC8, DEEPCOIN_SOURCE, MARKETS, MARKET_SOURCES, OKX_SOURCE,
   YIELD_SOURCE, YIELD_INSTRUMENTS, DEFAULT_YIELD_SYMBOL, YIELD_POLL_RANGE, aggregateCandles, barOpen, candleRequest,
   cnbcSymbolOf, dayOffsetSeconds, exchangeOf, instrumentName, isYieldSource, marketLabel, marketsOf, mergeYieldBars,
   mergeYieldDailyClose, normalizeDayBoundary, normalizeMarket, normalizeYieldSymbol, parseCnbcBars, parseCnbcQuote,
   parseMarketCandles, restoreDayBoundary, restoreSource, sessionIndicator, sessionTail, signedPoints, sourceLabel,
-  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261122g';
+  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261122h';
 import { BINANCE_FAPI_MAX_LIMIT, BREAKOUT_DAYS, MARKET_KEYS, MARKET_TIMEFRAMES, MAX_BARS, MAX_WATCHLIST, PRODUCT_PAGE, PROXY_CANDLES,
   PROXY_TICKERS, aggregateAnswer, addToWatchlist, breakoutStatus, cnbcChartUrl, cnbcQuoteUrl, defaultSymbolFor, endTimeBefore,
   filterProducts, isBreakoutWatched, klinesUrlFor, mergeCandles, miniTickerStreamUrl, minutesOf, nextTheme, pageSizeOf, parseKlines,
   parseMiniTicker, parseOkxCandles, proxyTickerRows, removeFromWatchlist, moveWatchItem, orderTimeframes,
   resolveTheme, restoreAsideCollapsed, restoreAsideTab, restoreListMarket, restoreSelection, restoreTheme,
   restoreTimeframes, restoreWatchlist, sameWatchItem, shiftLogical, synthesizeBeijingDailyFrom8h, tickerRows,
-  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261122g';
+  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261122h';
 // Candle notes (double-click a bar): the same box, key, 「注」 markers and stored file as the factor finder; the shared
 // module is why a note written on one page shows up on the other.
 import { barLabel, barsFor, createBarNoteBox, createBookPicker, barNoteBody, barNoteKey, barNoteOf, filterNoteRows,
   noteDigest, noteIdentity, noteMarkers, noteRowsFrom, noteSummary, noteTimeText, noteWhere, rememberNote, snapshotOf
-  } from './bar-notes.mjs?v=20261122g';
+  } from './bar-notes.mjs?v=20261122h';
 // The open 备注本 (`storage/labels/<book>.jsonl`): the same notebook as the factor finder, kept in one localStorage key.
-import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261122g';
+import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261122h';
 // The owner's own Deepcoin fills (T-59): 「我的成交」 marks his 开多 / 平多 / 开空 / 平空 on the candles of any crypto
 // source. The instrument mapping, the per-candle buckets, the markers and their line under the chart are pure functions
 // in market-fills.mjs; this page owns the request and the polling.
 import { FILLS_ENDPOINT, FILLS_KEY, FILLS_NOT_CONFIGURED, FILLS_POLL_MS, FILLS_WAIT_ENDPOINT, applyFillsWait,
   bucketFills, configuredOf, fillGroupsText, fillLabelsFit, fillsHave, fillsProgressText, fillsRequest, fillsStatusLine,
   fillsStreamText, fillsWaitBackoff, fillsWaitBody, mergeFillRows, mergeMarkers, parseFills }
-  from './market-fills.mjs?v=20261122g';
+  from './market-fills.mjs?v=20261122h';
 // The 价位 marks (T-62): one small triangle / circle per order at its own average price, drawn as a series primitive so
 // a mark sits on the price instead of under the candle, and switched on / off per timeframe (1h / 4h / 1D start off).
 import { FILL_PRICES_KEY, FillPricesPrimitive, fillArrowMarkers, fillPriceMarksOn, orderMarks, orderMarksText,
-  readFillPrices, toggleFillPrices } from './fill-prices.mjs?v=20261122g';
+  readFillPrices, toggleFillPrices } from './fill-prices.mjs?v=20261122h';
 // Current-candle close countdown (T-64): sits on the price axis right below the 「实时」 label.
-import { CountdownPrimitive } from './bar-countdown.mjs?v=20261122g';
+import { CountdownPrimitive } from './bar-countdown.mjs?v=20261122h';
 // Deepcoin swap positions panel (T-70, T-72): live floating PnL in the bottom-left of the sidebar.
 import {
   PNL_MODE_KEY, readPnlMode, formatSignedPrice, POSITIONS_ENDPOINT, POSITIONS_POLL_MS, POSITIONS_TICKER_MS, aggregatePositions, createFillRefreshCoalescer, formatPositionsUpdatedText,
   createBurstRefresher, signalActionLabel, signalBannerView, BANNER_FADE_MS,
   formatQty, formatSignedPct, formatSignedUsdt, mergeDeepcoinSubscriptionSymbols, positionBase,
   positionsNeedingTickerFallback, summarizePositions,
-} from './market-positions.mjs?v=20261122g';
+  POSITIONS_WAIT_ENDPOINT, isNewerPositions, positionsWaitBackoff, positionsWaitBody, readPositionsWait,
+} from './market-positions.mjs?v=20261122h';
 // Trade signal panel (T-73): right-column card below positions; relays intents via Jesse backend.
 import {
   TRADE_CLOCK_SYNC_MS, TRADE_DEBOUNCE_MS, TRADE_DEFAULT_MAX_QTY, TRADE_DEFAULT_QTY, TRADE_ENDPOINTS,
   TRADE_HEALTH_POLL_MS, TRADE_KEYS, TRADE_LOCK_MS, TRADE_SYMBOL, TRADE_TTL_MS,
   buildIntentBody, calcClockOffset, computeTradeButtonStates, tradeShortcutAction, ratioQty, restoreTradePanel, TRADE_BALANCE_ENDPOINT, TRADE_BALANCE_POLL_MS, TRADE_PANEL_KEY, createDebouncer, describeHealthState, effectiveReceiptState, evaluateTradeGate,
   formatTradeStatusText, parseMaxPositions, positionQtyString, loadPendingSignals, removePendingSignal, savePendingSignal, stepQty, validateTradeQty,
-} from './market-trade.mjs?v=20261122g';
+} from './market-trade.mjs?v=20261122h';
 // 条件单 (C5, phase 1: fixed-price orders, rehearsal only): pure helpers; the server owns every rule and engine.
 import {
   COND_ACTIONS, COND_CANCEL_CONFIRM_MS, COND_DEFAULT_HOURS, COND_ENDPOINTS, COND_LOCKED_NOTE, COND_PREVIEW_MS, COND_PRICE_STEPS,
@@ -73,7 +74,7 @@ import {
   condOrderView, condPreviewText, condRefusalText, countActiveCondOrders, mergeCondEvents, parseCondPrice, sortCondOrders,
   stepCondPrice, validateCondForm, hitTestLine, isTap, condIndicatorLineId, condLineSpecs, condLocalTarget, COND_HIT_RADIUS_DESKTOP, COND_HIT_RADIUS_TOUCH,
   COND_DRAG_MIN_PX, dragOffset, dragTarget, dragDirection, dragLabel,
-} from './market-cond.mjs?v=20261122g';
+} from './market-cond.mjs?v=20261122h';
 
 const $ = id => document.getElementById(id);
 const UP = '#16a082', DOWN = '#dd6070', SCALE_WIDTH = window.matchMedia?.('(max-width: 700px)').matches ? 54 : 72; // phone: the 72 px minimum left blank space beside the labels
@@ -218,11 +219,20 @@ const breakoutCache = new Map();
 let breakoutTimer = null, breakoutLastAt = 0, breakoutVersion = 0;
 // The product list of the venue on screen: `[{symbol, last, change, quoteVolume}]`, biggest turnover first.
 let productRows = [], productShown = PRODUCT_PAGE, productQuery = '', productError = '', productVenue = '';
-// Deepcoin positions panel (T-70, T-72): refreshed every 3s (and on new fills) when logged in & configured; PnL recalculates on quote updates.
+// Deepcoin positions panel (T-70, T-72): pushed through the positions long poll (a Position / Trade frame makes Jesse
+// re-read the REST positions, about a second end to end), with a 20s plain poll as the fallback and a fresh read on new
+// fills / after an order; PnL recalculates on quote updates.
 let pnlMode = readPnlMode(localStorage); // 'usdt' | 'diff', see market-positions.mjs
 let positionsConfigured = false, positionRows = [], positionTickers = new Map(), positionError = '', positionUpdatedAt = 0;
 let tickersBusy = false, bannerState = null, bannerTimer = null, bannerFadeTimer = null;
 let positionsTimer = null, positionsBusy = false, positionsPendingFresh = false, lastPositionTickerAt = 0, positionsPaintTimer = null;
+// The server second of the positions on screen (`fetched_at`): the plain poll and the long poll run side by side, and an
+// older answer that was still in flight must not paint over a newer one.
+let positionsFetchedAt = 0;
+// The positions long poll: the counter it asks from, the token that ends a loop (page hidden, logout, account switch,
+// not configured), and the login token the loop was started with.
+let positionsSeq = 0, positionsWaitToken = 0, positionsWaitRunning = false, positionsWaitAuth = null;
+let positionsWaitTimer = null, positionsWaitWake = null;
 const fillPositionRefresher = createFillRefreshCoalescer(() => loadPositions({ fresh: true }));
 // After an order signal, reload positions every second until the set changes (or 15s), so the phone shows the fill at once.
 const positionsBurst = createBurstRefresher({ load: () => loadPositions({ fresh: true }), getRows: () => positionRows });
@@ -2706,9 +2716,11 @@ async function refreshPositionTickers() {
 async function loadPositions({ fresh = false } = {}) {
   if (!tokenOf()) {
     stopSignalFeedback();
+    stopPositionsWait();
     positionsConfigured = false;
     positionRows = [];
     positionUpdatedAt = 0;
+    positionsFetchedAt = 0;
     syncQuoteStreams();
     paintPositions();
     return;
@@ -2722,22 +2734,18 @@ async function loadPositions({ fresh = false } = {}) {
   try {
     const answer = await post(POSITIONS_ENDPOINT, fresh ? { fresh: true } : {});
     if (answer?.configured === false) {
+      stopPositionsWait();
       positionsConfigured = false;
       positionRows = [];
       positionError = '';
       positionUpdatedAt = 0;
+      positionsFetchedAt = 0;
       syncQuoteStreams();
       paintPositions();
       return;
     }
-    positionsConfigured = true;
-    positionRows = Array.isArray(answer?.positions) ? answer.positions : [];
-    positionError = '';
-    positionUpdatedAt = Date.now();
-    syncQuoteStreams();
-    paintPositions();
-    // Ticker fallback runs on its own (tickersBusy) so a slow network never holds positionsBusy; it repaints PnL itself.
-    refreshPositionTickers().catch(() => {});
+    applyPositionsAnswer(answer);
+    syncPositionsWait();
   } catch (error) {
     if (positionsConfigured) {
       positionError = error.message;
@@ -2752,13 +2760,94 @@ async function loadPositions({ fresh = false } = {}) {
   }
 }
 
+/**
+ * Draw one positions answer (the plain poll's or the long poll's): the success path of loadPositions. An answer older
+ * than the one on screen is dropped (see positionsFetchedAt). It never takes positionsBusy, so a pushed change is drawn
+ * even while a plain read is in flight; that read is then the older one and is dropped by the same check.
+ */
+function applyPositionsAnswer(answer) {
+  if (!isNewerPositions(answer?.fetched_at, positionsFetchedAt)) return false;
+  positionsConfigured = true;
+  positionRows = Array.isArray(answer?.positions) ? answer.positions : [];
+  positionError = '';
+  positionUpdatedAt = Date.now();
+  const fetchedAt = Number(answer?.fetched_at);
+  if (Number.isFinite(fetchedAt) && fetchedAt > 0) positionsFetchedAt = fetchedAt;
+  syncQuoteStreams();
+  paintPositions();
+  // Ticker fallback runs on its own (tickersBusy) so a slow network never holds positionsBusy; it repaints PnL itself.
+  refreshPositionTickers().catch(() => {});
+  return true;
+}
+
+/** The positions wait's own sleep, which `stopPositionsWait` can wake early. */
+function positionsWaitSleep(ms) {
+  return new Promise(resolve => {
+    positionsWaitWake = () => { positionsWaitWake = null; resolve(); };
+    positionsWaitTimer = setTimeout(() => { positionsWaitTimer = null; positionsWaitWake?.(); }, ms);
+  });
+}
+
+/**
+ * The positions long poll: one request open while logged in, configured and visible. Jesse answers at once when the
+ * private push made it re-read the positions, and after ~25 seconds otherwise. Started by a successful loadPositions
+ * (so it only runs for a configured project) and ended by stopPositionsWait.
+ */
+function syncPositionsWait() {
+  const auth = tokenOf();
+  const wanted = Boolean(auth) && positionsConfigured && !document.hidden;
+  if (!wanted || (positionsWaitRunning && auth !== positionsWaitAuth)) stopPositionsWait();
+  if (!wanted || positionsWaitRunning) return;
+  if (auth !== positionsWaitAuth) positionsSeq = 0;
+  positionsWaitAuth = auth;
+  const token = positionsWaitToken;
+  positionsWaitRunning = true;
+  runPositionsWait(token, auth).finally(() => { if (token === positionsWaitToken) positionsWaitRunning = false; });
+}
+
+/** End the positions loop (page hidden, logout, account switch, not configured): its in-flight answer is dropped. */
+function stopPositionsWait() {
+  positionsWaitToken += 1;
+  positionsWaitRunning = false;
+  if (positionsWaitTimer) { clearTimeout(positionsWaitTimer); positionsWaitTimer = null; }
+  positionsWaitWake?.();
+  positionsWaitWake = null;
+}
+
+/**
+ * The loop behind `syncPositionsWait`. A failed request is retried after 2 / 5 / 10 seconds (the 20-second plain poll
+ * keeps the panel up to date meanwhile); a login that changed or went away ends it, and the next loadPositions starts it
+ * again for the new login.
+ */
+async function runPositionsWait(token, auth) {
+  let failures = 0;
+  while (token === positionsWaitToken) {
+    if (tokenOf() !== auth || document.hidden) { stopPositionsWait(); return; }
+    try {
+      const answer = await post(POSITIONS_WAIT_ENDPOINT, positionsWaitBody(positionsSeq));
+      if (token !== positionsWaitToken || tokenOf() !== auth) return;
+      failures = 0;
+      const wait = readPositionsWait(answer);
+      positionsSeq = wait.seq;
+      if (!wait.configured) { stopPositionsWait(); loadPositions(); return; }
+      if (wait.changed && !document.hidden) applyPositionsAnswer(answer);
+    } catch {
+      if (token !== positionsWaitToken) return;
+      await positionsWaitSleep(positionsWaitBackoff(failures));
+      failures += 1;
+    }
+  }
+}
+
 function syncPositionsPolling() {
   if (positionsTimer) clearInterval(positionsTimer);
   positionsTimer = setInterval(() => loadPositions(), POSITIONS_POLL_MS);
 }
 
 function onVisibility() {
-  if (document.hidden) { hiddenAt = Date.now(); fillPositionRefresher.cancel(); positionsBurst.pause(); return; }
+  if (document.hidden) {
+    hiddenAt = Date.now(); fillPositionRefresher.cancel(); positionsBurst.pause(); stopPositionsWait(); return;
+  }
   positionsBurst.resume();
   const away = hiddenAt ? Date.now() - hiddenAt : 0;
   hiddenAt = 0;
@@ -2774,6 +2863,8 @@ function onVisibility() {
   if (fillsOn && fillsCharts()) loadFills();
   // The push stops while the page is hidden (no request in the background) and comes back with the page.
   syncFillsWait();
+  // The positions long poll stopped with the page; this read starts it again (it needs to know the project is
+  // configured first).
   loadPositions();
   loadTradeHealth();
   reconcilePendingSignals();

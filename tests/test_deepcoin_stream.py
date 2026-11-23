@@ -10,6 +10,7 @@ long poll's 25-second limit is tested with a fake clock too (the real route woul
 """
 import asyncio
 import json
+import threading
 from pathlib import Path
 from hashlib import sha256
 
@@ -48,6 +49,20 @@ def clean_stream():
     yield
     deepcoin_stream.reset_for_tests()
     deepcoin_private.clear_cache()
+
+
+@pytest.fixture(autouse=True)
+def no_venue_positions(monkeypatch):
+    """The worker reads the REST positions on every connect: the venue is never reached, every read is recorded."""
+    reads = []
+
+    def fake_fetch(credentials):
+        reads.append(1)
+        return []
+
+    monkeypatch.setattr(deepcoin_private, 'fetch_positions', fake_fetch)
+    monkeypatch.setattr(deepcoin_private, 'fetch_swap_ct_vals', lambda: {})
+    return reads
 
 
 @pytest.fixture
@@ -278,10 +293,10 @@ def test_a_lost_connection_is_reported_by_its_type_and_never_by_the_bearer_url(m
     assert LISTEN_KEY not in str(error.value)
 
 
-def test_the_private_url_carries_the_key_and_the_subscription_is_only_the_trade_table():
+def test_the_private_url_carries_the_key_and_the_subscription_is_the_trade_and_position_tables():
     url = deepcoin_stream.private_url(LISTEN_KEY)
     assert url == f'wss://stream.deepcoin.com/v1/private?listenKey={LISTEN_KEY}'
-    assert json.loads(deepcoin_stream.subscribe_frame()) == {'action': 'subscribe', 'tables': ['Trade']}
+    assert json.loads(deepcoin_stream.subscribe_frame()) == {'action': 'subscribe', 'tables': ['Trade', 'Position']}
 
 
 # --- Trade frames -------------------------------------------------------------------------------------------------
@@ -486,9 +501,9 @@ def test_the_worker_subscribes_pushes_reconnects_with_backoff_and_syncs_after_ea
 
     # One acquire per connection (a rotation, a 50118 or a reconnect always acquires a new key; nothing is renewed).
     assert len(keys) == 2 and len(sockets) == 2
-    # Each connection is subscribed to the Trade table and nothing else; the key stays inside the URL the factory got.
+    # Each connection is subscribed to the Trade and Position tables; the key stays inside the URL the factory got.
     for socket in sockets:
-        assert [json.loads(text) for text in socket.sent] == [{'action': 'subscribe', 'tables': ['Trade']}]
+        assert [json.loads(text) for text in socket.sent] == [{'action': 'subscribe', 'tables': ['Trade', 'Position']}]
     # The dropped connection waited one second, and both connects ran the authoritative REST increment.
     assert stop.waits == [1.0]
     assert synced == [[INST], [INST]]
@@ -693,3 +708,241 @@ def test_the_fills_route_merges_the_pushed_fills_and_says_what_the_stream_is_doi
 def test_the_wait_route_requires_the_dashboard_token(client):
     assert client.post('/review/market/fills/wait',
                        json={'market': 'swap', 'symbol': 'BTC-USDT'}).status_code == 401
+
+
+# --- Positions: the Position table as a trigger for a REST read -----------------------------------------------------
+
+# A Position row as the venue pushes it (deepcoin-trade-tui 实测: I / p / Po / OP / u / l / PI, Po in contracts).
+POSITION_ROW = {'I': 'BTCUSDT', 'p': '1', 'Po': '1', 'OP': '64320.5', 'u': '0.607', 'l': '10', 'PI': '7001'}
+# One REST positions row, with the `posId` the whitelist must keep off the wire.
+REST_POSITION = {'instId': 'BTC-USDT-SWAP', 'posSide': 'short', 'pos': '1', 'avgPx': '64320.5', 'lever': '10',
+                 'margin': '0.607', 'markPx': '64300', 'liqPx': '70000', 'posId': 'secret-pos-id'}
+
+
+def quiet(clock, seconds):
+    """A socket read that times out after `seconds` on the fake clock."""
+    def read():
+        clock.advance(seconds)
+        raise WebSocketTimeoutException('no frame')
+    return read
+
+
+def test_a_position_frame_is_a_trigger_whatever_the_spelling_and_a_trade_frame_is_one_too():
+    for table in ['Position', 'position', 'POSITION', ' Positions ']:
+        assert deepcoin_stream.positions_trigger(json.loads(trade_frame(POSITION_ROW, table=table))) is True
+    # A frame that names the table only in its action still counts (the venue's Position push is not captured here).
+    assert deepcoin_stream.positions_trigger({'action': 'PushPosition', 'result': [{'data': POSITION_ROW}]}) is True
+    # Every fill may have changed a position, so a Trade frame triggers the read as well.
+    assert deepcoin_stream.positions_trigger(json.loads(trade_frame(dict(TRADE_ROW)))) is True
+    for payload in [json.loads(trade_frame({}, table='Account')), json.loads(trade_frame({}, table='Order')),
+                    {'result': 'nope'}, {'code': '0'}, None, []]:
+        assert deepcoin_stream.positions_trigger(payload) is False
+    # A Position frame is never a fill: the fills layer is untouched by it.
+    assert deepcoin_stream.trade_fills(json.loads(trade_frame(POSITION_ROW, table='Position'))) == []
+    assert deepcoin_stream.frame_tables(json.loads(trade_frame(POSITION_ROW, table='Position'))) == {'position'}
+
+
+def test_a_forced_positions_read_bypasses_the_cache_takes_the_next_seq_and_keeps_pos_id_off(configured, monkeypatch,
+                                                                                            no_venue_positions):
+    monkeypatch.setattr(deepcoin_private, 'fetch_positions', lambda credentials: no_venue_positions.append(1) or
+                        [dict(REST_POSITION)])
+    monkeypatch.setattr(deepcoin_private, 'fetch_swap_ct_vals', lambda: {'BTC-USDT-SWAP': 0.001})
+    assert deepcoin_stream.positions_snapshot() == (None, 0)
+    assert deepcoin_stream.refresh_positions() == 1
+    # A second forced read right away still reaches the venue (the worker owns the minimum interval, not the cache).
+    assert deepcoin_stream.refresh_positions() == 2
+    assert len(no_venue_positions) == 2
+    snapshot, current = deepcoin_stream.positions_snapshot()
+    assert current == 2 and snapshot['configured'] is True and snapshot['cached'] is False
+    assert snapshot['positions'][0]['side'] == 'short' and snapshot['positions'][0]['qty'] == 0.001
+    assert 'secret-pos-id' not in json.dumps(snapshot)
+    # The forced read replaced the cache: the page's own read answers from it instead of reaching the venue again.
+    assert deepcoin_private.read_positions()['cached'] is True
+    assert len(no_venue_positions) == 2
+    assert deepcoin_private.positions_age() is not None
+
+
+def test_an_unconfigured_project_refreshes_nothing(project):
+    assert deepcoin_stream.refresh_positions() == 0
+    assert deepcoin_stream.positions_snapshot() == (None, 0)
+
+
+def test_the_worker_reads_positions_on_connect_after_a_push_a_second_later_and_on_reconnect(monkeypatch):
+    clock = FakeClock(1000.0)
+    monkeypatch.setattr(deepcoin_stream, 'monotonic', clock.monotonic)
+    monkeypatch.setattr(deepcoin_private, 'read_credentials', lambda folder=None: CREDENTIALS)
+    monkeypatch.setattr(deepcoin_stream, 'acquire_listen_key', lambda credentials: LISTEN_KEY)
+    monkeypatch.setattr(deepcoin_private, 'positions_age', lambda: None)
+    reads = []
+    stop = FakeStop()
+    sockets = []
+
+    def push_position():
+        clock.advance(0.1)
+        return trade_frame(POSITION_ROW, table='Position', action='PushPosition')
+
+    def factory(url):
+        socket = FakeSocket([], stop=stop if sockets else None)
+        if not sockets:
+            socket.script = [push_position, quiet(clock, 0.9), quiet(clock, 1.0), ConnectionError('fake drop')]
+        else:
+            socket.script = [quiet(clock, 1.0)]
+        sockets.append(socket)
+        return socket
+
+    monkeypatch.setattr(deepcoin_stream, 'open_socket', factory)
+    worker = deepcoin_stream.Worker(stop, sync=lambda inst_ids: None, refresh=lambda: reads.append(clock.value))
+    assert worker.run() == 'stop'
+    # 1000: the connect. 1000.1: the push asks for a read now, but the last read was 0.1 s ago, so it runs at 1001.0
+    # (the socket read was shortened to wait just that long). 1002.0: the follow-up, one second after the previous
+    # read. 1003.0: the reconnect's own read, again held behind the 1-second minimum interval.
+    assert reads == pytest.approx([1000.0, 1001.0, 1002.0, 1003.0])
+    assert stop.waits == [1.0]
+    # The fills subscription is unchanged and a Position frame is never a fill.
+    assert deepcoin_stream.realtime_fills(INST) == []
+    for socket in sockets:
+        assert [json.loads(text) for text in socket.sent] == [{'action': 'subscribe', 'tables': ['Trade', 'Position']}]
+
+
+def test_a_burst_of_frames_is_two_reads_and_a_refused_read_does_not_drop_the_socket(monkeypatch):
+    clock = FakeClock(1000.0)
+    monkeypatch.setattr(deepcoin_stream, 'monotonic', clock.monotonic)
+    monkeypatch.setattr(deepcoin_private, 'read_credentials', lambda folder=None: CREDENTIALS)
+    monkeypatch.setattr(deepcoin_stream, 'acquire_listen_key', lambda credentials: LISTEN_KEY)
+    monkeypatch.setattr(deepcoin_private, 'positions_age', lambda: None)
+    reads = []
+
+    def refresh():
+        reads.append(clock.value)
+        if len(reads) == 2:
+            raise deepcoin_private.DeepcoinError('Deepcoin 限流（code 50000），稍后再试')
+
+    def frame(table, row):
+        def read():
+            clock.advance(0.05)
+            return trade_frame(row, table=table)
+        return read
+
+    stop = FakeStop()
+    # The connect read happens at 1000; the Account / Trade / Order / Position frames of one order land 0.05 s apart.
+    script = [quiet(clock, 2.0), frame('Account', {}), frame('Trade', dict(TRADE_ROW)), frame('Order', {}),
+              frame('Position', POSITION_ROW)] + [quiet(clock, 0.5)] * 8
+    socket = FakeSocket(script, stop=stop)
+    monkeypatch.setattr(deepcoin_stream, 'open_socket', lambda url: socket)
+    monkeypatch.setattr(deepcoin_stream, 'sync_instruments', lambda inst_ids: None)
+    assert deepcoin_stream.Worker(stop, refresh=refresh).run() == 'stop'
+    # The connect read, the read right after the first trigger (Trade; Account is none), and one follow-up a second
+    # after the last trigger (Position):
+    # the refused read in the middle was swallowed and the socket kept reading.
+    assert reads == pytest.approx([1000.0, 1002.1, 1003.2])
+    # The pushed fill still went into the layer exactly as before.
+    assert [fill['tradeId'] for fill in deepcoin_stream.realtime_fills(INST)] == ['9001']
+
+
+def test_a_read_elsewhere_holds_the_push_read_for_the_rest_of_the_second(monkeypatch):
+    monkeypatch.setattr(deepcoin_private, 'positions_age', lambda: 0.4)
+    worker = deepcoin_stream.Worker(FakeStop())
+    assert worker._positions_ready_at(1000.0, 1000.0) == pytest.approx(1000.6)
+    monkeypatch.setattr(deepcoin_private, 'positions_age', lambda: 5.0)
+    assert worker._positions_ready_at(1000.0, 1000.0) == 1000.0
+
+
+def test_a_waiting_positions_page_is_answered_at_once_woken_by_a_read_or_timed_out(monkeypatch):
+    clock = FakeClock()
+    monkeypatch.setattr(deepcoin_stream, 'monotonic', clock.monotonic)
+    monkeypatch.setattr(deepcoin_private, 'read_positions', lambda force=False: {
+        'configured': True, 'positions': [], 'fetched_at': 1794839800, 'cached': False})
+    calls = []
+    woken = []
+
+    async def pause(seconds):
+        calls.append(seconds)
+        clock.advance(seconds)
+        # One read arrives during the second look of the first wait, and never again.
+        if len(calls) == 2 and not woken:
+            woken.append(True)
+            deepcoin_stream.refresh_positions()
+
+    monkeypatch.setattr(deepcoin_stream, '_pause', pause)
+    answer, current = asyncio.run(deepcoin_stream.wait_positions(0))
+    assert current == 1 and answer['positions'] == [] and calls == [0.3, 0.3]
+    # Already newer: at once, no sleep.
+    calls.clear()
+    assert asyncio.run(deepcoin_stream.wait_positions(0))[1] == 1 and calls == []
+    # Nothing newer: the limit, which a page may shorten but never stretch past 25 seconds.
+    start = clock.value
+    assert asyncio.run(deepcoin_stream.wait_positions(1, timeout=3)) == (None, 1)
+    assert clock.value - start == pytest.approx(3.0, abs=0.31)
+    start = clock.value
+    assert asyncio.run(deepcoin_stream.wait_positions(1, timeout=999))[0] is None
+    assert clock.value - start == pytest.approx(deepcoin_stream.WAIT_LIMIT, abs=0.31)
+    # A counter above the current one (a restarted Jesse) is answered from the start.
+    calls.clear()
+    assert asyncio.run(deepcoin_stream.wait_positions(50))[1] == 1 and calls == []
+
+
+def test_a_stopped_worker_drops_the_snapshot_but_keeps_the_counter(monkeypatch):
+    monkeypatch.setattr(deepcoin_private, 'read_positions', lambda force=False: {
+        'configured': True, 'positions': [], 'fetched_at': 1, 'cached': False})
+    deepcoin_stream.refresh_positions()
+    stop = threading.Event()
+    stop.set()
+    deepcoin_stream._run_worker(stop)
+    assert deepcoin_stream.positions_snapshot() == (None, 1)
+
+
+def test_the_positions_wait_route_answers_a_read_at_once_and_never_the_pos_id(client, configured, monkeypatch):
+    monkeypatch.setattr(deepcoin_stream, 'touch', lambda inst_id: True)
+    monkeypatch.setattr(deepcoin_private, 'fetch_positions', lambda credentials: [dict(REST_POSITION)])
+    monkeypatch.setattr(deepcoin_private, 'fetch_swap_ct_vals', lambda: {'BTC-USDT-SWAP': 0.001})
+    deepcoin_stream.refresh_positions()
+    response = client.post('/review/market/positions/wait', json={'after_seq': 0, 'timeout': 25}, headers=HEADERS)
+    assert response.status_code == 200
+    body = response.json()
+    assert body['changed'] is True and body['seq'] == 1 and body['configured'] is True
+    # Exactly the `/review/market/positions` answer, plus the counter.
+    plain = client.post('/review/market/positions', json={}, headers=HEADERS).json()
+    assert set(body) == set(plain) | {'seq', 'changed'}
+    assert body['positions'] == plain['positions']
+    assert 'posId' not in response.text and 'secret-pos-id' not in response.text
+    for secret in SECRETS:
+        assert secret not in response.text
+
+
+def test_the_positions_wait_route_times_out_after_twenty_five_seconds(client, configured, monkeypatch):
+    clock = FakeClock()
+    monkeypatch.setattr(deepcoin_stream, 'monotonic', clock.monotonic)
+    touched = []
+    monkeypatch.setattr(deepcoin_stream, 'touch', lambda inst_id: touched.append(inst_id) or True)
+    sleeps = []
+
+    async def pause(seconds):
+        sleeps.append(seconds)
+        clock.advance(seconds)
+
+    monkeypatch.setattr(deepcoin_stream, '_pause', pause)
+    response = client.post('/review/market/positions/wait', json={'after_seq': 0}, headers=HEADERS)
+    assert response.status_code == 200
+    assert response.json() == {'configured': True, 'seq': 0, 'changed': False}
+    assert len(sleeps) == 84 and touched == ['']
+    # Every look pushed the idle deadline out, so a waiting positions page keeps the worker alive.
+    assert deepcoin_stream.idle_deadline() == pytest.approx(clock.value + deepcoin_stream.IDLE_SECONDS, abs=0.31)
+
+
+def test_the_positions_wait_route_without_a_key_starts_nothing_and_checks_its_body(client, project, monkeypatch):
+    def never(*_args, **_kwargs):
+        raise AssertionError('an unconfigured project must not reach the venue')
+
+    monkeypatch.setattr(deepcoin_stream, 'open_socket', never)
+    response = client.post('/review/market/positions/wait', json={'after_seq': 0}, headers=HEADERS)
+    assert response.status_code == 200
+    assert response.json() == {'configured': False, 'seq': 0, 'changed': False}
+    assert deepcoin_stream.status()['state'] == 'off'
+    # No body at all is the same as `after_seq: 0`.
+    assert client.post('/review/market/positions/wait', headers=HEADERS).json()['configured'] is False
+    for body in [{'after_seq': 'later'}, {'after_seq': 1, 'timeout': 'soon'}]:
+        assert client.post('/review/market/positions/wait', json=body, headers=HEADERS).status_code == 400
+
+
+def test_the_positions_wait_route_requires_the_dashboard_token(client):
+    assert client.post('/review/market/positions/wait', json={'after_seq': 0}).status_code == 401

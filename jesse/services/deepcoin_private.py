@@ -781,14 +781,31 @@ def fetch_positions(credentials: dict) -> list:
     return _get_json(POSITIONS_PATH, 'instType=SWAP', credentials=credentials)
 
 
-def read_positions(fresh: bool = False) -> dict:
-    """Normalized Deepcoin swap positions for `POST /review/market/positions`, cached for 3s (1s min interval on fresh)."""
+def positions_age() -> Optional[float]:
+    """Seconds since the last REST positions read (monotonic), or None when nothing was read yet.
+
+    The private push (deepcoin_stream) uses it to keep its own forced reads at least POSITIONS_FRESH_MIN_INTERVAL
+    after any other read, the page's included, so push + page together never read faster than once a second.
+    """
+    with _POSITIONS_LOCK:
+        if _POSITIONS_CACHE['data'] is None:
+            return None
+        return time.monotonic() - _POSITIONS_CACHE['at']
+
+
+def read_positions(fresh: bool = False, force: bool = False) -> dict:
+    """Normalized Deepcoin swap positions for `POST /review/market/positions`, cached for 3s (1s min interval on fresh).
+
+    `force` skips the cache entirely (the push's trigger: a Position / Trade frame said the set changed). The caller owns
+    the 1-second minimum interval then (see `positions_age`); the result replaces the cache, so the page's own reads
+    answer with it too.
+    """
     credentials = read_credentials()
     if credentials is None:
         return {'configured': False}
     with _POSITIONS_LOCK:
         now = time.monotonic()
-        if _POSITIONS_CACHE['data'] is not None:
+        if _POSITIONS_CACHE['data'] is not None and not force:
             age = now - _POSITIONS_CACHE['at']
             ttl = POSITIONS_FRESH_MIN_INTERVAL if fresh else POSITIONS_CACHE_TTL
             if age < ttl:

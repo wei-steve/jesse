@@ -2,7 +2,12 @@
 // Pure functions only (no DOM, no fetch): tests/review-market-positions.test.mjs runs every function here with node.
 
 export const POSITIONS_ENDPOINT = '/review/market/positions';
-export const POSITIONS_POLL_MS = 3000;
+// The private push (Position / Trade frames -> a forced REST read) carries changes over in about a second through the
+// long poll below, so the plain poll is only the fallback for a push that is down.
+export const POSITIONS_POLL_MS = 20000;
+export const POSITIONS_WAIT_ENDPOINT = '/review/market/positions/wait';
+// Retry delays of a failed long poll (Jesse restarting, a dropped network), the same steps as the fills wait.
+export const POSITIONS_WAIT_BACKOFF = [2000, 5000, 10000];
 export const POSITIONS_TICKER_MS = 10000;
 export const POSITIONS_WS_STALE_MS = 15000;
 export const POSITIONS_FILL_COALESCE_MS = 500;
@@ -387,4 +392,46 @@ export function signalBannerView(phase, label, elapsedSec, failText = '') {
   if (phase === 'done') return { text: `已成交确认（用时 ${n} 秒）`, tone: 'ok' };
   if (phase === 'fail') return { text: `${label} ${failText}`.trim(), tone: 'error' };
   return { text: `已发出 ${label}，等待成交确认… ${n} 秒`, tone: 'wait' };
+}
+
+// ---- Positions long poll (push-triggered REST reads) -----------------------------------------------------------
+
+/** The retry delay after `failures` consecutive failed long polls: 2 / 5 / 10 seconds, then 10. */
+export function positionsWaitBackoff(failures) {
+  const value = Math.trunc(Number(failures));
+  const index = Math.min(Number.isFinite(value) && value > 0 ? value : 0, POSITIONS_WAIT_BACKOFF.length - 1);
+  return POSITIONS_WAIT_BACKOFF[index];
+}
+
+/** The counter of one answer: a non-negative integer, 0 for anything else. */
+export function positionsWaitSeq(payload) {
+  const value = Math.trunc(Number(payload?.seq));
+  return Number.isFinite(value) && value > 0 ? value : 0;
+}
+
+/** The body of one long poll from the counter the page already has. */
+export function positionsWaitBody(seq) {
+  return { after_seq: positionsWaitSeq({ seq }) };
+}
+
+/**
+ * Whether an answer read at `fetchedAt` (the server's second) may replace what the page drew from `lastFetchedAt`.
+ * The plain poll and the long poll run side by side, so an older read (a cached answer that was in flight while the push
+ * delivered a fresher one) must not paint over the newer one. A missing stamp on either side is accepted.
+ */
+export function isNewerPositions(fetchedAt, lastFetchedAt) {
+  const next = Number(fetchedAt), last = Number(lastFetchedAt);
+  if (!Number.isFinite(next) || !Number.isFinite(last) || last <= 0) return true;
+  return next >= last;
+}
+
+/**
+ * What one long-poll answer means for the page: `{seq, configured, changed}`. `configured: false` ends the loop (the
+ * plain poll says why); `changed` is true only with a positions list to draw. The server's counter is adopted as is,
+ * also when it went down: a restarted Jesse starts again from 0 and the page must follow it there.
+ */
+export function readPositionsWait(answer) {
+  const configured = answer?.configured !== false;
+  const changed = configured && answer?.changed === true && Array.isArray(answer?.positions);
+  return { seq: positionsWaitSeq(answer), configured, changed };
 }

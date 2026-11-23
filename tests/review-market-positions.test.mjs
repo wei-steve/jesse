@@ -103,7 +103,7 @@ test('formatting and missingQuoteInstIds helpers', () => {
     missingQuoteInstIds([{ inst_id: 'BTC-USDT-SWAP' }, { inst_id: 'ETH-USDT-SWAP' }], quotes),
     ['ETH-USDT-SWAP'],
   );
-  assert.equal(POSITIONS_POLL_MS, 3000);
+  assert.equal(POSITIONS_POLL_MS, 20000);
 });
 
 test('mergeDeepcoinSubscriptionSymbols merges watchlist and positions and tracks additions/removals', () => {

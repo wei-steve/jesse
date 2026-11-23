@@ -456,6 +456,46 @@ async def market_fills_wait(request_json: MarketFillsWaitJson) -> JSONResponse:
     return JSONResponse({'seq': current, 'fills': fills, 'stream': deepcoin_stream.status()})
 
 
+class MarketPositionsWaitJson(BaseModel):
+    """The long poll of the positions panel: the positions `seq` the page already drew and how long it may hold.
+
+    Both take text too, so a bad value is the route's own 400 instead of a pydantic error.
+    """
+    after_seq: Optional[Union[int, float, str]] = 0
+    timeout: Optional[Union[int, float, str]] = None
+
+
+@router.post('/market/positions/wait')
+async def market_positions_wait(request_json: Optional[MarketPositionsWaitJson] = Body(default=None)) -> JSONResponse:
+    """Wait up to ~25 seconds for a push-triggered positions read newer than `after_seq`.
+
+    A Position or Trade frame of the private stream makes the worker re-read `GET /deepcoin/account/positions` (now and
+    about a second later, see deepcoin_stream), and each completed read takes the next positions `seq`. A newer one is
+    answered at once as `{configured, positions, fetched_at, cached, seq, changed: true}` — the exact
+    `/review/market/positions` answer, so the whitelist without `posId` is the only shape on the wire. Nothing newer
+    within the limit is `{configured: true, seq, changed: false}`; an unconfigured project starts nothing and answers
+    `{configured: false, seq, changed: false}` at once, so the page stops asking. Waiting keeps the push worker alive the
+    same way the fills wait does (`touch` / idle deadline).
+    """
+    body = request_json or MarketPositionsWaitJson()
+    try:
+        after = max(0, int(float(body.after_seq if body.after_seq is not None else 0)))
+    except (TypeError, ValueError, OverflowError):
+        return JSONResponse({'error': 'after_seq 必须是数字'}, status_code=400)
+    timeout = None
+    if body.timeout is not None:
+        try:
+            timeout = float(body.timeout)
+        except (TypeError, ValueError):
+            return JSONResponse({'error': 'timeout 必须是数字'}, status_code=400)
+    if not deepcoin_stream.touch(''):
+        return JSONResponse({'configured': False, 'seq': deepcoin_stream.positions_seq(), 'changed': False})
+    answer, current = await deepcoin_stream.wait_positions(after, timeout)
+    if answer is None:
+        return JSONResponse({'configured': True, 'seq': current, 'changed': False})
+    return JSONResponse({**answer, 'seq': current, 'changed': True})
+
+
 class TradeIntentJson(BaseModel):
     """Intent payload from 看行情 trade panel (`POST /review/market/trade/intent`)."""
     type: str

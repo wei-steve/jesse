@@ -14,8 +14,8 @@ and `docs/API经验-来自telegram项目.md` §1-3):
 - `GET /deepcoin/listenkey/acquire` is signed like every other private GET (`timestamp + GET + path`), no query, no
   body. `data` is sometimes an object and sometimes a one-element array, and the field is `listenkey` (`listenKey` is
   accepted too). The key is a credential: it never appears in a log line, an exception message or the status answer.
-- The socket is `wss://stream.deepcoin.com/v1/private?listenKey=<key>` and a connection is only subscribed to the Trade
-  table, which is the only one a fill needs. The URL carries the key, so a transport failure is reported by its type
+- The socket is `wss://stream.deepcoin.com/v1/private?listenKey=<key>` and a connection is subscribed to the Trade
+  table (the fills) and the Position table (the trigger of the positions panel, see below). The URL carries the key, so a transport failure is reported by its type
   and never by its text.
 - A listenKey is hard-expired after 60 minutes and there is no usable renewal endpoint (that is why no extend is ever
   called): every 2700 seconds the worker closes the old socket, acquires a new key, connects and subscribes again. Old
@@ -43,6 +43,16 @@ to reach the REST store. Each frame also schedules one REST increment for its in
 (a burst of fills of one order is one sync), so the authoritative store catches up while the markers are already on the
 chart.
 
+Positions (the panel under the chart): a Position frame carries `I / p / Po / OP / u / l / PI` but no liquidation price,
+no mark price and no contract value, and like every private push it has no snapshot, no replay and no sequence. So a
+frame is only ever a *trigger*: a Position or Trade frame makes the worker read `GET /deepcoin/account/positions` at once
+(bypassing the positions cache) and once more about a second later (the venue's REST view can lag its own push by a
+moment), each read at least one second after the previous one (POSITIONS_FRESH_MIN_INTERVAL, the page's reads
+included). Every connect (a reconnect and a rotation too) reads once as well, because a disconnect may have hidden a
+change. Each completed read takes the next positions `seq` and becomes the snapshot `POST
+/review/market/positions/wait` answers with -- always the REST answer, never the frame, so the whitelist of
+`deepcoin_private.parse_positions` (no `posId`) is the only shape that leaves this process.
+
 Both pure functions and the worker are tested in `tests/test_deepcoin_stream.py` with invented fills, a fake socket and
 a fake clock; nothing here opens a socket or reads a real key during the tests.
 """
@@ -62,8 +72,14 @@ from jesse.services import deepcoin_private
 BASE = 'https://api.deepcoin.com'
 LISTENKEY_PATH = '/deepcoin/listenkey/acquire'
 WS_URL = 'wss://stream.deepcoin.com/v1/private'
-# The fills are the only table this page needs; subscribing to less is also less to parse.
-TABLES = ('Trade',)
+# Trade: the fills. Position: only a trigger for a REST positions read (the frame lacks liquidation / mark price and
+# contract value). Account / Order frames are not needed: every order that changes a position also pushes a Position.
+TABLES = ('Trade', 'Position')
+# The second positions read after a push: the venue's REST endpoint has been seen a moment behind its own stream, so
+# one read right away and one about a second later (both still behind the 1-second minimum interval).
+POSITION_FOLLOW_UP = 1.0
+# The shortest socket read timeout while a positions read is waiting for its turn (a timeout of 0 would block forever).
+MIN_READ_TIMEOUT = 0.05
 # A listenKey is hard-expired after 60 minutes with no usable renewal, so the key is rotated with 15 minutes to spare.
 ROTATE_SECONDS = 2700
 # The worker connects on demand and stops after this long without a page waiting for it.
@@ -200,7 +216,7 @@ def private_url(listen_key: str) -> str:
 
 
 def subscribe_frame() -> str:
-    """The one subscribe frame: the Trade table, which is every fill of the account."""
+    """The one subscribe frame: the Trade table (every fill of the account) and the Position table (the trigger)."""
     return json.dumps({'action': 'subscribe', 'tables': list(TABLES)})
 
 
@@ -307,6 +323,34 @@ def trade_fills(payload, now=None) -> list:
     return fills
 
 
+def frame_tables(payload) -> set:
+    """The lower-case table names of one frame's `result` entries, plus `position` when the frame's `action` names it.
+
+    The table spelling is taken case-insensitively (`Position` in the subscription, but the venue's own Position push
+    has not been captured on this machine), and `PushPosition`-style actions count too, so a frame shaped a little
+    differently from the Trade one still triggers the read. A false trigger costs one REST read; a missed one costs the
+    panel up to the 20-second fallback poll.
+    """
+    tables = set()
+    if not isinstance(payload, dict):
+        return tables
+    result = payload.get('result')
+    for entry in result if isinstance(result, list) else []:
+        if isinstance(entry, dict):
+            name = str(entry.get('table') or '').strip().lower()
+            if name:
+                tables.add(name)
+    action = str(payload.get('action') or '').strip().lower()
+    if 'position' in action:
+        tables.add('position')
+    return tables
+
+
+def positions_trigger(payload) -> bool:
+    """Whether a frame may have changed the positions: any Position (or `Positions`) or Trade entry."""
+    return bool(frame_tables(payload) & {'position', 'positions', 'trade'})
+
+
 # --- When to rotate / reconnect / stop ----------------------------------------------------------------------------
 
 def rotation_due(opened_at: float, now: float, rotate_every: float = ROTATE_SECONDS) -> bool:
@@ -345,6 +389,12 @@ _STATE = {
     'thread': None,
     'stop': None,
     'socket': None,
+    # The positions panel: the counter of completed REST reads the push triggered, the newest answer (the exact
+    # `read_positions` shape, never a frame) and the second it was read. The snapshot is dropped when the worker stops,
+    # so a page opened later never gets an old read as "changed".
+    'positions_seq': 0,
+    'positions': None,
+    'positions_at': None,
 }
 
 
@@ -456,6 +506,35 @@ def covered_by_store(fills, store: dict) -> list:
     return kept
 
 
+def positions_seq() -> int:
+    """The positions counter: every completed push-triggered REST read takes the next number."""
+    with _LOCK:
+        return _STATE['positions_seq']
+
+
+def positions_snapshot():
+    """`(answer, seq)`: the newest push-triggered positions answer (or None) and its counter."""
+    with _LOCK:
+        snapshot = _STATE['positions']
+        return (dict(snapshot) if snapshot is not None else None), _STATE['positions_seq']
+
+
+def refresh_positions() -> int:
+    """One forced REST positions read (cache bypassed), stored as the snapshot; returns the new positions `seq`.
+
+    An unconfigured project stores nothing. A refused venue raises DeepcoinError (the worker swallows it: the next
+    trigger or the page's fallback poll tries again).
+    """
+    answer = deepcoin_private.read_positions(force=True)
+    if not isinstance(answer, dict) or not answer.get('configured'):
+        return positions_seq()
+    with _LOCK:
+        _STATE['positions_seq'] += 1
+        _STATE['positions'] = dict(answer)
+        _STATE['positions_at'] = int(wall_time())
+        return _STATE['positions_seq']
+
+
 async def _pause(seconds: float) -> None:
     """The long poll's look-again sleep (async, so a waiting request holds no thread-pool thread)."""
     await asyncio.sleep(seconds)
@@ -480,6 +559,33 @@ async def wait_fills(inst_id: str, after_seq: int = 0, timeout=None) -> tuple:
                 return fills, seq()
         if monotonic() >= deadline:
             return [], seq()
+        await _pause(WAIT_POLL)
+
+
+async def wait_positions(after_seq: int = 0, timeout=None) -> tuple:
+    """Wait up to `timeout` (at most WAIT_LIMIT) seconds for a positions read newer than `after_seq`.
+
+    Returns `(answer, seq)`: the snapshot when one is newer (at once if it already is), else `(None, seq)` at the limit.
+    A page that asks with a counter above the current one is talking to a restarted process (the counter is in memory):
+    it is answered from 0, so it is not stuck waiting for a number that will take hours to come back.
+    """
+    try:
+        limit = WAIT_LIMIT if timeout is None else float(timeout)
+    except (TypeError, ValueError):
+        limit = WAIT_LIMIT
+    limit = min(max(0.0, limit), WAIT_LIMIT) if math.isfinite(limit) else WAIT_LIMIT
+    after = int(after_seq or 0)
+    if after > positions_seq():
+        after = 0
+    deadline = monotonic() + limit
+    while True:
+        # Keeps the worker alive exactly like a waiting fills page (no instrument: positions are account-wide).
+        register('')
+        snapshot, current = positions_snapshot()
+        if snapshot is not None and current > after:
+            return snapshot, current
+        if monotonic() >= deadline:
+            return None, current
         await _pause(WAIT_POLL)
 
 
@@ -566,8 +672,17 @@ class Worker:
     the shutdown hook closes) and a recording fake in the tests.
     """
 
-    def __init__(self, stop, rotate_every=ROTATE_SECONDS, ping_every=PING_SECONDS, sync=None):
+    def __init__(self, stop, rotate_every=ROTATE_SECONDS, ping_every=PING_SECONDS, sync=None, refresh=None):
         self._stop = stop
+        # None: the module's `refresh_positions`, looked up at call time (so a test can patch it).
+        self._refresh = refresh
+        # Monotonic due instants of the two positions reads a trigger asks for (None = nothing pending), and the instant
+        # of this worker's own last read (the 1-second minimum interval also counts reads made elsewhere, see
+        # `_positions_ready_at`).
+        self._pos_now = None
+        self._pos_follow = None
+        self._pos_last = None
+        self._timeout = None
         self._rotate_every = float(rotate_every)
         self._ping_every = float(ping_every)
         self._sync = sync or sync_instruments
@@ -629,6 +744,10 @@ class Worker:
         _set_state('live')
         # A subscription sends no snapshot and a reconnect does not replay: the gap is filled from the REST endpoint.
         self._sync_now(wanted_instruments())
+        # The same for the positions: whatever changed while the socket was down is read now (or as soon as the
+        # 1-second minimum interval allows, when a rotation reconnects right after a read).
+        self._pos_now = monotonic()
+        self._flush_positions(monotonic())
 
     def _sync_now(self, inst_ids) -> None:
         """One REST increment, in this thread.
@@ -646,7 +765,7 @@ class Worker:
 
     def _read(self) -> str:
         socket = self._socket
-        socket.settimeout(READ_TIMEOUT)
+        self._set_timeout(socket, READ_TIMEOUT)
         next_ping = monotonic() + self._ping_every
         while not self._stopped():
             now = monotonic()
@@ -661,6 +780,9 @@ class Worker:
                     return 'disconnect'
                 next_ping = now + self._ping_every
             self._flush_pending(now)
+            self._flush_positions(monotonic())
+            # A positions read waiting for its turn shortens the read, so it is not up to a whole second late.
+            self._set_timeout(socket, self._read_timeout(monotonic()))
             try:
                 message = socket.recv()
             except websocket.WebSocketTimeoutException:
@@ -686,7 +808,60 @@ class Worker:
             push(inst_id, fill)
             # One incremental REST sync per instrument per burst: `_flush_pending` runs it when the debounce is over.
             self._pending[inst_id] = monotonic() + SYNC_DEBOUNCE
+        if positions_trigger(payload):
+            # One open / close pushes Account, Trade, Order and Position frames within ~0.2 s in no fixed order: the
+            # first trigger asks for a read now, and every trigger moves the follow-up read to a second after itself.
+            now = monotonic()
+            if self._pos_now is None:
+                self._pos_now = now
+            self._pos_follow = now + POSITION_FOLLOW_UP
         return ''
+
+    def _positions_due(self):
+        """The earliest pending positions read, or None."""
+        pending = [due for due in (self._pos_now, self._pos_follow) if due is not None]
+        return min(pending) if pending else None
+
+    def _positions_ready_at(self, due: float, now: float) -> float:
+        """When the pending read may run: its due instant, pushed out to one second after the last positions read --
+        this worker's own and any other (the page's `fresh` read), whichever is later."""
+        ready = due
+        gap = deepcoin_private.POSITIONS_FRESH_MIN_INTERVAL
+        if self._pos_last is not None:
+            ready = max(ready, self._pos_last + gap)
+        age = deepcoin_private.positions_age()
+        if age is not None and age < gap:
+            ready = max(ready, now + (gap - age))
+        return ready
+
+    def _flush_positions(self, now: float) -> None:
+        due = self._positions_due()
+        if due is None or now < due or now < self._positions_ready_at(due, now):
+            return
+        try:
+            (self._refresh or refresh_positions)()
+        except Exception:
+            # A rate limit or a timeout: the next trigger or the page's 20-second fallback poll reads again. The text is
+            # not kept (it could quote the key).
+            pass
+        self._pos_last = monotonic()
+        # One read satisfies every request that was already due when it started.
+        if self._pos_now is not None and self._pos_now <= now:
+            self._pos_now = None
+        if self._pos_follow is not None and self._pos_follow <= now:
+            self._pos_follow = None
+
+    def _read_timeout(self, now: float) -> float:
+        due = self._positions_due()
+        if due is None:
+            return READ_TIMEOUT
+        wait = self._positions_ready_at(due, now) - now
+        return min(READ_TIMEOUT, max(MIN_READ_TIMEOUT, wait))
+
+    def _set_timeout(self, socket, seconds: float) -> None:
+        if self._timeout != seconds:
+            socket.settimeout(seconds)
+            self._timeout = seconds
 
     def _flush_pending(self, now: float) -> None:
         due = [inst_id for inst_id, deadline in self._pending.items() if now >= deadline]
@@ -697,6 +872,7 @@ class Worker:
         self._sync_now(due)
 
     def _close(self) -> None:
+        self._timeout = None
         socket, self._socket = self._socket, None
         with _LOCK:
             if _STATE['socket'] is socket:
@@ -719,6 +895,9 @@ def _run_worker(stop) -> None:
             if _STATE['stop'] is stop:
                 _STATE['thread'] = None
                 _STATE['stop'] = None
+            # Nobody refreshes the snapshot any more: a later page must not take this read for a change.
+            _STATE['positions'] = None
+            _STATE['positions_at'] = None
         _set_state('off')
 
 
@@ -779,6 +958,9 @@ def reset_for_tests() -> None:
         _STATE['last_frame_at'] = None
         _STATE['reconnects'] = 0
         _STATE['idle_until'] = 0.0
+        _STATE['positions_seq'] = 0
+        _STATE['positions'] = None
+        _STATE['positions_at'] = None
 
 
 # --- What the fills route adds -------------------------------------------------------------------------------------
