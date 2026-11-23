@@ -516,10 +516,10 @@ export function restoreTradePanel(storage) {
 }
 
 
-export const TRADE_SHORTCUTS = { KeyQ: 'close_all', KeyW: 'long', KeyE: 'short', KeyS: 'third', KeyD: 'half', KeyF: 'full', KeyA: 'close_newest' };
+export const TRADE_SHORTCUTS = { KeyQ: 'close_all', KeyW: 'long', KeyE: 'short', KeyR: 'fixed', KeyS: 'third', KeyD: 'half', KeyF: 'full', KeyA: 'close_newest' };
 
 /**
- * Owner's shortcuts: Shift+Q = 全平, Shift+W = 做多, Shift+E = 做空, Shift+S = 1/3量, Shift+D = 半量, Shift+F = 全量 (these three only set the quantity), Shift+A = 平最新仓 (closes at once, no confirm). Returns the action for a bare Shift+<key> that is
+ * Owner's shortcuts: Shift+Q = 全平, Shift+W = 做多, Shift+E = 做空, Shift+R = 0.01, Shift+S = 1/3量, Shift+D = 半量, Shift+F = 全量 (these four only set the quantity), Shift+A = 平最新仓 (closes at once, no confirm). Returns the action for a bare Shift+<key> that is
  * not auto-repeat and not typed into a field (typing a capital letter in the quantity / limit / note boxes must never
  * trade), else null.
  */
