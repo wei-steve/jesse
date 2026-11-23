@@ -294,3 +294,97 @@ export function formatPositionsUpdatedText(updatedAtMs, hasError = false) {
   if (hasError) return time ? `读取失败 · 沿用 ${time}` : '读取失败';
   return time ? `更新于 ${time}` : '';
 }
+
+export const BURST_INTERVAL_MS = 1000;
+export const BURST_MAX_MS = 15000;
+export const BANNER_FADE_MS = 4000;
+
+/** Order-independent signature of a positions list: sorted `side|qty|avg_px_str` keys. */
+export function positionsSignature(rows) {
+  const list = Array.isArray(rows) ? rows : [];
+  return list
+    .map(p => `${String(p?.side ?? '')}|${Number(p?.qty)}|${String(p?.avg_px_str ?? p?.avg_px ?? '')}`)
+    .sort()
+    .join(';');
+}
+
+/** True when the position set differs between two lists (a fill landed, or a position closed). */
+export function positionsChanged(before, after) {
+  return positionsSignature(before) !== positionsSignature(after);
+}
+
+/**
+ * "Burst refresh" after an order signal: reload positions every `intervalMs` until the position set differs from the one
+ * at `start()` or `maxMs` of VISIBLE time elapsed. `pause()` (page hidden) keeps the remaining time, `resume()` continues.
+ * Restarting resets everything and never leaves two timers. Timers/clock are injectable for tests.
+ */
+export function createBurstRefresher({
+  load, getRows, intervalMs = BURST_INTERVAL_MS, maxMs = BURST_MAX_MS,
+  setTimer = setTimeout, clearTimer = clearTimeout, now = Date.now,
+}) {
+  let timer = null, active = false, paused = false, baseline = '', remaining = 0, mark = 0, gen = 0;
+
+  const clear = () => { if (timer !== null) { clearTimer(timer); timer = null; } };
+  const stop = () => { active = false; paused = false; gen += 1; clear(); };
+  const schedule = () => {
+    clear();
+    if (!active || paused) return;
+    const myGen = gen;
+    timer = setTimer(async () => {
+      timer = null;
+      if (!active || paused || myGen !== gen) return;
+      remaining -= now() - mark;
+      mark = now();
+      try { await load(); } catch { /* a failed reload just waits for the next tick */ }
+      if (myGen !== gen || !active) return;
+      remaining -= now() - mark;
+      mark = now();
+      if (positionsSignature(getRows()) !== baseline || remaining <= 0) { stop(); return; }
+      schedule();
+    }, Math.min(intervalMs, Math.max(0, remaining)));
+  };
+  return {
+    start() {
+      stop();
+      active = true;
+      baseline = positionsSignature(getRows());
+      remaining = maxMs;
+      mark = now();
+      schedule();
+    },
+    pause() {
+      if (!active || paused) return;
+      remaining -= now() - mark;
+      paused = true;
+      clear();
+    },
+    resume() {
+      if (!active || !paused) return;
+      paused = false;
+      mark = now();
+      if (remaining <= 0) { stop(); return; }
+      schedule();
+    },
+    stop,
+    isActive: () => active,
+  };
+}
+
+/** Short action label for the status banner, e.g. `开多 0.001`. */
+export function signalActionLabel(type, { side, qty } = {}) {
+  if (type === 'close_all') return '全平';
+  if (type === 'close_position') return `平仓${qty ? ` ${qty}` : ''}`;
+  const dir = side === 'short' ? '开空' : '开多';
+  return qty ? `${dir} ${qty}` : dir;
+}
+
+/**
+ * Banner text and tone. phase: 'sent' | 'done' | 'fail'. `failText` is the already formatted failure text
+ * (formatTradeStatusText output). Returns { text, tone: 'wait' | 'ok' | 'error' }.
+ */
+export function signalBannerView(phase, label, elapsedSec, failText = '') {
+  const n = Math.max(0, Math.floor(Number(elapsedSec) || 0));
+  if (phase === 'done') return { text: `已成交确认（用时 ${n} 秒）`, tone: 'ok' };
+  if (phase === 'fail') return { text: `${label} ${failText}`.trim(), tone: 'error' };
+  return { text: `已发出 ${label}，等待成交确认… ${n} 秒`, tone: 'wait' };
+}
