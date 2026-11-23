@@ -521,7 +521,9 @@ body.legend-off .market-legend{display:none}
   .cond-order-text{font-size:14px}
   .cond-order-closed{min-height:44px;font-size:13px}
   .cond-order-closed input{width:20px;height:20px}
-  .trade-panel:not(.expanded) .cond-entry-row{display:none}
+  /* The bottom bar always carries 「条件单」 (opens the layer); 「+ 新建」 shows once the bar is expanded, since the layer has its own 新建 tab. */
+  .trade-panel:not(.expanded) .cond-entry-row{grid-column:1 / -1;grid-template-columns:1fr}
+  .trade-panel:not(.expanded) #cond-new{display:none}
   .cond-entry-btn{min-height:44px;font-size:14px}
   .cond-order-dialog{width:100vw;max-width:100vw;margin:auto 0 0;border-radius:14px 14px 0 0;max-height:92vh;overflow-y:auto;padding:14px 14px calc(14px + env(safe-area-inset-bottom))}
   .cond-order-opt,.cond-order-step{min-height:44px;font-size:14px}
@@ -532,3 +534,15 @@ body.legend-off .market-legend{display:none}
 .cond-line-menu{position:absolute;z-index:6;background:var(--bg-card);border:1px solid var(--border);border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.22);padding:3px}
 .cond-line-menu-btn{border:0;background:transparent;font-size:12px;font-weight:600;padding:7px 10px;white-space:nowrap;color:var(--accent)}
 @media(max-width:700px){.cond-line-menu-btn{min-height:44px;font-size:14px;padding:0 14px}}
+/* 条件单 (C13): the phone layer's tabs and quick-create page. Desktop never shows them. */
+.cond-order-tabs,.cond-order-quick{display:none}
+@media(max-width:700px){
+  .cond-order-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .cond-order-tab{min-height:44px;font-size:14px;font-weight:700;background:var(--bg-subtle)}
+  .cond-order-tab[aria-selected=true]{background:var(--accent);border-color:var(--accent);color:var(--text-on-accent)}
+  .cond-order-panel[data-tab=new] .cond-order-quick{display:flex;flex-direction:column;gap:8px}
+  .cond-order-panel[data-tab=new] .cond-order-list,.cond-order-panel[data-tab=new] .cond-order-closed{display:none}
+  .cond-order-panel[data-tab=list] .cond-order-quick{display:none}
+  .cond-order-quick .cond-order-field{margin:0}
+  .cond-order-new{display:none}
+}

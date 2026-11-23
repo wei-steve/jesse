@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   hitTestLine, isTap, COND_HIT_RADIUS_DESKTOP, COND_HIT_RADIUS_TOUCH, COND_LINE_COLORS, condIndicatorLineId, condLineSpecs,
   condLineTitle, condLocalTarget, indicatorLineChoices,
-} from '../jesse/static/review/market-cond.mjs?v=20261122b';
+} from '../jesse/static/review/market-cond.mjs?v=20261122c';
 
 const lines = [{ key: 'a', label: 'EMA20', y: 100 }, { key: 'b', label: 'EMA60', y: 110 }, { key: 'c', label: 'BOLL 上轨', y: 300 }];
 
