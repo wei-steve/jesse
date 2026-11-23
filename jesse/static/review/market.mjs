@@ -7,63 +7,63 @@
 // yields have no push at all: CNBC's one-minute series and its quote are polled every 15 seconds.
 // The chart behaviour (range linking, price zoom, snapshots) and the overlays (the review page's display settings)
 // are reused from the review/finder modules instead of being reimplemented.
-import { t as createChart } from './lightweight-charts.mjs?v=20261122c';
-import { linkTimeRanges } from './data.mjs?v=20261122c';
-import { enablePriceZoom } from './pricezoom.mjs?v=20261122c';
-import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261122c';
-import { calculateIndicator, formingTail } from './indicators.mjs?v=20261122c';
-import { mountIndicatorEditor } from './controls.mjs?v=20261122c';
-import { legendItems } from './market-legend.mjs?v=20261122c';
+import { t as createChart } from './lightweight-charts.mjs?v=20261122d';
+import { linkTimeRanges } from './data.mjs?v=20261122d';
+import { enablePriceZoom } from './pricezoom.mjs?v=20261122d';
+import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261122d';
+import { calculateIndicator, formingTail } from './indicators.mjs?v=20261122d';
+import { mountIndicatorEditor } from './controls.mjs?v=20261122d';
+import { legendItems } from './market-legend.mjs?v=20261122d';
 import { klineStreamUrl, streamUrl, openTicker, openKlines, openMessages, okxCandleChannels, openOkxKlines,
-  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261122c';
-import { addSnapshotButton, addMaximizeButton, captureCard, openAnnotator, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261122c';
-import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, FIT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261122c';
+  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261122d';
+import { addSnapshotButton, addMaximizeButton, captureCard, openAnnotator, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261122d';
+import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, FIT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261122d';
 import { BINANCE_SOURCE, DAY_BOUNDARY_KEY, DAY_BOUNDARY_UTC8, DEEPCOIN_SOURCE, MARKETS, MARKET_SOURCES, OKX_SOURCE,
   YIELD_SOURCE, YIELD_INSTRUMENTS, DEFAULT_YIELD_SYMBOL, YIELD_POLL_RANGE, aggregateCandles, barOpen, candleRequest,
   cnbcSymbolOf, dayOffsetSeconds, exchangeOf, instrumentName, isYieldSource, marketLabel, marketsOf, mergeYieldBars,
   mergeYieldDailyClose, normalizeDayBoundary, normalizeMarket, normalizeYieldSymbol, parseCnbcBars, parseCnbcQuote,
   parseMarketCandles, restoreDayBoundary, restoreSource, sessionIndicator, sessionTail, signedPoints, sourceLabel,
-  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261122c';
+  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261122d';
 import { BINANCE_FAPI_MAX_LIMIT, BREAKOUT_DAYS, MARKET_KEYS, MARKET_TIMEFRAMES, MAX_BARS, MAX_WATCHLIST, PRODUCT_PAGE, PROXY_CANDLES,
   PROXY_TICKERS, aggregateAnswer, addToWatchlist, breakoutStatus, cnbcChartUrl, cnbcQuoteUrl, defaultSymbolFor, endTimeBefore,
   filterProducts, isBreakoutWatched, klinesUrlFor, mergeCandles, miniTickerStreamUrl, minutesOf, nextTheme, pageSizeOf, parseKlines,
   parseMiniTicker, parseOkxCandles, proxyTickerRows, removeFromWatchlist, moveWatchItem, orderTimeframes,
   resolveTheme, restoreAsideCollapsed, restoreAsideTab, restoreListMarket, restoreSelection, restoreTheme,
   restoreTimeframes, restoreWatchlist, sameWatchItem, shiftLogical, synthesizeBeijingDailyFrom8h, tickerRows,
-  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261122c';
+  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261122d';
 // Candle notes (double-click a bar): the same box, key, 「注」 markers and stored file as the factor finder; the shared
 // module is why a note written on one page shows up on the other.
 import { barLabel, barsFor, createBarNoteBox, createBookPicker, barNoteBody, barNoteKey, barNoteOf, filterNoteRows,
   noteDigest, noteIdentity, noteMarkers, noteRowsFrom, noteSummary, noteTimeText, noteWhere, rememberNote, snapshotOf
-  } from './bar-notes.mjs?v=20261122c';
+  } from './bar-notes.mjs?v=20261122d';
 // The open 备注本 (`storage/labels/<book>.jsonl`): the same notebook as the factor finder, kept in one localStorage key.
-import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261122c';
+import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261122d';
 // The owner's own Deepcoin fills (T-59): 「我的成交」 marks his 开多 / 平多 / 开空 / 平空 on the candles of any crypto
 // source. The instrument mapping, the per-candle buckets, the markers and their line under the chart are pure functions
 // in market-fills.mjs; this page owns the request and the polling.
 import { FILLS_ENDPOINT, FILLS_KEY, FILLS_NOT_CONFIGURED, FILLS_POLL_MS, FILLS_WAIT_ENDPOINT, applyFillsWait,
   bucketFills, configuredOf, fillGroupsText, fillLabelsFit, fillsHave, fillsProgressText, fillsRequest, fillsStatusLine,
   fillsStreamText, fillsWaitBackoff, fillsWaitBody, mergeFillRows, mergeMarkers, parseFills }
-  from './market-fills.mjs?v=20261122c';
+  from './market-fills.mjs?v=20261122d';
 // The 价位 marks (T-62): one small triangle / circle per order at its own average price, drawn as a series primitive so
 // a mark sits on the price instead of under the candle, and switched on / off per timeframe (1h / 4h / 1D start off).
 import { FILL_PRICES_KEY, FillPricesPrimitive, fillArrowMarkers, fillPriceMarksOn, orderMarks, orderMarksText,
-  readFillPrices, toggleFillPrices } from './fill-prices.mjs?v=20261122c';
+  readFillPrices, toggleFillPrices } from './fill-prices.mjs?v=20261122d';
 // Current-candle close countdown (T-64): sits on the price axis right below the 「实时」 label.
-import { CountdownPrimitive } from './bar-countdown.mjs?v=20261122c';
+import { CountdownPrimitive } from './bar-countdown.mjs?v=20261122d';
 // Deepcoin swap positions panel (T-70, T-72): live floating PnL in the bottom-left of the sidebar.
 import {
   PNL_MODE_KEY, readPnlMode, formatSignedPrice, POSITIONS_ENDPOINT, POSITIONS_POLL_MS, POSITIONS_TICKER_MS, aggregatePositions, createFillRefreshCoalescer, formatPositionsUpdatedText,
   formatQty, formatSignedPct, formatSignedUsdt, mergeDeepcoinSubscriptionSymbols, positionBase,
   positionsNeedingTickerFallback, summarizePositions,
-} from './market-positions.mjs?v=20261122c';
+} from './market-positions.mjs?v=20261122d';
 // Trade signal panel (T-73): right-column card below positions; relays intents via Jesse backend.
 import {
   TRADE_CLOCK_SYNC_MS, TRADE_DEBOUNCE_MS, TRADE_DEFAULT_MAX_QTY, TRADE_DEFAULT_QTY, TRADE_ENDPOINTS,
   TRADE_HEALTH_POLL_MS, TRADE_KEYS, TRADE_LOCK_MS, TRADE_SYMBOL, TRADE_TTL_MS,
   buildIntentBody, calcClockOffset, computeTradeButtonStates, tradeShortcutAction, ratioQty, restoreTradePanel, TRADE_BALANCE_ENDPOINT, TRADE_BALANCE_POLL_MS, TRADE_PANEL_KEY, createDebouncer, describeHealthState, effectiveReceiptState, evaluateTradeGate,
   formatTradeStatusText, parseMaxPositions, positionQtyString, loadPendingSignals, removePendingSignal, savePendingSignal, stepQty, validateTradeQty,
-} from './market-trade.mjs?v=20261122c';
+} from './market-trade.mjs?v=20261122d';
 // 条件单 (C5, phase 1: fixed-price orders, rehearsal only): pure helpers; the server owns every rule and engine.
 import {
   COND_ACTIONS, COND_CANCEL_CONFIRM_MS, COND_DEFAULT_HOURS, COND_ENDPOINTS, COND_PHASE_NOTE, COND_PREVIEW_MS, COND_PRICE_STEPS,
@@ -71,7 +71,7 @@ import {
   condIndicatorTimeframes, buildCondCondition, buildCondCreateBody, condDirectionFor, condEngineNotice, condEventNotice,
   condOrderView, condPreviewText, condRefusalText, countActiveCondOrders, mergeCondEvents, parseCondPrice, sortCondOrders,
   stepCondPrice, validateCondForm, hitTestLine, isTap, condIndicatorLineId, condLineSpecs, condLocalTarget, COND_HIT_RADIUS_DESKTOP, COND_HIT_RADIUS_TOUCH,
-} from './market-cond.mjs?v=20261122c';
+} from './market-cond.mjs?v=20261122d';
 
 const $ = id => document.getElementById(id);
 const UP = '#16a082', DOWN = '#dd6070', SCALE_WIDTH = window.matchMedia?.('(max-width: 700px)').matches ? 54 : 72; // phone: the 72 px minimum left blank space beside the labels
@@ -320,6 +320,7 @@ function clearOverlay(panel) {
   for (const series of panel.overlaySeries ?? []) { try { panel.chart.removeSeries(series); } catch { /* chart rebuilt */ } }
   panel.overlaySeries = [];
   panel.overlayGroups = [];
+  if (condSelectedLine?.panel === panel) condSelectedLine = null; // its series was just removed
 }
 
 // The last point of every overlaid line for `bar` — the forming bar while it moves, or the bar that just closed
@@ -3095,7 +3096,7 @@ async function openCondDialog(prefill = {}) {
   const shownTfs = condIndicatorTimeframes(panels.filter(panel => !panel.empty).map(panel => panel.tf));
   const wantLine = prefill.kind === 'indicator' && indicatorSourceCheck({ source, market, symbol }).ok
     ? choices.find(item => item.id === prefill.line && !item.disabled) : null;
-  condForm = { kind: wantLine ? 'indicator' : 'price', direction: null, directionPinned: false, action: prefill.action ?? 'long', qtyMode: 'fixed', clientId: '',
+  condForm = { kind: wantLine ? 'indicator' : 'price', direction: wantLine ? prefill.direction ?? null : null, directionPinned: Boolean(wantLine && prefill.direction), action: prefill.action ?? 'long', qtyMode: 'fixed', clientId: '',
     choices, line: wantLine?.id ?? choices.find(item => !item.disabled)?.id ?? '', offsetMode: 'touch', offsetUnit: 'pct' };
   const wantTf = wantLine && condIndicatorTimeframes(null).includes(prefill.timeframe) ? prefill.timeframe : null;
   paintCondIndicatorOptions(choices, wantTf ?? defaultIndicatorTimeframe((pointerPanel ?? panels.find(panel => !panel.empty))?.tf, shownTfs));
@@ -3228,10 +3229,24 @@ function paintAllCondLines() {
 
 // ---- 条件单: click a chart line (C11) -------------------------------------------------------------------------------
 let condLineMenu = null; // the small 「在 <线> 设条件单」 menu on screen, if any
+let condSelectedLine = null; // {panel, series}: the clicked line, drawn thick until the menu / dialog is dismissed
+const LINE_WIDTH = 1.5, LINE_WIDTH_SELECTED = 4;
 
-function closeCondLineMenu() {
+function setCondSelectedLine(panel, series) {
+  clearCondSelectedLine();
+  if (!series) return;
+  try { series.applyOptions({ lineWidth: LINE_WIDTH_SELECTED }); condSelectedLine = { panel, series }; } catch { /* chart rebuilt */ }
+}
+
+function clearCondSelectedLine() {
+  if (condSelectedLine) { try { condSelectedLine.series.applyOptions({ lineWidth: LINE_WIDTH }); } catch { /* chart rebuilt */ } }
+  condSelectedLine = null;
+}
+
+function closeCondLineMenu(keepSelection = false) {
   condLineMenu?.remove();
   condLineMenu = null;
+  if (!keepSelection) clearCondSelectedLine();
 }
 
 /** The overlaid lines of a chart as hit-test targets: {key, label, y, choice}; only ones an order can follow. */
@@ -3244,7 +3259,7 @@ function condLineTargets(panel) {
     group.lines.forEach((line, i) => {
       if (choices[i].disabled || !Number.isFinite(line.latest)) return;
       const y = panel.series.priceToCoordinate(line.latest);
-      if (typeof y === 'number' && Number.isFinite(y)) targets.push({ key: choices[i].id, label: choices[i].label, y, choice: choices[i] });
+      if (typeof y === 'number' && Number.isFinite(y)) targets.push({ key: choices[i].id, label: choices[i].label, y, choice: choices[i], series: group.series[i], value: line.latest });
     });
   }
   return targets;
@@ -3259,11 +3274,15 @@ function showCondLineMenu(panel, host, point, target) {
   btn.className = 'cond-line-menu-btn';
   btn.textContent = `在 ${target.label} 设条件单`;
   btn.onclick = () => {
-    closeCondLineMenu();
-    openCondDialog({ kind: 'indicator', line: target.key, timeframe: panel.tf });
+    closeCondLineMenu(true); // the line stays thick while the dialog is open
+    // Price below the line → it can only be touched from underneath → 上穿; above the line → 下穿.
+    const price = Number.isFinite(livePrice) ? livePrice : null;
+    const direction = price === null ? null : price < target.value ? 'up' : price > target.value ? 'down' : null;
+    openCondDialog({ kind: 'indicator', line: target.key, timeframe: panel.tf, direction });
   };
   menu.append(btn);
   host.append(menu);
+  setCondSelectedLine(panel, target.series);
   condLineMenu = menu;
   // Beside the finger / cursor rather than under it, and kept inside the chart box.
   const box = host.getBoundingClientRect();
@@ -3321,7 +3340,7 @@ function bindCondPanel() {
   $('cond-new-2').onclick = () => openCondDialog();
   $('cond-show-closed').onchange = event => { condShowClosed = event.target.checked; loadCondOrders(); };
   $('cond-cancel-dlg').onclick = closeCondDialog;
-  dlg.addEventListener('close', () => { clearInterval(condPreviewTimer); condPreviewTimer = null; });
+  dlg.addEventListener('close', () => { clearInterval(condPreviewTimer); condPreviewTimer = null; clearCondSelectedLine(); });
   // The direction follows the price (above the current price = 上穿) until the owner picks one by hand.
   const onCondPriceEdited = () => {
     const price = Number(parseCondPrice($('cond-price').value));
