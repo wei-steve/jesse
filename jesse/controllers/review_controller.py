@@ -6,11 +6,12 @@ import os
 import re
 import tempfile
 import threading
+import time
 from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Any, Optional, Union
 
-from fastapi import APIRouter, Body, Depends
+from fastapi import APIRouter, Body, Depends, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
@@ -532,10 +533,31 @@ def market_trade_health() -> JSONResponse:
 
 
 @router.post('/market/trade/intent')
-def market_trade_intent(request_json: TradeIntentJson) -> JSONResponse:
+def market_trade_intent(request_json: TradeIntentJson, request: Request) -> JSONResponse:
     """Validate, apply Contract §5b timestamp/TTL rules, HMAC-sign, and relay signal to local receiver."""
     payload = request_json.model_dump() if hasattr(request_json, 'model_dump') else request_json.dict()
-    return JSONResponse(trade_signal.send_intent(payload))
+    answer = trade_signal.send_intent(payload)
+    _log_trade_intent(payload, answer, request)
+    return JSONResponse(answer)
+
+
+def _log_trade_intent(payload: dict, answer, request) -> None:
+    """One line per intent the page sent (storage/logs/trade-intents.jsonl): when, from which client address, what, and
+    how the backend / receiver answered — so a click that "did nothing" can be told from one that never arrived. Holds no
+    key or signature; a logging failure never touches the order."""
+    try:
+        answer = answer if isinstance(answer, dict) else {}
+        row = {
+            'ts_ms': int(time.time() * 1000), 'client': request.client.host if request.client else None,
+            'id': payload.get('id'), 'type': payload.get('type'), 'side': payload.get('side'), 'qty': payload.get('qty'),
+            'dry_run': payload.get('dry_run'), 'clicked_ms': payload.get('clicked_ms'),
+            'ok': answer.get('ok'), 'status': answer.get('status'), 'reason': answer.get('reason'),
+        }
+        os.makedirs('storage/logs', exist_ok=True)
+        with open('storage/logs/trade-intents.jsonl', 'a', encoding='utf-8') as handle:
+            handle.write(json.dumps(row, ensure_ascii=False, default=str) + '\n')
+    except Exception:
+        pass
 
 
 @router.post('/market/trade/status')
