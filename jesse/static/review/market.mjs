@@ -185,6 +185,10 @@ const systemDarkQuery = typeof window !== 'undefined' && typeof window.matchMedi
   ? window.matchMedia('(prefers-color-scheme: dark)') : null;
 const resolvedTheme = () => resolveTheme(themeMode, !!systemDarkQuery?.matches);
 let panels = [], pointerPanel = null, rangeLink = null, syncing = false;
+// A released pointer ends the chart gesture (see linkTimeRanges.wheel / release): without it the last chart the owner
+// touched kept dragging the other timeframes every time a new bar scrolled it. Registered once, the link is rebuilt.
+window.addEventListener('pointerup', () => rangeLink?.release(), { passive: true });
+window.addEventListener('pointercancel', () => rangeLink?.release(), { passive: true });
 // Every rebuild (source / symbol / timeframe change) bumps this: answers and socket events of an older build are dropped.
 let loadVersion = 0;
 // Keyed by `watchKey` ({source, market, symbol}): the same pair on two venues or markets is two rows.
@@ -616,9 +620,12 @@ function makePanel(tf, answer) {
   addSnapshotButton(card, () => snapshotPanel(panel));
   addMaximizeButton(card);
   addFillPricesButton(panel);
-  // The pointer's x goes along, so the other charts line up at the moment under it (see linkTimeRanges).
+  // The pointer's x goes along, so the other charts line up at the moment under it (see linkTimeRanges). A released
+  // pointer (and a wheel that stopped) ends the gesture: otherwise the last touched chart kept dragging the others
+  // every time a new bar arrived.
   const pointerX = event => event.clientX - host.getBoundingClientRect().left;
-  for (const name of ['pointerdown', 'wheel']) host.addEventListener(name, event => rangeLink?.activate(panel, pointerX(event)), { capture: true, passive: true });
+  host.addEventListener('pointerdown', event => rangeLink?.activate(panel, pointerX(event)), { capture: true, passive: true });
+  host.addEventListener('wheel', event => rangeLink?.wheel(panel, pointerX(event)), { capture: true, passive: true });
   host.addEventListener('pointermove', event => {
     pointerPanel = panel;
     if (event.buttons) rangeLink?.pointer(panel, pointerX(event));

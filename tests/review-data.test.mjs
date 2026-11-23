@@ -193,3 +193,56 @@ test('dragging one chart scrolls the other timeframes by bars and keeps their ca
   m5.emit({ from: 6100 * 300, to: 6200 * 300 });
   assert.deepEqual(h1.logicalWrites.at(-1), { from: 80, to: 120 });
 });
+
+test('a chart stops dragging the other timeframes once the owner let go of it', async () => {
+  // The library scrolls a chart that shows its newest bar when a bar is appended: that range change is programmatic,
+  // yet the chart used to stay "active" forever after one press, so the peers were pulled to the moment under that
+  // old pointer (a lower timeframe jumped hours back, 2026-11-23).
+  const make = (name, interval, count, logical) => {
+    let listener; const writes = [], logicalWrites = [];
+    const state = { logical };
+    const scale = { subscribeVisibleTimeRangeChange: f => { listener = f; }, setVisibleRange: r => writes.push(r),
+      getVisibleLogicalRange: () => state.logical, setVisibleLogicalRange: r => { logicalWrites.push(r); state.logical = r; },
+      width: () => 500, coordinateToLogical: x => state.logical.from + (state.logical.to - state.logical.from) * x / 500 };
+    const candles = Array.from({ length: count }, (_, i) => ({ time: i * interval * 60 }));
+    // What the chart does when a bar arrives while it shows the newest one: the window moves one bar, same width.
+    const newBar = () => {
+      candles.push({ time: candles.at(-1).time + interval * 60 });
+      state.logical = { from: state.logical.from + 1, to: state.logical.to + 1 };
+      listener({ from: state.logical.from * interval * 60, to: state.logical.to * interval * 60 });
+    };
+    return { name, interval, candles, writes, logicalWrites, state, newBar, passed: null,
+      emit: r => listener(r), chart: { timeScale: () => scale } };
+  };
+  const m1 = make('1m', 1, 600, { from: 300, to: 420 });
+  const m5 = make('5m', 5, 100, { from: 60, to: 90 });
+  const linked = linkTimeRanges([m1, m5]);
+  // Pointer at the middle of the 5m chart (bar 76 = 22800s = 1m bar 380): m1 puts that moment at its middle.
+  linked.activate(m5, 250);
+  m5.newBar();
+  assert.deepEqual(m1.logicalWrites.at(-1), { from: 320, to: 440 });
+  assert.equal(m1.logicalWrites.length, 1);
+  // A wheel gesture drives the peers too, and stops driving them once the wheel has been idle for a moment.
+  linked.wheel(m5, 250);
+  m5.newBar();
+  assert.equal(m1.logicalWrites.length, 2);
+  await new Promise(resolve => setTimeout(resolve, 350));
+  m5.newBar();
+  assert.equal(m1.logicalWrites.length, 2, 'the peers must not follow a wheel that stopped');
+  // A press keeps driving until it is released, then a moment later (inertial scrolling lasts a little longer) the
+  // chart is a plain chart again: its newly arriving bars do not move anyone.
+  linked.activate(m5, 250);
+  m5.newBar();
+  assert.equal(m1.logicalWrites.length, 3);
+  linked.release();
+  m5.newBar();
+  assert.equal(m1.logicalWrites.length, 4, 'a press still drives up to the release');
+  await new Promise(resolve => setTimeout(resolve, 450));
+  m5.newBar();
+  assert.equal(m1.logicalWrites.length, 4, 'a released chart must not drag the others');
+  // The same holds for a chart that was dragged and then rebuilt its window with set(): set() ends the gesture.
+  linked.activate(m5, 250);
+  linked.set({ from: 0, to: 1000 });
+  m5.newBar();
+  assert.equal(m1.logicalWrites.length, 4);
+});

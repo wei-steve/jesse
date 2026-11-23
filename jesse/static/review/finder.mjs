@@ -37,6 +37,10 @@ const TIMEFRAME_CHOICES = ['1m', '3m', '5m', '15m', '30m', '1h', '2h', '4h', '1D
 let token, form, factors = [], result = null, rides = [], rideData = [], shownTfs = new Set();
 let pointerPanel = null; // the chart the mouse is over (drives the crosshairs)
 let panels = [], selectedRide = null, statusTime, wantedRange, rangeLink, syncing = false, runVersion = 0;
+// A released pointer ends the chart gesture (see linkTimeRanges.wheel / release): without it the last chart the owner
+// touched kept dragging the other timeframes. Registered once, the link itself is rebuilt (see render).
+window.addEventListener('pointerup', () => rangeLink?.release(), { passive: true });
+window.addEventListener('pointercancel', () => rangeLink?.release(), { passive: true });
 const rideButtons = new Map();
 // 「实时（每分钟）」 state: the pending timer, whether a round is running, how many rounds failed in a row, when the
 // last one landed, the answer a round could not draw yet (the owner was typing) and the keys to blink in the list.
@@ -486,9 +490,11 @@ function makePanel(tf, item, preferences) {
   meta.textContent = `${item.candles.length.toLocaleString()} 根完整 K 线 · ${count} 个区间`;
   addSnapshotButton(card, () => snapshotPanel(panel));
   addMaximizeButton(card);
-  // The pointer's x goes along, so the other charts line up at the moment under it (see linkTimeRanges).
+  // The pointer's x goes along, so the other charts line up at the moment under it (see linkTimeRanges). A released
+  // pointer (and a wheel that stopped) ends the gesture: otherwise the last touched chart kept dragging the others.
   const pointerX = event => event.clientX - host.getBoundingClientRect().left;
-  for (const name of ['pointerdown', 'wheel']) host.addEventListener(name, event => rangeLink?.activate(panel, pointerX(event)), { capture: true, passive: true });
+  host.addEventListener('pointerdown', event => rangeLink?.activate(panel, pointerX(event)), { capture: true, passive: true });
+  host.addEventListener('wheel', event => rangeLink?.wheel(panel, pointerX(event)), { capture: true, passive: true });
   host.addEventListener('pointermove', event => {
     pointerPanel = panel;
     if (event.buttons) rangeLink?.pointer(panel, pointerX(event));

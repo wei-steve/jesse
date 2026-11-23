@@ -31,6 +31,10 @@ let tradeIndex = null;
 let pointerView = null; // the chart view the mouse is over (drives the crosshairs)
 let signalMode = false, rides = [], rideLines = [], selectedRide = null, shownTfs = new Set(), statusTime;
 let entryTime, contextPoints = [], token, loadVersion = 0, rangeLink, preferences, wantedRange;
+// A released pointer ends the chart gesture (see linkTimeRanges.wheel / release): without it the last chart the owner
+// touched kept dragging the other timeframes. Registered once, the link itself is rebuilt (see buildPanels).
+window.addEventListener('pointerup', () => rangeLink?.release(), { passive: true });
+window.addEventListener('pointercancel', () => rangeLink?.release(), { passive: true });
 
 try { preferences = restorePreferences(localStorage.getItem(STORAGE_KEY)); }
 catch { preferences = restorePreferences(null); }
@@ -89,10 +93,12 @@ function swatch(color) {
 
 function makeView(panel, chart, host, kind, series, lookup) {
   const view = { panel, chart, host, kind, series, lookup, line: host.querySelector('.event-line') };
-  // The pointer's x goes along, so the other timeframes line up at the moment under it (see linkTimeRanges).
+  // The pointer's x goes along, so the other timeframes line up at the moment under it (see linkTimeRanges). A
+  // released pointer (and a wheel that stopped) ends the gesture: otherwise the last touched chart kept dragging the
+  // others every time its range changed without the owner's hand.
   const pointerX = event => event.clientX - host.getBoundingClientRect().left;
-  for (const name of ['pointerdown', 'wheel']) host.addEventListener(name,
-    event => rangeLink?.activate(view, pointerX(event)), { capture: true, passive: true });
+  host.addEventListener('pointerdown', event => rangeLink?.activate(view, pointerX(event)), { capture: true, passive: true });
+  host.addEventListener('wheel', event => rangeLink?.wheel(view, pointerX(event)), { capture: true, passive: true });
   host.addEventListener('pointermove', event => {
     pointerView = view;
     if (event.buttons) rangeLink?.pointer(view, pointerX(event));

@@ -139,6 +139,22 @@ export function linkTimeRanges(panels, onChange = () => {}, groupOf = panel => p
   }
   const usable = panel => ownerOf(panel)?.candles?.length && stepOf(panel) && panel.chart.timeScale().getVisibleLogicalRange;
   let pointerX = null; // px from the left of the active chart, while the pointer is on it
+  // A chart only drives the others while a real gesture is running on it. A gesture ends without telling us (a wheel
+  // has no end event; on a touch screen the pointer is up while the inertial scroll goes on), so the chart is
+  // released a moment after the last gesture event: otherwise one press made a chart "active" forever, and every bar
+  // that arrived after it (the library scrolls such a chart by one bar) was treated as a drag and pulled the lower
+  // timeframes to the moment under that old pointer, hours back (2026-11-23).
+  const POINTER_HOLD_MS = 400;
+  const WHEEL_IDLE_MS = 300;
+  let releaseTimer = null;
+  function releaseAfter(ms) {
+    clearTimeout(releaseTimer);
+    releaseTimer = setTimeout(() => {
+      releaseTimer = null;
+      active = null;
+      pointerX = null;
+    }, ms);
+  }
   // The moment to line up and where it sits (0 left … 1 right) on the active chart, or null.
   function anchorOf(panel) {
     if (!usable(panel)) return null;
@@ -187,9 +203,16 @@ export function linkTimeRanges(panels, onChange = () => {}, groupOf = panel => p
   return {
     // x: the pointer's px from the chart's left edge (pointerdown / wheel / move while pressed), so a gesture lines
     // the charts up at the moment under the pointer; omitted = the middle of the chart.
-    activate(panel, x = null) { active = panel; pointerX = x; },
+    // pointerdown: this chart drives the others until release() (the owner's gesture carries on as they drag).
+    activate(panel, x = null) { clearTimeout(releaseTimer); releaseTimer = null; active = panel; pointerX = x; },
+    // wheel: a wheel gesture has no end event and a wheel takes over from a drag, so it releases itself once idle.
+    wheel(panel, x = null) { active = panel; pointerX = x; releaseAfter(WHEEL_IDLE_MS); },
+    // pointerup / pointercancel: the gesture is over. The short hold covers inertial scrolling, where the pointer is
+    // already up while the chart keeps moving; the drag logic itself is unchanged (still one gesture at a time).
+    release() { if (active) releaseAfter(POINTER_HOLD_MS); },
     pointer(panel, x) { if (panel === active) pointerX = x; },
     set(range, { keepSpan = false, at = 0.5 } = {}) {
+      clearTimeout(releaseTimer); releaseTimer = null;
       active = null;
       if (!valid(range)) return;
       // A chart the user has not zoomed yet takes this range's span (also on the first, keepSpan, placement).
