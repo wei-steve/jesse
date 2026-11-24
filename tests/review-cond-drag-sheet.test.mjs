@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   COND_DOT_COLOR, createCondSheetState, createLineDrag, dragToFormPatch, formToDragPreview, sheetScrollDelta,
-} from '../jesse/static/review/market-cond.mjs?v=20261124d';
+} from '../jesse/static/review/market-cond.mjs?v=20261124e';
 
 function createFakeTarget() {
   const listeners = new Map();

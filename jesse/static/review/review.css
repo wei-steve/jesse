@@ -272,8 +272,8 @@ main[hidden]{display:none}
 }
 
 /* The positions card is its own box under the watchlist card, not a section of it (2026-11-18). The column is the sticky part. */
-.market .side-col{display:flex;flex-direction:column;gap:12px;align-self:start;position:sticky;top:12px;max-height:calc(100vh - 24px);min-width:0}
-.market .side-col aside{position:static;max-height:none;flex:1 1 auto;min-height:0}
+.market .side-col{display:flex;flex-direction:column;gap:12px;align-self:start;position:sticky;top:12px;max-height:calc(100vh - 24px);min-width:0;overflow-y:auto}
+.market .side-col aside{position:static;max-height:none;flex:1 1 auto;min-height:min(260px,40vh)} /* the 自选 list keeps room when positions / 下单 / 条件单 are open (2026-11-24); the column scrolls instead */
 @media(max-width:700px){.market .side-col{position:static;max-height:none}}
 
 .login-msg{color:var(--error-login)}
@@ -475,7 +475,7 @@ body.legend-off .market-legend{display:none}
 .cond-order-engine.bad,.cond-order-notice.bad,.cond-order-error.bad{color:var(--down)}
 .cond-order-engine.warn,.cond-order-notice.warn{color:var(--warn)}
 .cond-order-notice.ok{color:var(--up)}
-.cond-order-list{display:flex;flex-direction:column;gap:6px;max-height:340px;overflow-y:auto}
+.cond-order-list{display:flex;flex-direction:column;gap:6px;max-height:200px;overflow-y:auto}
 .cond-order-empty{font-size:11px;color:var(--text-meta);padding:4px 0}
 .cond-order-row{border:1px solid var(--border-inner);border-radius:8px;padding:6px 8px;background:var(--bg-subtle);display:flex;flex-direction:column;gap:3px}
 .cond-order-row.bad{border-color:var(--down)}
