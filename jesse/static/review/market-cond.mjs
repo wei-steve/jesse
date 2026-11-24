@@ -726,6 +726,74 @@ export function formToDragPreview({ form, lineValue, lineLabel, color = COND_DOT
   return { price, title, color };
 }
 
+// ---- 「按 C 在十字线价格设条件单」 ----------------------------------------------------------------------------------
+// The chart under the pointer already shows a crosshair line: a lone C press opens the same non-modal sheet the line drag
+// opens, with 固定价格 and the crosshair's price filled in. Nothing is created here — the form's own buttons still do that.
+export const COND_QUICK_KEY = 'KeyC';
+export const COND_QUICK_PRICE_STEP = 0.1; // the price box takes 2 decimals and BTC steps in 0.1 (COND_PRICE_STEPS' smallest)
+export const COND_QUICK_NO_HOVER = '把鼠标停在某张 K 线上（出现十字线）再按 C。';
+export const COND_QUICK_LOGGED_OUT = '按 C 建条件单要先登录：在页面右上角输入 Jesse 密码。';
+export const COND_QUICK_PREVIEW_TITLE = '按 C 取的触发价';
+
+/** True for a lone C press outside any field: the modifiers belong to other shortcuts (Shift+W/E/Q…) and typing is typing. */
+export function condQuickShortcut(event) {
+  if (!event || event.repeat || event.isComposing) return false;
+  if (event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) return false;
+  if (String(event.code ?? '') !== COND_QUICK_KEY && String(event.key ?? '').toLowerCase() !== 'c') return false;
+  const target = event.target;
+  const tag = String(target?.tagName || '').toUpperCase();
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) return false;
+  return true;
+}
+
+/**
+ * The crosshair's price as a price-box string: rounded to `step` (0.1 for BTC) and checked against the box's own rule, so
+ * the prefill can never be something 创建 would refuse as 「最多 2 位小数」.
+ */
+export function condQuickPrice(price, { step = COND_QUICK_PRICE_STEP } = {}) {
+  const value = Number(price);
+  const width = Number(step);
+  if (!Number.isFinite(value) || value <= 0 || !Number.isFinite(width) || width <= 0) return null;
+  const units = Math.round(value / width);
+  // A price below half a step (an altcoin quoted in fractions of a cent) keeps its own 2 decimals instead of rounding to 0.
+  const decimals = Math.max(0, Math.ceil(-Math.log10(width) - 1e-9));
+  const text = String(Number((units > 0 ? units * width : value).toFixed(units > 0 ? decimals : 2)));
+  return parseCondPrice(text);
+}
+
+/**
+ * Whether a C press can prefill the sheet, and with what: {ok, reason, price, direction}. `support` is the
+ * indicatorSourceCheck answer of the instrument on screen (conditional orders only exist for the Deepcoin BTC perpetual).
+ */
+export function condQuickPlan({ price, livePrice = null, loggedIn = false, support = null } = {}) {
+  const trigger = condQuickPrice(price);
+  if (trigger === null) return { ok: false, reason: COND_QUICK_NO_HOVER, price: null, direction: null };
+  if (!loggedIn) return { ok: false, reason: COND_QUICK_LOGGED_OUT, price: trigger, direction: null };
+  if (support && support.ok === false) return { ok: false, reason: support.message || COND_INDICATOR_UNSUPPORTED, price: trigger, direction: null };
+  return { ok: true, reason: '', price: trigger, direction: condDirectionFor(livePrice, trigger) };
+}
+
+/**
+ * What a C press does with the dialog: 'open' a new sheet, 'update' the trigger price of an already open fixed-price sheet
+ * (the only kind that has a price box), or 'ignore' — a modal or another panel is open and must not be replaced.
+ */
+export function condQuickRoute({ sheetOpen = false, dialogOpen = false, panelOpen = false, kind = null } = {}) {
+  if (sheetOpen) return kind === 'price' ? 'update' : 'ignore';
+  if (dialogOpen || panelOpen) return 'ignore';
+  return 'open';
+}
+
+/**
+ * The orange dashed preview of a fixed-price form (the chart's counterpart of the typed 触发价), or null when the form is
+ * not a fixed-price one or has no usable price. Mirrors formToDragPreview so the sheet draws one line either way.
+ */
+export function formToPricePreview({ form, color = COND_DOT_COLOR } = {}) {
+  if (!form || form.kind !== 'price') return null;
+  const price = parseCondPrice(form.price);
+  if (price === null) return null;
+  return { price: Number(price), title: COND_QUICK_PREVIEW_TITLE, color };
+}
+
 /**
  * Vertical scroll delta (px) to uncover a chart host above the bottom sheet.
  * Returns 0 when the sheet does not overlap the host or the host is already visible above it.

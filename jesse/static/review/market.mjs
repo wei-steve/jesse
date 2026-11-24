@@ -76,6 +76,7 @@ import {
   stepCondPrice, validateCondForm, hitTestLine, isTap, condIndicatorLineId, condLineSpecs, condLocalTarget, COND_HIT_RADIUS_DESKTOP, COND_HIT_RADIUS_TOUCH,
   COND_DRAG_MIN_PX, dragOffset, dragTarget, dragDirection, dragLabel, formToDragPreview, sheetScrollDelta, SelectedDotPrimitive, createLineDrag,
   condDialogIntent, runCondIntent, condPopoverAction, condPopoverChrome, condPopoverPlacement, condPopoverState,
+  condQuickShortcut, condQuickPlan, condQuickRoute, formToPricePreview,
 } from './market-cond.mjs?v=20261124h';
 
 // The bottom bar's four action buttons confirm with one click; hovering 指标线 in the compact sheet explains what it needs
@@ -191,6 +192,9 @@ const systemDarkQuery = typeof window !== 'undefined' && typeof window.matchMedi
   ? window.matchMedia('(prefers-color-scheme: dark)') : null;
 const resolvedTheme = () => resolveTheme(themeMode, !!systemDarkQuery?.matches);
 let panels = [], pointerPanel = null, rangeLink = null, syncing = false;
+// The crosshair under the pointer ({panel, price}), kept so a lone C press can prefill 新建条件单 with that price: set by
+// syncCrosshair, cleared when the pointer leaves that chart (or the charts are rebuilt).
+let condHover = null;
 // A released pointer ends the chart gesture (see linkTimeRanges.wheel / release): without it the last chart the owner
 // touched kept dragging the other timeframes every time a new bar scrolled it. Registered once, the link is rebuilt.
 window.addEventListener('pointerup', () => rangeLink?.release(), { passive: true });
@@ -667,6 +671,7 @@ function makePanel(tf, answer) {
   host.addEventListener('pointerleave', () => {
     if (pointerPanel !== panel) return;
     pointerPanel = null;
+    condHover = null;
     paintMeta(panel);
     for (const p of panels) {
       if (p.empty) continue;
@@ -730,7 +735,7 @@ function destroyPanels() {
     panel.selectedDotPrimitive = null;
     try { panel.chart?.remove(); } catch { /* already gone */ }
   }
-  panels = []; pointerPanel = null; $('charts').replaceChildren();
+  panels = []; pointerPanel = null; condHover = null; $('charts').replaceChildren();
 }
 
 // The line under a chart: the text, plus the note of the candle under the pointer in the finder's purple, so a 「注」
@@ -788,6 +793,8 @@ function whitespaceHoverTime(panel, x) {
 function syncCrosshair(from, time, price = null, hover = null) {
   if (syncing || from.empty) return;
   if (pointerPanel && from !== pointerPanel) return;
+  // The pointer's own chart and its horizontal line: what 「按 C」 reads as the new order's trigger price.
+  condHover = pointerPanel === from && Number.isFinite(price) && price > 0 ? { panel: from, price } : null;
   const moment = time ?? hover;
   syncing = true;
   try {
@@ -3421,7 +3428,8 @@ function syncCondDragPreview(panel = condSheetPanel ?? condSelectedLine?.panel) 
   }
   const form = readCondForm();
   const target = findCondLineTarget(panel, form.line);
-  const spec = target ? formToDragPreview({ form, lineValue: target.value, lineLabel: target.label }) : null;
+  // A dragged indicator line previews its offset; a fixed-price form (「按 C」 on the crosshair) previews its own 触发价.
+  const spec = target ? formToDragPreview({ form, lineValue: target.value, lineLabel: target.label }) : formToPricePreview({ form });
   if (!spec) { clearCondDragPreview(panel); return; }
   const options = { price: spec.price, color: spec.color, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: spec.title };
   try {
@@ -3486,10 +3494,62 @@ function scheduleDragPreviewRefresh() {
 }
 
 /**
+ * The price box was edited (typing or a ± step button): 上穿 / 下穿 follows the price (above the current price = 上穿) until
+ * the owner picks a direction by hand, and the sheet's orange dashed preview line follows the typed price.
+ */
+function onCondPriceEdited() {
+  if (!condForm) return;
+  const price = Number(parseCondPrice($('cond-price').value));
+  const last = Number(condEngine?.price);
+  if (!condForm.directionPinned && Number.isFinite(last) && last > 0) {
+    const dir = condDirectionFor(last, price);
+    if (dir) { condForm.direction = dir; paintCondDialog(); }
+  }
+  if (isCondSheetOpen()) syncCondDragPreview();
+  refreshCondPreview();
+}
+
+/**
+ * 「按 C 在十字线价格设条件单」: a lone C press while the pointer sits on a chart (its crosshair line gives the price) opens
+ * the same non-modal sheet the line drag opens, already on 固定价格 with that price — it only pre-fills, the form's own
+ * buttons (开多 / 开空 / 全平 …) still create. Nothing happens while a field has the focus, while another dialog or the
+ * 条件单 list is open (an open fixed-price sheet just moves its trigger price to the crosshair), or when the press cannot
+ * do anything — the reason is then a line in the page's status box (notlogged in, another instrument, no crosshair).
+ */
+function condQuickPress(event) {
+  if (!condQuickShortcut(event)) return;
+  if (!document.hasFocus()) return;
+  // 写备注 opens an input box in a chart card (the note itself may still be empty); the press must not stack another panel.
+  if (panels.some(panel => panel.noteTime !== null && panel.noteTime !== undefined)) return;
+  // The 截图 / 放大 annotator is a full-screen overlay that owns the keyboard while it is open.
+  if (document.querySelector('.snapshot-annotator')) return;
+  const dlg = $('cond-dialog');
+  const route = condQuickRoute({ sheetOpen: isCondSheetOpen(), dialogOpen: Boolean(dlg?.open), panelOpen: condListOpen,
+    kind: condForm?.kind ?? null });
+  if (route === 'ignore') return;
+  const plan = condQuickPlan({ price: condHover?.price ?? null, livePrice, loggedIn: Boolean(tokenOf()),
+    support: indicatorSourceCheck({ source, market, symbol }) });
+  if (!plan.ok) { status(plan.reason, true); return; }
+  event.preventDefault();
+  if (route === 'update') {
+    $('cond-price').value = plan.price;
+    onCondPriceEdited();
+    return;
+  }
+  status('');
+  openCondDialog({ sheet: true, panel: condHover.panel, kind: 'price', price: plan.price, direction: plan.direction });
+}
+
+function bindCondQuickShortcut() {
+  document.addEventListener('keydown', condQuickPress);
+}
+
+/**
  * Open the dialog. `prefill` may carry {action} (the 持仓 row button pre-selects 平指定持仓) and, from a click on a chart
  * line or the phone's new-order tab, {kind: 'indicator', line, timeframe}: the line's id (see indicatorLineChoices) and
- * the chart timeframe. When `prefill.sheet` is true (line drag release), opens as a non-modal bottom/corner sheet so
- * the chart stays visible and draggable; other callers keep the full modal dialog.
+ * the chart timeframe. {kind: 'price', price, direction} pre-fills a fixed-price order instead (「按 C」 on the crosshair:
+ * the price is the crosshair line, never created here). When `prefill.sheet` is true (line drag release, or that C press),
+ * opens as a non-modal bottom/corner sheet so the chart stays visible and draggable; other callers keep the modal dialog.
  */
 async function openCondDialog(prefill = {}) {
   if (!tokenOf()) return;
@@ -3510,7 +3570,9 @@ async function openCondDialog(prefill = {}) {
   const shownTfs = condIndicatorTimeframes(panels.filter(panel => !panel.empty).map(panel => panel.tf));
   const wantLine = prefill.kind === 'indicator' && indicatorSourceCheck({ source, market, symbol }).ok
     ? choices.find(item => item.id === prefill.line && !item.disabled) : null;
-  condForm = { kind: wantLine ? 'indicator' : 'price', direction: wantLine ? prefill.direction ?? null : null, directionPinned: Boolean(wantLine && prefill.direction), action: prefill.action ?? 'long', qtyMode: 'fixed', clientId: '',
+  // A fixed price from the crosshair: only what the price box itself would keep (never a raw float from the scale).
+  const wantPrice = prefill.kind === 'price' ? parseCondPrice(prefill.price) : null;
+  condForm = { kind: wantLine ? 'indicator' : 'price', direction: prefill.direction ?? null, directionPinned: Boolean(wantLine && prefill.direction), action: prefill.action ?? 'long', qtyMode: 'fixed', clientId: '',
     choices, line: wantLine?.id ?? choices.find(item => !item.disabled)?.id ?? '', offsetMode: 'touch', offsetUnit: 'pct' };
   // A dragged line brings its own offset (absolute price gap); the fields stay editable in the dialog.
   const dragged = wantLine && (prefill.offsetMode === 'above' || prefill.offsetMode === 'below' || prefill.offsetMode === 'touch') && prefill.offsetUnit === 'abs';
@@ -3518,7 +3580,7 @@ async function openCondDialog(prefill = {}) {
   const wantTf = wantLine && condIndicatorTimeframes(null).includes(prefill.timeframe) ? prefill.timeframe : null;
   paintCondIndicatorOptions(choices, wantTf ?? defaultIndicatorTimeframe((pointerPanel ?? panels.find(panel => !panel.empty))?.tf, shownTfs));
   $('cond-offset').value = dragged && prefill.offsetValue ? String(prefill.offsetValue) : '';
-  $('cond-price').value = '';
+  $('cond-price').value = wantPrice ?? '';
   $('cond-qty').value = tradeQty || TRADE_DEFAULT_QTY;
   $('cond-hours').value = String(COND_DEFAULT_HOURS);
   $('cond-note').value = '';
@@ -3545,11 +3607,18 @@ async function openCondDialog(prefill = {}) {
     const res = await post(COND_ENDPOINTS.preview, { condition: { kind: 'price', direction: 'up', price: '1' } });
     if (res?.ok === false) {
       condPreviewMessage(condRefusalText(res), 'bad');
-    } else if (Number.isFinite(Number(res?.price)) && dlg.open && !$('cond-price').value) {
-      $('cond-price').value = (Math.round(Number(res.price) * 10) / 10).toFixed(1);
-      condEngine = { ...(condEngine ?? {}), price: Number(res.price) };
-      condForm.direction = condForm.direction ?? 'up';
+    } else if (Number.isFinite(Number(res?.price)) && dlg.open) {
+      const live = Number(res.price);
+      condEngine = { ...(condEngine ?? {}), price: live };
+      if (!$('cond-price').value) {
+        $('cond-price').value = (Math.round(live * 10) / 10).toFixed(1);
+        condForm.direction = condForm.direction ?? 'up';
+      } else if (!condForm.direction) {
+        // A prefilled crosshair price that sits exactly on the live price has no direction yet; now it can be judged.
+        condForm.direction = condDirectionFor(live, parseCondPrice($('cond-price').value)) ?? condForm.direction;
+      }
       paintCondDialog();
+      syncCondDragPreview(condSheetPanel);
       refreshCondPreview();
     }
   } catch (error) {
@@ -3891,16 +3960,6 @@ function bindCondPanel() {
     dlg.classList.remove('sheet');
     if (wasModal) clearCondSelectedLine();
   });
-  // The direction follows the price (above the current price = 上穿) until the owner picks one by hand.
-  const onCondPriceEdited = () => {
-    const price = Number(parseCondPrice($('cond-price').value));
-    const last = Number(condEngine?.price);
-    if (!condForm.directionPinned && Number.isFinite(last) && last > 0) {
-      const dir = condDirectionFor(last, price);
-      if (dir) { condForm.direction = dir; paintCondDialog(); }
-    }
-    refreshCondPreview();
-  };
   const steps = $('cond-steps');
   for (const step of COND_PRICE_STEPS) {
     const btn = document.createElement('button');
@@ -4713,6 +4772,6 @@ function start() {
   syncPolling(); syncTickerPolling(); syncBreakoutPolling();
   loadPositions(); syncPositionsPolling();
   bindTradePanel(); loadTradeHealth(); syncTradeHealthPolling();
-  bindCondPanel(); loadCondOrders(); syncCondWaitLoop();
+  bindCondPanel(); bindCondQuickShortcut(); loadCondOrders(); syncCondWaitLoop();
 }
 start();
