@@ -7,51 +7,51 @@
 // yields have no push at all: CNBC's one-minute series and its quote are polled every 15 seconds.
 // The chart behaviour (range linking, price zoom, snapshots) and the overlays (the review page's display settings)
 // are reused from the review/finder modules instead of being reimplemented.
-import { t as createChart } from './lightweight-charts.mjs?v=20261123l';
-import { linkTimeRanges } from './data.mjs?v=20261123l';
-import { enablePriceZoom } from './pricezoom.mjs?v=20261123l';
-import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261123l';
-import { calculateIndicator, formingTail } from './indicators.mjs?v=20261123l';
-import { mountIndicatorEditor } from './controls.mjs?v=20261123l';
-import { legendItems } from './market-legend.mjs?v=20261123l';
+import { t as createChart } from './lightweight-charts.mjs?v=20261124a';
+import { linkTimeRanges } from './data.mjs?v=20261124a';
+import { enablePriceZoom } from './pricezoom.mjs?v=20261124a';
+import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261124a';
+import { calculateIndicator, formingTail } from './indicators.mjs?v=20261124a';
+import { mountIndicatorEditor } from './controls.mjs?v=20261124a';
+import { legendItems } from './market-legend.mjs?v=20261124a';
 import { klineStreamUrl, streamUrl, openTicker, openKlines, openMessages, okxCandleChannels, openOkxKlines,
-  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261123l';
-import { addSnapshotButton, addMaximizeButton, captureCard, openAnnotator, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261123l';
-import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, FIT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261123l';
+  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261124a';
+import { addSnapshotButton, addMaximizeButton, captureCard, openAnnotator, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261124a';
+import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, FIT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261124a';
 import { BINANCE_SOURCE, DAY_BOUNDARY_KEY, DAY_BOUNDARY_UTC8, DEEPCOIN_SOURCE, MARKETS, MARKET_SOURCES, OKX_SOURCE,
   YIELD_SOURCE, YIELD_INSTRUMENTS, DEFAULT_YIELD_SYMBOL, YIELD_POLL_RANGE, aggregateCandles, barOpen, candleRequest,
   cnbcSymbolOf, dayOffsetSeconds, exchangeOf, instrumentName, isYieldSource, marketLabel, marketsOf, mergeYieldBars,
   mergeYieldDailyClose, normalizeDayBoundary, normalizeMarket, normalizeYieldSymbol, parseCnbcBars, parseCnbcQuote,
   parseMarketCandles, restoreDayBoundary, restoreSource, sessionIndicator, sessionTail, signedPoints, sourceLabel,
-  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261123l';
+  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261124a';
 import { BINANCE_FAPI_MAX_LIMIT, BREAKOUT_DAYS, MARKET_KEYS, MARKET_TIMEFRAMES, MAX_BARS, MAX_WATCHLIST, PRODUCT_PAGE, PROXY_CANDLES,
   PROXY_TICKERS, aggregateAnswer, addToWatchlist, breakoutStatus, cnbcChartUrl, cnbcQuoteUrl, closedCorrection, defaultSymbolFor, endTimeBefore,
   filterProducts, isBreakoutWatched, klinesUrlFor, mergeCandles, miniTickerStreamUrl, minutesOf, nextTheme, pageSizeOf, parseKlines,
   parseMiniTicker, parseOkxCandles, proxyTickerRows, removeFromWatchlist, moveWatchItem, orderTimeframes,
   resolveTheme, restoreAsideCollapsed, restoreAsideTab, restoreListMarket, restoreSelection, restoreTheme,
   restoreTimeframes, restoreWatchlist, sameWatchItem, shiftLogical, synthesizeBeijingDailyFrom8h, tickerRows,
-  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261123l';
+  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261124a';
 // Candle notes (double-click a bar): the same box, key, 「注」 markers and stored file as the factor finder; the shared
 // module is why a note written on one page shows up on the other.
 import { barLabel, barsFor, createBarNoteBox, createBookPicker, barNoteBody, barNoteKey, barNoteOf, filterNoteRows,
   noteDigest, noteIdentity, noteMarkers, noteRowsFrom, noteSummary, noteTimeText, noteWhere, rememberNote, snapshotOf
-  } from './bar-notes.mjs?v=20261123l';
+  } from './bar-notes.mjs?v=20261124a';
 // The open 备注本 (`storage/labels/<book>.jsonl`): the same notebook as the factor finder, kept in one localStorage key.
-import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261123l';
+import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261124a';
 // The owner's own Deepcoin fills (T-59): 「我的成交」 marks his 开多 / 平多 / 开空 / 平空 on the candles of any crypto
 // source. The instrument mapping, the per-candle buckets, the markers and their line under the chart are pure functions
 // in market-fills.mjs; this page owns the request and the polling.
 import { FILLS_ENDPOINT, FILLS_KEY, FILLS_NOT_CONFIGURED, FILLS_POLL_MS, FILLS_WAIT_ENDPOINT, applyFillsWait,
   bucketFills, configuredOf, fillGroupsText, fillLabelsFit, fillsHave, fillsProgressText, fillsRequest, fillsStatusLine,
   fillsStreamText, fillsWaitBackoff, fillsWaitBody, mergeFillRows, mergeMarkers, parseFills }
-  from './market-fills.mjs?v=20261123l';
+  from './market-fills.mjs?v=20261124a';
 // The 价位 marks (T-62): one small triangle / circle per order at its own average price, drawn as a series primitive so
 // a mark sits on the price instead of under the candle. Each timeframe keeps one of three states (2026-11-17): 无 (clean
 // candles), 箭头 (only the fill arrows) or 点位 (only the price marks; 1h / 4h / 1D start on the arrows).
 import { FILL_PRICES_KEY, FILL_PRICE_MODE_LABELS, FillPricesPrimitive, cycleFillPrices, fillArrowMarkers, fillPriceMarksOn,
-  fillPriceMode, nextFillPriceMode, orderMarks, orderMarksText, readFillPrices } from './fill-prices.mjs?v=20261123l';
+  fillPriceMode, nextFillPriceMode, orderMarks, orderMarksText, readFillPrices } from './fill-prices.mjs?v=20261124a';
 // Current-candle close countdown (T-64): sits on the price axis right below the 「实时」 label.
-import { CountdownPrimitive } from './bar-countdown.mjs?v=20261123l';
+import { CountdownPrimitive } from './bar-countdown.mjs?v=20261124a';
 // Deepcoin swap positions panel (T-70, T-72): live floating PnL in the bottom-left of the sidebar.
 import {
   PNL_MODE_KEY, readPnlMode, formatSignedPrice, POSITIONS_ENDPOINT, POSITIONS_POLL_MS, POSITIONS_TICKER_MS, aggregatePositions, createFillRefreshCoalescer, formatPositionsUpdatedText,
@@ -59,14 +59,14 @@ import {
   formatQty, formatSignedPct, formatSignedUsdt, mergeDeepcoinSubscriptionSymbols, positionBase,
   positionsNeedingTickerFallback, summarizePositions, newestPosition, closeNewestConfirmText, closeNewestReason,
   POSITIONS_WAIT_ENDPOINT, isNewerPositions, positionsWaitBackoff, positionsWaitBody, readPositionsWait,
-} from './market-positions.mjs?v=20261123l';
+} from './market-positions.mjs?v=20261124a';
 // Trade signal panel (T-73): right-column card below positions; relays intents via Jesse backend.
 import {
   TRADE_CLOCK_SYNC_MS, TRADE_DEBOUNCE_MS, TRADE_DEFAULT_MAX_QTY, TRADE_DEFAULT_QTY, TRADE_ENDPOINTS,
   TRADE_HEALTH_POLL_MS, TRADE_KEYS, TRADE_LOCK_MS, TRADE_SYMBOL, TRADE_TTL_MS,
   buildIntentBody, calcClockOffset, computeTradeButtonStates, tradeShortcutAction, ratioQty, restoreTradePanel, TRADE_BALANCE_ENDPOINT, TRADE_BALANCE_POLL_MS, TRADE_PANEL_KEY, createDebouncer, describeHealthState, effectiveReceiptState, evaluateTradeGate,
   formatTradeStatusText, parseMaxPositions, positionQtyString, loadPendingSignals, removePendingSignal, savePendingSignal, stepQty, validateTradeQty,
-} from './market-trade.mjs?v=20261123l';
+} from './market-trade.mjs?v=20261124a';
 // 条件单 (C5, phase 1: fixed-price orders, rehearsal only): pure helpers; the server owns every rule and engine.
 import {
   COND_ACTIONS, COND_CANCEL_CONFIRM_MS, COND_DEFAULT_HOURS, COND_ENDPOINTS, COND_LOCKED_NOTE, COND_PREVIEW_MS, COND_PRICE_STEPS,
@@ -74,8 +74,8 @@ import {
   condIndicatorTimeframes, buildCondCondition, buildCondCreateBody, condDirectionFor, condEngineNotice, condEventNotice, condCreateMode,
   condOrderView, condPreviewText, condRefusalText, countActiveCondOrders, mergeCondEvents, parseCondPrice, sortCondOrders,
   stepCondPrice, validateCondForm, hitTestLine, isTap, condIndicatorLineId, condLineSpecs, condLocalTarget, COND_HIT_RADIUS_DESKTOP, COND_HIT_RADIUS_TOUCH,
-  COND_DRAG_MIN_PX, dragOffset, dragTarget, dragDirection, dragLabel, SelectedDotPrimitive, createLineDrag,
-} from './market-cond.mjs?v=20261123l';
+  COND_DRAG_MIN_PX, dragOffset, dragTarget, dragDirection, dragLabel, formToDragPreview, sheetScrollDelta, SelectedDotPrimitive, createLineDrag,
+} from './market-cond.mjs?v=20261124a';
 
 const $ = id => document.getElementById(id);
 const UP = '#16a082', DOWN = '#dd6070', SCALE_WIDTH = window.matchMedia?.('(max-width: 700px)').matches ? 54 : 72; // phone: the 72 px minimum left blank space beside the labels
@@ -389,6 +389,7 @@ function clearOverlay(panel) {
     condSelectedLine = null; // its series was just removed
     panel.selectedDotPrimitive?.setPoint(null);
   }
+  clearCondDragPreview(panel);
 }
 
 // The last point of every overlaid line for `bar` — the forming bar while it moves, or the bar that just closed
@@ -419,6 +420,7 @@ function paintIndicatorTail(panel, bar) {
     });
   }
   paintAllCondLines();
+  if (isCondSheetOpen() && condSheetPanel === panel) syncCondDragPreview(panel);
 }
 
 const LEGEND_KEY = 'market.legendHidden';
@@ -2934,6 +2936,10 @@ let condPreviewTimer = null;
 let condPreviewBusy = false;
 let condSubmitBusy = false;
 let condListOpen = false;
+let condDialogMode = null;  // 'modal' | 'sheet' | null
+let condSheetPanel = null;  // the chart panel whose line is being edited in sheet mode
+let condPreviewDragTimer = null;
+let condViewportDetach = null;
 
 const condMessage = (id, text, tone = '') => {
   const el = $(id);
@@ -3292,16 +3298,121 @@ async function refreshCondPreview() {
   }
 }
 
+function isCondSheetOpen() {
+  return Boolean($('cond-dialog')?.open && condDialogMode === 'sheet');
+}
+
+function clearCondDragPreview(panel = null) {
+  const list = panel ? [panel] : panels;
+  for (const p of list) {
+    if (!p?.dragPreviewLine) continue;
+    try { p.series?.removePriceLine(p.dragPreviewLine); } catch { /* chart rebuilt */ }
+    p.dragPreviewLine = null;
+  }
+}
+
+function findCondLineTarget(panel, lineId) {
+  if (!panel || !lineId) return null;
+  for (const group of panel.overlayGroups ?? []) {
+    const choices = indicatorLineChoices([group.config]);
+    if (choices.length !== group.lines.length) continue;
+    const at = choices.findIndex(choice => choice.id === lineId);
+    if (at >= 0) return { label: choices[at].label, value: group.lines[at]?.latest };
+  }
+  return null;
+}
+
+function syncCondDragPreview(panel = condSheetPanel ?? condSelectedLine?.panel) {
+  if (!panel?.series || !isCondSheetOpen() || !condForm) {
+    if (panel) clearCondDragPreview(panel);
+    return;
+  }
+  const form = readCondForm();
+  const target = findCondLineTarget(panel, form.line);
+  const spec = target ? formToDragPreview({ form, lineValue: target.value, lineLabel: target.label }) : null;
+  if (!spec) { clearCondDragPreview(panel); return; }
+  const options = { price: spec.price, color: spec.color, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: spec.title };
+  try {
+    if (panel.dragPreviewLine) panel.dragPreviewLine.applyOptions(options);
+    else panel.dragPreviewLine = panel.series.createPriceLine(options);
+  } catch { /* chart rebuilt */ }
+}
+
+function ensureChartAboveSheet(panel, dlg) {
+  if (!panel?.host || !dlg?.open || typeof window === 'undefined') return;
+  const run = () => {
+    const dy = sheetScrollDelta({ hostRect: panel.host.getBoundingClientRect(), sheetRect: dlg.getBoundingClientRect() });
+    if (dy) window.scrollBy?.({ top: dy, behavior: 'smooth' });
+  };
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(run);
+  else run();
+}
+
+function attachCondSheetViewport(dlg) {
+  condViewportDetach?.();
+  condViewportDetach = null;
+  const vv = window.visualViewport;
+  if (!vv || !dlg) return;
+  const update = () => {
+    if (!isCondSheetOpen()) return;
+    const kbBottom = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+    const maxH = kbBottom > 0 ? Math.max(180, Math.round(vv.height * 0.65)) : Math.round(vv.height * 0.52);
+    dlg.style.setProperty('--cond-sheet-bottom', `${kbBottom}px`);
+    dlg.style.setProperty('--cond-sheet-max-h', `${maxH}px`);
+  };
+  update();
+  vv.addEventListener('resize', update);
+  vv.addEventListener('scroll', update);
+  condViewportDetach = () => {
+    vv.removeEventListener('resize', update);
+    vv.removeEventListener('scroll', update);
+    dlg.style.removeProperty('--cond-sheet-bottom');
+    dlg.style.removeProperty('--cond-sheet-max-h');
+  };
+}
+
+function updateCondDialogFromDrag(payload, { refresh = true } = {}) {
+  if (!condForm || !payload) return;
+  condForm.kind = 'indicator';
+  if (payload.line) { condForm.line = payload.line; $('cond-line').value = payload.line; }
+  if (payload.timeframe) $('cond-timeframe').value = payload.timeframe;
+  condForm.offsetMode = payload.offsetMode || 'touch';
+  condForm.offsetUnit = 'abs';
+  if (!condForm.directionPinned && payload.direction) condForm.direction = payload.direction;
+  $('cond-offset').value = payload.offsetValue ?? '';
+  paintCondDialog();
+  if (refresh) refreshCondPreview();
+}
+
+function scheduleDragPreviewRefresh() {
+  if (condPreviewDragTimer) return;
+  condPreviewDragTimer = setTimeout(() => {
+    condPreviewDragTimer = null;
+    refreshCondPreview();
+  }, 250);
+}
+
 /**
  * Open the dialog. `prefill` may carry {action} (the 持仓 row button pre-selects 平指定持仓) and, from a click on a chart
  * line or the phone's new-order tab, {kind: 'indicator', line, timeframe}: the line's id (see indicatorLineChoices) and
- * the chart timeframe. An indicator prefill the page cannot honour (other instrument, unknown or too-long line) falls
- * back to the plain fixed-price form.
+ * the chart timeframe. When `prefill.sheet` is true (line drag release), opens as a non-modal bottom/corner sheet so
+ * the chart stays visible and draggable; other callers keep the full modal dialog.
  */
 async function openCondDialog(prefill = {}) {
   if (!tokenOf()) return;
   const dlg = $('cond-dialog');
-  if (!dlg || dlg.open) return;
+  if (!dlg) return;
+  const wantSheet = Boolean(prefill.sheet);
+  if (dlg.open) {
+    if (wantSheet && condDialogMode === 'sheet') {
+      condSheetPanel = prefill.panel ?? condSheetPanel;
+      updateCondDialogFromDrag(prefill, { refresh: true });
+      syncCondDragPreview(condSheetPanel);
+      ensureChartAboveSheet(condSheetPanel, dlg);
+      return;
+    }
+    closeCondDialog({ clearSelection: false });
+  }
   const choices = indicatorLineChoices(preferences.indicators);
   const shownTfs = condIndicatorTimeframes(panels.filter(panel => !panel.empty).map(panel => panel.tf));
   const wantLine = prefill.kind === 'indicator' && indicatorSourceCheck({ source, market, symbol }).ok
@@ -3309,11 +3420,11 @@ async function openCondDialog(prefill = {}) {
   condForm = { kind: wantLine ? 'indicator' : 'price', direction: wantLine ? prefill.direction ?? null : null, directionPinned: Boolean(wantLine && prefill.direction), action: prefill.action ?? 'long', qtyMode: 'fixed', clientId: '',
     choices, line: wantLine?.id ?? choices.find(item => !item.disabled)?.id ?? '', offsetMode: 'touch', offsetUnit: 'pct' };
   // A dragged line brings its own offset (absolute price gap); the fields stay editable in the dialog.
-  const dragged = wantLine && (prefill.offsetMode === 'above' || prefill.offsetMode === 'below') && prefill.offsetUnit === 'abs' && prefill.offsetValue;
+  const dragged = wantLine && (prefill.offsetMode === 'above' || prefill.offsetMode === 'below' || prefill.offsetMode === 'touch') && prefill.offsetUnit === 'abs';
   if (dragged) { condForm.offsetMode = prefill.offsetMode; condForm.offsetUnit = 'abs'; }
   const wantTf = wantLine && condIndicatorTimeframes(null).includes(prefill.timeframe) ? prefill.timeframe : null;
   paintCondIndicatorOptions(choices, wantTf ?? defaultIndicatorTimeframe((pointerPanel ?? panels.find(panel => !panel.empty))?.tf, shownTfs));
-  $('cond-offset').value = dragged ? String(prefill.offsetValue) : '';
+  $('cond-offset').value = dragged && prefill.offsetValue ? String(prefill.offsetValue) : '';
   $('cond-price').value = '';
   $('cond-qty').value = tradeQty || TRADE_DEFAULT_QTY;
   $('cond-hours').value = String(COND_DEFAULT_HOURS);
@@ -3323,7 +3434,17 @@ async function openCondDialog(prefill = {}) {
   paintCondMode();
   paintCondPositionOptions();
   paintCondDialog();
-  dlg.showModal();
+  condDialogMode = wantSheet ? 'sheet' : 'modal';
+  condSheetPanel = wantSheet ? (prefill.panel ?? condSelectedLine?.panel ?? null) : null;
+  dlg.classList.toggle('sheet', wantSheet);
+  if (wantSheet) {
+    dlg.show();
+    syncCondDragPreview(condSheetPanel);
+    ensureChartAboveSheet(condSheetPanel, dlg);
+    attachCondSheetViewport(dlg);
+  } else {
+    dlg.showModal();
+  }
   clearInterval(condPreviewTimer);
   condPreviewTimer = setInterval(refreshCondPreview, COND_PREVIEW_MS);
   // Start the trigger price at the current price: ask the server for it with a throwaway probe price (preview only reads).
@@ -3343,10 +3464,22 @@ async function openCondDialog(prefill = {}) {
   }
 }
 
-function closeCondDialog() {
+function closeCondDialog({ clearSelection = false } = {}) {
   clearInterval(condPreviewTimer);
   condPreviewTimer = null;
-  if ($('cond-dialog').open) $('cond-dialog').close();
+  clearTimeout(condPreviewDragTimer);
+  condPreviewDragTimer = null;
+  condViewportDetach?.();
+  condViewportDetach = null;
+  clearCondDragPreview(condSheetPanel);
+  clearCondDragPreview();
+  const wasModal = condDialogMode === 'modal';
+  condDialogMode = null;
+  condSheetPanel = null;
+  const dlg = $('cond-dialog');
+  dlg?.classList.remove('sheet');
+  if (dlg?.open) dlg.close();
+  if (clearSelection || wasModal) clearCondSelectedLine();
 }
 
 async function submitCondOrder() {
@@ -3370,7 +3503,7 @@ async function submitCondOrder() {
       condMessage('cond-error', condRefusalText(res), 'bad');
       return;
     }
-    closeCondDialog();
+    closeCondDialog({ clearSelection: true });
     const forced = mode.live && res?.order?.dry_run !== false ? '（后端实盘总闸关着，已按演练创建）' : '';
     condMessage('cond-notice', `已创建${res?.order?.summary ? `：${res.order.summary}` : ''}${res?.warning ? `（${res.warning}）` : ''}${forced}`, res?.warning || forced ? 'warn' : 'ok');
     if (getComputedStyle($('trade-panel')).position === 'fixed') { setCondTab('list'); if (!condListOpen) setCondListOpen(true); }
@@ -3524,15 +3657,24 @@ function bindCondLineClick(panel, host) {
   const drag = createLineDrag({
     panel,
     host,
-    canArm: () => Boolean(condLineMenu && condSelectedLine?.panel === panel && tokenOf() && indicatorSourceCheck({ source, market, symbol }).ok),
+    canArm: () => Boolean(condSelectedLine?.panel === panel && tokenOf() && indicatorSourceCheck({ source, market, symbol }).ok),
     getTarget: () => condLineTargets(panel).find(item => item.series === condSelectedLine?.series),
     getLivePrice: () => livePrice,
+    keepPreviewLine: (openDialog, s) => Boolean(s.dragging && (openDialog || isCondSheetOpen())),
+    onDragMove: payload => {
+      if (condLineMenu) closeCondLineMenu(true);
+      if (isCondSheetOpen()) {
+        updateCondDialogFromDrag(payload, { refresh: false });
+        scheduleDragPreviewRefresh();
+      }
+    },
     onDragEnd: () => { suppressClickUntil = performance.now() + 400; },
     onOpenDialog: payload => {
-      closeCondLineMenu(true); // the line stays bold while the dialog is open
-      openCondDialog(payload);
+      closeCondLineMenu(true); // the line stays bold while the sheet is open or after it closes
+      openCondDialog({ ...payload, sheet: true, panel });
     },
   });
+  panel.lineDrag = drag;
   host.addEventListener('pointerdown', event => {
     if (event.target.closest?.('.cond-line-menu')) return; // pressing the menu itself must not close it
     if (drag.active()) { drag.cancel(); return; } // a second finger / button while dragging: abandon the drag
@@ -3543,7 +3685,7 @@ function bindCondLineClick(panel, host) {
     if (gesture.pointers === 0)Object.assign(gesture, { type: event.pointerType, downMs: performance.now(), x: event.clientX, y: event.clientY, dx: 0, dy: 0, maxPointers: 0 });
     gesture.pointers += 1;
     gesture.maxPointers = Math.max(gesture.maxPointers, gesture.pointers);
-    closeCondLineMenu();
+    if (condLineMenu) closeCondLineMenu();
   }, { capture: true, passive: true });
   host.addEventListener('pointermove', event => {
     gesture.dx = Math.max(Math.abs(gesture.dx), Math.abs(event.clientX - gesture.x));
@@ -3566,8 +3708,19 @@ function bindCondLineClick(panel, host) {
 function bindCondPanel() {
   const dlg = $('cond-dialog');
   if (!dlg) return;
-  document.addEventListener('pointerdown', event => { if (!event.target.closest?.('.cond-line-menu, .chart-host')) closeCondLineMenu(); }, { passive: true });
-  document.addEventListener('keydown', event => { if (event.key === 'Escape') closeCondLineMenu(); });
+  const isAnyLineDragActive = () => panels.some(panel => panel.lineDrag?.active?.());
+  document.addEventListener('pointerdown', event => {
+    if (isCondSheetOpen()) {
+      if (!event.target.closest?.('#cond-dialog, .cond-line-menu') && !isAnyLineDragActive()) closeCondDialog();
+      return;
+    }
+    if (!event.target.closest?.('.cond-line-menu, .chart-host')) closeCondLineMenu();
+  }, { passive: true });
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    if (isCondSheetOpen()) { closeCondDialog(); return; }
+    closeCondLineMenu();
+  });
   paintCondMode();
   // Desktop shows the list all the time, so the button only brings it into view; on the phone it opens the layer.
   $('cond-toggle').onclick = () => {
@@ -3581,8 +3734,22 @@ function bindCondPanel() {
   $('cond-new').onclick = () => openCondDialog();
   $('cond-new-2').onclick = () => openCondDialog();
   $('cond-show-closed').onchange = event => { condShowClosed = event.target.checked; loadCondOrders(); };
-  $('cond-cancel-dlg').onclick = closeCondDialog;
-  dlg.addEventListener('close', () => { clearInterval(condPreviewTimer); condPreviewTimer = null; clearCondSelectedLine(); });
+  $('cond-cancel-dlg').onclick = () => closeCondDialog();
+  $('cond-close-dlg')?.addEventListener('click', () => closeCondDialog());
+  dlg.addEventListener('close', () => {
+    clearInterval(condPreviewTimer);
+    condPreviewTimer = null;
+    clearTimeout(condPreviewDragTimer);
+    condPreviewDragTimer = null;
+    condViewportDetach?.();
+    condViewportDetach = null;
+    clearCondDragPreview();
+    const wasModal = condDialogMode === 'modal';
+    condDialogMode = null;
+    condSheetPanel = null;
+    dlg.classList.remove('sheet');
+    if (wasModal) clearCondSelectedLine();
+  });
   // The direction follows the price (above the current price = 上穿) until the owner picks one by hand.
   const onCondPriceEdited = () => {
     const price = Number(parseCondPrice($('cond-price').value));
@@ -3608,8 +3775,14 @@ function bindCondPanel() {
     steps.append(btn);
   }
   $('cond-price').addEventListener('input', onCondPriceEdited);
-  for (const id of ['cond-line', 'cond-timeframe']) $(id).addEventListener('change', refreshCondPreview);
-  $('cond-offset').addEventListener('input', refreshCondPreview);
+  for (const id of ['cond-line', 'cond-timeframe']) $(id).addEventListener('change', () => {
+    if (isCondSheetOpen()) syncCondDragPreview();
+    refreshCondPreview();
+  });
+  $('cond-offset').addEventListener('input', () => {
+    if (isCondSheetOpen()) syncCondDragPreview();
+    refreshCondPreview();
+  });
   dlg.addEventListener('click', event => {
     const target = event.target.closest('[data-dir],[data-act],[data-qm],[data-kind],[data-om],[data-ou]');
     if (!target) return;
@@ -3620,6 +3793,7 @@ function bindCondPanel() {
     if (target.dataset.act) condForm.action = target.dataset.act;
     if (target.dataset.qm) condForm.qtyMode = target.dataset.qm;
     paintCondDialog();
+    if (isCondSheetOpen() && (target.dataset.kind || target.dataset.om || target.dataset.ou)) syncCondDragPreview();
   });
   $('cond-form').addEventListener('submit', event => { event.preventDefault(); submitCondOrder(); });
 }

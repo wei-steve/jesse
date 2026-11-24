@@ -2,9 +2,9 @@
 // No DOM, no fetch: tests/review-market-cond.test.mjs runs every function here directly with node.
 // The server (jesse/services/cond_model.py) owns every rule and answers with Chinese messages; the checks here only
 // catch typos before a request goes out, so a rule changed on the server never needs a matching change here to stay safe.
-import { validateTradeQty } from './market-trade.mjs?v=20261123l';
-import { tailBars } from './indicators.mjs?v=20261123l';
-import { validateIndicator } from './settings.mjs?v=20261123l';
+import { validateTradeQty } from './market-trade.mjs?v=20261124a';
+import { tailBars } from './indicators.mjs?v=20261124a';
+import { validateIndicator } from './settings.mjs?v=20261124a';
 
 export const COND_ENDPOINTS = {
   list: '/review/market/cond/list',
@@ -561,6 +561,85 @@ export function dragLabel({ label, mode, value }) {
   return `${label} 触碰`;
 }
 
+/**
+ * Turn a line drag into the form fields that openCondDialog / updateCondDialogFromDrag apply.
+ * Keeps offsetUnit as 'abs' (价差) and derives 上穿/下穿 from the target vs livePrice.
+ */
+export function dragToFormPatch({ lineKey, timeframe, lineValue, dragPrice, livePrice, step = 0.1 }) {
+  const { mode, value } = dragOffset({ lineValue, dragPrice, step });
+  const target = dragTarget({ lineValue, mode, value });
+  return {
+    kind: 'indicator',
+    line: lineKey,
+    timeframe,
+    offsetMode: mode,
+    offsetUnit: 'abs',
+    offsetValue: value,
+    direction: dragDirection({ livePrice, target }),
+    target,
+  };
+}
+
+/**
+ * Turn the current conditional-order form into the chart's orange dashed preview line spec,
+ * or null when the form is not in indicator mode or the offset is incomplete/invalid.
+ */
+export function formToDragPreview({ form, lineValue, lineLabel, color = COND_DOT_COLOR }) {
+  if (!form || form.kind !== 'indicator') return null;
+  const mode = form.offsetMode || 'touch';
+  const unit = form.offsetUnit || 'abs';
+  const raw = form.offsetValue === undefined || form.offsetValue === null ? '' : String(form.offsetValue).trim();
+  if (mode !== 'touch' && raw === '') return null;
+  const price = condLocalTarget({ condition: { offset: { mode, unit, value: raw } } }, lineValue);
+  if (!Number.isFinite(price) || price <= 0) return null;
+  const title = mode === 'touch'
+    ? dragLabel({ label: lineLabel, mode: 'touch', value: '' })
+    : unit === 'pct'
+      ? `${lineLabel} ${mode === 'above' ? '+' : '-'}${raw}%`
+      : dragLabel({ label: lineLabel, mode, value: raw });
+  return { price, title, color };
+}
+
+/**
+ * Vertical scroll delta (px) to uncover a chart host above the bottom sheet.
+ * Returns 0 when the sheet does not overlap the host or the host is already visible above it.
+ */
+export function sheetScrollDelta({ hostRect, sheetRect, pad = 12 }) {
+  if (!hostRect || !sheetRect || !(sheetRect.width > 0) || !(sheetRect.height > 0)) return 0;
+  const horizOverlap = sheetRect.left < hostRect.right && sheetRect.right > hostRect.left;
+  if (!horizOverlap) return 0;
+  const limitY = sheetRect.top - pad;
+  if (hostRect.top >= 0 && hostRect.bottom <= limitY) return 0;
+  if (hostRect.top < 8) return Math.round(hostRect.top - 8);
+  const delta = hostRect.bottom - limitY;
+  if (delta <= 0) return 0;
+  return Math.round(Math.min(delta, Math.max(0, hostRect.top - 8)));
+}
+
+/**
+ * Pure state machine for the conditional-order sheet/modal & selected indicator line.
+ * Closing the sheet (× / Esc / outside click) keeps `selected: true` so the user can immediately re-drag;
+ * submitting an order or closing the modal dialog clears `selected`.
+ */
+export function createCondSheetState(initial = { mode: 'closed', selected: false }) {
+  let state = { mode: initial.mode ?? 'closed', selected: Boolean(initial.selected) };
+  return {
+    snapshot: () => ({ ...state }),
+    isSheetOpen: () => state.mode === 'sheet',
+    isModalOpen: () => state.mode === 'modal',
+    canArmDrag: () => state.selected,
+    selectLine() { state = { ...state, selected: true }; return { ...state }; },
+    clearSelection() { state = { ...state, selected: false }; return { ...state }; },
+    openSheet() { state = { mode: 'sheet', selected: true }; return { ...state }; },
+    openModal() { state = { mode: 'modal', selected: state.selected }; return { ...state }; },
+    close({ clearSelection = false } = {}) {
+      const keepSelected = !clearSelection && state.mode !== 'modal' && state.selected;
+      state = { mode: 'closed', selected: keepSelected };
+      return { ...state };
+    },
+  };
+}
+
 // ---- Phase 3: trigger lines on the chart ----------------------------------------------------------------------------
 export const COND_LINE_COLORS = { dry: '#8a94a6', live: '#f08c00' }; // rehearsal grey, real-money orange
 
@@ -681,7 +760,7 @@ export class SelectedDotPrimitive {
  * line while armed returns true; any other press is left entirely to the chart and priceZoom. While armed, chart scroll/scale
  * and priceZoom are suspended and restored by `finish` on every exit path.
  */
-export function createLineDrag({ panel, host, canArm, getTarget, getLivePrice, onDragEnd, onOpenDialog }) {
+export function createLineDrag({ panel, host, canArm, getTarget, getLivePrice, onDragMove, onDragEnd, onOpenDialog, keepPreviewLine }) {
   let st = null;
   const rowY = event => event.clientY - host.getBoundingClientRect().top;
 
@@ -689,6 +768,7 @@ export function createLineDrag({ panel, host, canArm, getTarget, getLivePrice, o
     const s = st;
     if (!s) return;
     st = null;
+    const keepLine = Boolean(keepPreviewLine?.(openDialog, s));
     try {
       for (const [type, fn, opts] of s.listeners) window.removeEventListener(type, fn, opts);
       host.removeEventListener('touchmove', preventTouchScroll);
@@ -696,16 +776,19 @@ export function createLineDrag({ panel, host, canArm, getTarget, getLivePrice, o
       try { host.releasePointerCapture?.(s.pointerId); } catch { /* not captured */ }
     } finally {
       try { panel.chart.applyOptions(s.saved); } catch { /* chart rebuilt: its options are fresh anyway */ }
-      if (s.priceLine) { try { panel.series.removePriceLine(s.priceLine); } catch { /* chart rebuilt */ } }
+      if (!keepLine && panel.dragPreviewLine) {
+        try { panel.series.removePriceLine(panel.dragPreviewLine); } catch { /* chart rebuilt */ }
+        panel.dragPreviewLine = null;
+      }
       panel.priceZoom?.resume?.();
     }
     if (s.dragging) onDragEnd?.();
     if (openDialog && s.dragging && s.result) {
-      const { mode, value, target } = s.result;
+      const { mode, value, target, direction } = s.result;
       onOpenDialog?.({
         kind: 'indicator', line: s.target.key, timeframe: panel.tf,
         offsetMode: mode, offsetUnit: 'abs', offsetValue: value,
-        direction: dragDirection({ livePrice: getLivePrice?.(), target }),
+        direction, target, label: s.target.label,
       });
     }
   }
@@ -723,13 +806,13 @@ export function createLineDrag({ panel, host, canArm, getTarget, getLivePrice, o
       if (event.cancelable) event.preventDefault();
       const dragPrice = panel.series.coordinateToPrice(y);
       if (!Number.isFinite(dragPrice)) return;
-      const { mode, value } = dragOffset({ lineValue: s.target.value, dragPrice });
-      const target = dragTarget({ lineValue: s.target.value, mode, value });
-      s.result = { mode, value, target };
-      const options = { price: target, color: COND_DOT_COLOR, lineWidth: 1, lineStyle: 2, axisLabelVisible: true,
-        title: dragLabel({ label: s.target.label, mode, value }) };
-      if (s.priceLine) s.priceLine.applyOptions(options);
-      else s.priceLine = panel.series.createPriceLine(options);
+      const patch = dragToFormPatch({ lineKey: s.target.key, timeframe: panel.tf, lineValue: s.target.value, dragPrice, livePrice: getLivePrice?.() });
+      s.result = { mode: patch.offsetMode, value: patch.offsetValue, target: patch.target, direction: patch.direction };
+      const options = { price: patch.target, color: COND_DOT_COLOR, lineWidth: 1, lineStyle: 2, axisLabelVisible: true,
+        title: dragLabel({ label: s.target.label, mode: patch.offsetMode, value: patch.offsetValue }) };
+      if (panel.dragPreviewLine) panel.dragPreviewLine.applyOptions(options);
+      else panel.dragPreviewLine = panel.series.createPriceLine(options);
+      onDragMove?.({ ...patch, label: s.target.label });
     } catch { finish(false); }
   }
   const onUp = event => { if (st && event.pointerId === st.pointerId) finish(true); };
@@ -752,7 +835,7 @@ export function createLineDrag({ panel, host, canArm, getTarget, getLivePrice, o
         const current = panel.chart.options();
         saved = { handleScroll: current.handleScroll, handleScale: current.handleScale };
       } catch { return false; }
-      st = { pointerId: event.pointerId, startY: rowY(event), target, touch, dragging: false, saved, priceLine: null, result: null,
+      st = { pointerId: event.pointerId, startY: rowY(event), target, touch, dragging: false, saved, result: null,
         savedTouchAction: host.style.touchAction, listeners: [] };
       const listeners = [['pointermove', onMove, { capture: true, passive: false }], ['pointerup', onUp, { capture: true }],
         ['pointercancel', onCancel, { capture: true }], ['keydown', onKey, { capture: true }], ['blur', () => finish(false), {}]];
