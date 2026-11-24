@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FILL_PRICES_KEY, FILL_PRICE_ALPHA, FILL_PRICE_BUY_COLOR, FILL_PRICE_LINE, FILL_PRICE_MAX_ORDERS,
-  FILL_PRICE_RADIUS, FILL_PRICE_SELL_COLOR, FillPricesPrimitive, drawFillPrices, fillArrowMarkers, fillPriceMarksOn,
-  fillPricePoint, fillPricesDefault, fillPricesOn, orderAction, orderMarkText, orderMarks, orderMarksText,
-  readFillPrices, tfMinutes, toggleFillPrices } from '../jesse/static/review/fill-prices.mjs';
+  FILL_PRICE_MODES, FILL_PRICE_MODE_LABELS, FILL_PRICE_RADIUS, FILL_PRICE_SELL_COLOR, FillPricesPrimitive, cycleFillPrices,
+  drawFillPrices, fillArrowMarkers, fillPriceMarksOn, fillPriceMode, fillPricePoint, fillPricesDefault, nextFillPriceMode,
+  orderAction, orderMarkText, orderMarks, orderMarksText, readFillPrices, tfMinutes }
+  from '../jesse/static/review/fill-prices.mjs';
 
 // The owner's fills are private: every number below is invented, in the shape parseFills returns (a venue's rows parsed
 // down to what the page draws). 1794839400 is an exact 15m candle.
@@ -95,48 +96,105 @@ test('开 / 平 comes from side and posSide; a spot fill (no posSide) is buy = �
   assert.deepEqual(spot.action, { id: 'close', label: '平', kind: 'sell' });
 });
 
-// --- Per-timeframe switch -----------------------------------------------------------------------------------------
+// --- Per-timeframe switch (无 / 箭头 / 点位) ------------------------------------------------------------------------
 
-test('1m…30m start with the marks on, 1h / 4h / 1D off; the labels are read into minutes', () => {
+test('1m…30m start on the 点位 marks, 1h / 4h / 1D and anything unknown on the 箭头; the labels are read into minutes', () => {
   assert.equal(FILL_PRICES_KEY, 'jesse.market.fillPrices.v1');
+  assert.deepEqual(FILL_PRICE_MODES, ['none', 'arrow', 'point']);
+  assert.deepEqual(FILL_PRICE_MODE_LABELS, { none: '无', arrow: '箭头', point: '点位' });
   assert.equal(tfMinutes('1D'), 1440);
   assert.equal(tfMinutes('4h'), 240);
   assert.equal(tfMinutes('15m'), 15);
   assert.equal(tfMinutes('1w'), null);
   assert.equal(tfMinutes(''), null);
   assert.equal(tfMinutes('0m'), null);
-  for (const tf of ['1m', '3m', '5m', '15m', '30m']) assert.equal(fillPricesDefault(tf), true, tf);
-  for (const tf of ['1h', '4h', '1D']) assert.equal(fillPricesDefault(tf), false, tf);
-  // Anything not one of the eight labels of the page is simply off.
-  assert.equal(fillPricesDefault('45m'), false);
-  assert.equal(fillPricesDefault(null), false);
+  for (const tf of ['1m', '3m', '5m', '15m', '30m']) assert.equal(fillPricesDefault(tf), 'point', tf);
+  for (const tf of ['1h', '4h', '1D']) assert.equal(fillPricesDefault(tf), 'arrow', tf);
+  // Anything not one of the eight labels of the page, and no label at all, starts on the arrows.
+  assert.equal(fillPricesDefault('45m'), 'arrow');
+  assert.equal(fillPricesDefault(null), 'arrow');
 });
 
-test('the stored switches survive junk, and a timeframe the owner never touched takes its default', () => {
+test('the stored modes survive junk, the old booleans are migrated, and an untouched timeframe takes its default', () => {
   assert.deepEqual(readFillPrices(null), {});
   assert.deepEqual(readFillPrices(''), {});
   assert.deepEqual(readFillPrices('not json'), {});
   assert.deepEqual(readFillPrices('[true,false]'), {});
   assert.deepEqual(readFillPrices('"1m"'), {});
-  assert.deepEqual(readFillPrices('{"1m":false,"4h":true,"1w":true,"2h":"yes","5m":1}'),
-    { '1m': false, '4h': true });
-  assert.deepEqual(readFillPrices(JSON.stringify({ '1m': false, '4h': true })), { '1m': false, '4h': true });
-  // A saved boolean wins; without one the timeframe's default applies.
-  assert.equal(fillPricesOn({ '1m': false }, '1m'), false);
-  assert.equal(fillPricesOn({ '4h': true }, '4h'), true);
-  assert.equal(fillPricesOn({}, '5m'), true);
-  assert.equal(fillPricesOn({}, '1h'), false);
-  assert.equal(fillPricesOn(undefined, '15m'), true);
-  // A click flips one timeframe, keeps the others, and works from nothing at all.
-  assert.deepEqual(toggleFillPrices({}, '4h'), { '4h': true });
-  assert.deepEqual(toggleFillPrices({ '4h': true, '1m': false }, '4h'), { '4h': false, '1m': false });
-  assert.deepEqual(toggleFillPrices(null, '15m'), { '15m': false });
-  // The marks need both switches: 我的成交 and this timeframe.
-  assert.equal(fillPriceMarksOn(false, { '15m': true }, '15m'), false);
-  assert.equal(fillPriceMarksOn(true, { '4h': true }, '4h'), true);
-  assert.equal(fillPriceMarksOn(true, {}, '1h'), false);
-  assert.equal(fillPriceMarksOn(true, { '1m': false }, '1m'), false);
+  // The first version of the key stored booleans: true was 「画价位记号」, false was 「被关掉」.
+  assert.deepEqual(readFillPrices('{"1m":true,"4h":false}'), { '1m': 'point', '4h': 'arrow' });
+  // The three states themselves, next to junk that must be dropped (an unknown timeframe or an unknown mode).
+  assert.deepEqual(readFillPrices('{"1m":"none","4h":"arrow","5m":"point","1w":"point","2h":"yes","15m":1,"30m":null}'),
+    { '1m': 'none', '4h': 'arrow', '5m': 'point' });
+  // A saved mode wins; without one the timeframe's default applies.
+  assert.equal(fillPriceMode({ '1m': 'none' }, '1m'), 'none');
+  assert.equal(fillPriceMode({ '4h': 'point' }, '4h'), 'point');
+  assert.equal(fillPriceMode({ '5m': 'arrow' }, '5m'), 'arrow');
+  assert.equal(fillPriceMode({}, '5m'), 'point');
+  assert.equal(fillPriceMode({}, '1h'), 'arrow');
+  assert.equal(fillPriceMode(undefined, '15m'), 'point');
+  // A value the page never writes (a stale / hand-edited one) is not a mode: the default applies.
+  assert.equal(fillPriceMode({ '1m': true }, '1m'), 'point');
+  assert.equal(fillPriceMode({ '1h': 'off' }, '1h'), 'arrow');
 });
+
+test('a click walks 无 → 箭头 → 点位 → 无, and only that timeframe moves', () => {
+  assert.equal(nextFillPriceMode('none'), 'arrow');
+  assert.equal(nextFillPriceMode('arrow'), 'point');
+  assert.equal(nextFillPriceMode('point'), 'none');
+  // An unknown mode is 无, so the first click shows the arrows.
+  assert.equal(nextFillPriceMode('off'), 'arrow');
+  assert.equal(nextFillPriceMode(undefined), 'arrow');
+  // From the old boolean shape: a 1m chart that was 「无」 ... turns into 箭头 first, so a full cycle passes 点位.
+  assert.deepEqual(cycleFillPrices({ '1m': 'none' }, '1m'), { '1m': 'arrow' });
+  assert.deepEqual(cycleFillPrices({ '1m': 'arrow' }, '1m'), { '1m': 'point' });
+  assert.deepEqual(cycleFillPrices({ '1m': 'point' }, '1m'), { '1m': 'none' });
+  // No saved state: the click leaves the timeframe's default (1m 点位 → 无, 4h 箭头 → 点位).
+  assert.deepEqual(cycleFillPrices({}, '1m'), { '1m': 'none' });
+  assert.deepEqual(cycleFillPrices({}, '4h'), { '4h': 'point' });
+  // Other timeframes are kept, and a new object comes back (the page stores it as it is).
+  const state = { '4h': 'point', '1m': 'none' };
+  const next = cycleFillPrices(state, '4h');
+  assert.deepEqual(next, { '4h': 'none', '1m': 'none' });
+  assert.notEqual(next, state);
+  // The state survives a round trip through localStorage in every step of the cycle.
+  let walked = readFillPrices('{"15m":"none"}');
+  const seen = [];
+  for (let step = 0; step < 4; step += 1) {
+    seen.push(fillPriceMode(walked, '15m'));
+    walked = readFillPrices(JSON.stringify(cycleFillPrices(walked, '15m')));
+  }
+  assert.deepEqual(seen, ['none', 'arrow', 'point', 'none']);
+});
+
+// --- Which of the two drawings a mode turns on ----------------------------------------------------------------
+
+test('the marks need 我的成交 and the 点位 mode; the arrows need 我的成交 and the 箭头 mode', () => {
+  // 价位 marks: only 'point'.
+  assert.equal(fillPriceMarksOn(false, { '15m': 'point' }, '15m'), false);
+  assert.equal(fillPriceMarksOn(true, { '15m': 'point' }, '15m'), true);
+  assert.equal(fillPriceMarksOn(true, { '15m': 'arrow' }, '15m'), false);
+  assert.equal(fillPriceMarksOn(true, { '15m': 'none' }, '15m'), false);
+  assert.equal(fillPriceMarksOn(true, { '1m': 'arrow' }, '1m'), false);
+  // The defaults of the page: 1m 点位 draws marks, 1h 箭头 does not.
+  assert.equal(fillPriceMarksOn(true, {}, '15m'), true);
+  assert.equal(fillPriceMarksOn(true, {}, '1h'), false);
+  const buckets = [{ time: 1794839400,
+    groups: [{ id: 'open-long', label: '开多', kind: 'buy', count: 2, price: 64375, size: 400, fee: 0, feeCcy: '' }] }];
+  // Arrows: only 'arrow'.
+  assert.equal(fillArrowMarkers(buckets, () => true, {}, { mode: 'arrow' }).length, 1);
+  assert.deepEqual(fillArrowMarkers(buckets, () => true, {}, { mode: 'point' }), []);
+  assert.deepEqual(fillArrowMarkers(buckets, () => true, {}, { mode: 'none' }), []);
+  assert.deepEqual(fillArrowMarkers(buckets, () => true, {}, { on: false, mode: 'arrow' }), []);
+  // The mode a chart starts in decides both drawings, and the two are never on together.
+  for (const tf of ['5m', '1h']) {
+    const mode = fillPriceMode({}, tf);
+    const marks = fillPriceMarksOn(true, {}, tf);
+    const arrows = fillArrowMarkers(buckets, () => true, {}, { mode }).length > 0;
+    assert.equal(marks + arrows, 1, `${tf}: exactly one of the two drawings`);
+  }
+});
+
 
 // --- The line under the chart -------------------------------------------------------------------------------------
 
@@ -159,14 +217,16 @@ test('the line names one order at a time, its count only when it took several fi
 
 // --- Arrows are replaced, never doubled --------------------------------------------------------------------------
 
-test('a chart with the 价位 marks draws no fill arrows, and 我的成交 off draws neither', () => {
+test('a chart in the 点位 mode draws no fill arrows, 无 draws neither, and 我的成交 off takes both away', () => {
   const buckets = [{ time: 1794839400,
     groups: [{ id: 'open-long', label: '开多', kind: 'buy', count: 2, price: 64375, size: 400, fee: 0, feeCcy: '' }] }];
   const arrows = fillArrowMarkers(buckets, () => true, {});
   assert.equal(arrows.length, 1);
   assert.equal(arrows[0].position, 'belowBar');
-  // 价位 on: the same orders are on the price itself, so no arrow of them (the purple 「注」 is drawn separately).
-  assert.deepEqual(fillArrowMarkers(buckets, () => true, {}, { pricesOn: true }), []);
+  // 点位: the same orders are on the price itself, so no arrow of them (the purple 「注」 is drawn separately).
+  assert.deepEqual(fillArrowMarkers(buckets, () => true, {}, { mode: 'point' }), []);
+  // 无: a clean chart — no arrow either.
+  assert.deepEqual(fillArrowMarkers(buckets, () => true, {}, { mode: 'none' }), []);
   assert.deepEqual(fillArrowMarkers(buckets, () => true, {}, { on: false }), []);
   // Zoomed out the arrow still exists, just without text.
   assert.equal(fillArrowMarkers(buckets, () => true, { labels: false }, {})[0].text, '');

@@ -10,11 +10,11 @@
 // Pure functions (naming, keys, the 备注 list, the candle snapshot) plus the one-line box every chart uses, so the two
 // pages cannot drift apart; tests/review-bar-notes.test.mjs runs all of it with node.
 import { barKey, barLabel, barMarkers, barNoteOf, BAR_NOTE_COLOR, BAR_NOTE_TEXT, BOOK_MAX, bookName, bookOptionText,
-  validBookName } from './labels.mjs?v=20261123i';
-import { barSnapshot } from './finder-data.mjs?v=20261123i';
-import { atr14 } from './limit-rules.mjs?v=20261123i';
+  validBookName } from './labels.mjs?v=20261123j';
+import { barSnapshot } from './finder-data.mjs?v=20261123j';
+import { atr14 } from './limit-rules.mjs?v=20261123j';
 import { BINANCE_SOURCE, DEEPCOIN_SOURCE, OKX_SOURCE, YIELD_SOURCE, marketLabel, normalizeYieldSymbol,
-  sourceLabel } from './market-sources.mjs?v=20261123i';
+  sourceLabel } from './market-sources.mjs?v=20261123j';
 
 // The single-candle readers of labels.mjs, re-exported so a page imports the note helpers from one place.
 export { barLabel, barNoteOf, BAR_NOTE_COLOR, BAR_NOTE_TEXT };

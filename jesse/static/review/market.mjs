@@ -7,50 +7,51 @@
 // yields have no push at all: CNBC's one-minute series and its quote are polled every 15 seconds.
 // The chart behaviour (range linking, price zoom, snapshots) and the overlays (the review page's display settings)
 // are reused from the review/finder modules instead of being reimplemented.
-import { t as createChart } from './lightweight-charts.mjs?v=20261123i';
-import { linkTimeRanges } from './data.mjs?v=20261123i';
-import { enablePriceZoom } from './pricezoom.mjs?v=20261123i';
-import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261123i';
-import { calculateIndicator, formingTail } from './indicators.mjs?v=20261123i';
-import { mountIndicatorEditor } from './controls.mjs?v=20261123i';
-import { legendItems } from './market-legend.mjs?v=20261123i';
+import { t as createChart } from './lightweight-charts.mjs?v=20261123j';
+import { linkTimeRanges } from './data.mjs?v=20261123j';
+import { enablePriceZoom } from './pricezoom.mjs?v=20261123j';
+import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261123j';
+import { calculateIndicator, formingTail } from './indicators.mjs?v=20261123j';
+import { mountIndicatorEditor } from './controls.mjs?v=20261123j';
+import { legendItems } from './market-legend.mjs?v=20261123j';
 import { klineStreamUrl, streamUrl, openTicker, openKlines, openMessages, okxCandleChannels, openOkxKlines,
-  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261123i';
-import { addSnapshotButton, addMaximizeButton, captureCard, openAnnotator, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261123i';
-import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, FIT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261123i';
+  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261123j';
+import { addSnapshotButton, addMaximizeButton, captureCard, openAnnotator, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261123j';
+import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, FIT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261123j';
 import { BINANCE_SOURCE, DAY_BOUNDARY_KEY, DAY_BOUNDARY_UTC8, DEEPCOIN_SOURCE, MARKETS, MARKET_SOURCES, OKX_SOURCE,
   YIELD_SOURCE, YIELD_INSTRUMENTS, DEFAULT_YIELD_SYMBOL, YIELD_POLL_RANGE, aggregateCandles, barOpen, candleRequest,
   cnbcSymbolOf, dayOffsetSeconds, exchangeOf, instrumentName, isYieldSource, marketLabel, marketsOf, mergeYieldBars,
   mergeYieldDailyClose, normalizeDayBoundary, normalizeMarket, normalizeYieldSymbol, parseCnbcBars, parseCnbcQuote,
   parseMarketCandles, restoreDayBoundary, restoreSource, sessionIndicator, sessionTail, signedPoints, sourceLabel,
-  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261123i';
+  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261123j';
 import { BINANCE_FAPI_MAX_LIMIT, BREAKOUT_DAYS, MARKET_KEYS, MARKET_TIMEFRAMES, MAX_BARS, MAX_WATCHLIST, PRODUCT_PAGE, PROXY_CANDLES,
   PROXY_TICKERS, aggregateAnswer, addToWatchlist, breakoutStatus, cnbcChartUrl, cnbcQuoteUrl, closedCorrection, defaultSymbolFor, endTimeBefore,
   filterProducts, isBreakoutWatched, klinesUrlFor, mergeCandles, miniTickerStreamUrl, minutesOf, nextTheme, pageSizeOf, parseKlines,
   parseMiniTicker, parseOkxCandles, proxyTickerRows, removeFromWatchlist, moveWatchItem, orderTimeframes,
   resolveTheme, restoreAsideCollapsed, restoreAsideTab, restoreListMarket, restoreSelection, restoreTheme,
   restoreTimeframes, restoreWatchlist, sameWatchItem, shiftLogical, synthesizeBeijingDailyFrom8h, tickerRows,
-  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261123i';
+  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261123j';
 // Candle notes (double-click a bar): the same box, key, 「注」 markers and stored file as the factor finder; the shared
 // module is why a note written on one page shows up on the other.
 import { barLabel, barsFor, createBarNoteBox, createBookPicker, barNoteBody, barNoteKey, barNoteOf, filterNoteRows,
   noteDigest, noteIdentity, noteMarkers, noteRowsFrom, noteSummary, noteTimeText, noteWhere, rememberNote, snapshotOf
-  } from './bar-notes.mjs?v=20261123i';
+  } from './bar-notes.mjs?v=20261123j';
 // The open 备注本 (`storage/labels/<book>.jsonl`): the same notebook as the factor finder, kept in one localStorage key.
-import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261123i';
+import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261123j';
 // The owner's own Deepcoin fills (T-59): 「我的成交」 marks his 开多 / 平多 / 开空 / 平空 on the candles of any crypto
 // source. The instrument mapping, the per-candle buckets, the markers and their line under the chart are pure functions
 // in market-fills.mjs; this page owns the request and the polling.
 import { FILLS_ENDPOINT, FILLS_KEY, FILLS_NOT_CONFIGURED, FILLS_POLL_MS, FILLS_WAIT_ENDPOINT, applyFillsWait,
   bucketFills, configuredOf, fillGroupsText, fillLabelsFit, fillsHave, fillsProgressText, fillsRequest, fillsStatusLine,
   fillsStreamText, fillsWaitBackoff, fillsWaitBody, mergeFillRows, mergeMarkers, parseFills }
-  from './market-fills.mjs?v=20261123i';
+  from './market-fills.mjs?v=20261123j';
 // The 价位 marks (T-62): one small triangle / circle per order at its own average price, drawn as a series primitive so
-// a mark sits on the price instead of under the candle, and switched on / off per timeframe (1h / 4h / 1D start off).
-import { FILL_PRICES_KEY, FillPricesPrimitive, fillArrowMarkers, fillPriceMarksOn, orderMarks, orderMarksText,
-  readFillPrices, toggleFillPrices } from './fill-prices.mjs?v=20261123i';
+// a mark sits on the price instead of under the candle. Each timeframe keeps one of three states (2026-11-17): 无 (clean
+// candles), 箭头 (only the fill arrows) or 点位 (only the price marks; 1h / 4h / 1D start on the arrows).
+import { FILL_PRICES_KEY, FILL_PRICE_MODE_LABELS, FillPricesPrimitive, cycleFillPrices, fillArrowMarkers, fillPriceMarksOn,
+  fillPriceMode, nextFillPriceMode, orderMarks, orderMarksText, readFillPrices } from './fill-prices.mjs?v=20261123j';
 // Current-candle close countdown (T-64): sits on the price axis right below the 「实时」 label.
-import { CountdownPrimitive } from './bar-countdown.mjs?v=20261123i';
+import { CountdownPrimitive } from './bar-countdown.mjs?v=20261123j';
 // Deepcoin swap positions panel (T-70, T-72): live floating PnL in the bottom-left of the sidebar.
 import {
   PNL_MODE_KEY, readPnlMode, formatSignedPrice, POSITIONS_ENDPOINT, POSITIONS_POLL_MS, POSITIONS_TICKER_MS, aggregatePositions, createFillRefreshCoalescer, formatPositionsUpdatedText,
@@ -58,14 +59,14 @@ import {
   formatQty, formatSignedPct, formatSignedUsdt, mergeDeepcoinSubscriptionSymbols, positionBase,
   positionsNeedingTickerFallback, summarizePositions, newestPosition, closeNewestConfirmText, closeNewestReason,
   POSITIONS_WAIT_ENDPOINT, isNewerPositions, positionsWaitBackoff, positionsWaitBody, readPositionsWait,
-} from './market-positions.mjs?v=20261123i';
+} from './market-positions.mjs?v=20261123j';
 // Trade signal panel (T-73): right-column card below positions; relays intents via Jesse backend.
 import {
   TRADE_CLOCK_SYNC_MS, TRADE_DEBOUNCE_MS, TRADE_DEFAULT_MAX_QTY, TRADE_DEFAULT_QTY, TRADE_ENDPOINTS,
   TRADE_HEALTH_POLL_MS, TRADE_KEYS, TRADE_LOCK_MS, TRADE_SYMBOL, TRADE_TTL_MS,
   buildIntentBody, calcClockOffset, computeTradeButtonStates, tradeShortcutAction, ratioQty, restoreTradePanel, TRADE_BALANCE_ENDPOINT, TRADE_BALANCE_POLL_MS, TRADE_PANEL_KEY, createDebouncer, describeHealthState, effectiveReceiptState, evaluateTradeGate,
   formatTradeStatusText, parseMaxPositions, positionQtyString, loadPendingSignals, removePendingSignal, savePendingSignal, stepQty, validateTradeQty,
-} from './market-trade.mjs?v=20261123i';
+} from './market-trade.mjs?v=20261123j';
 // 条件单 (C5, phase 1: fixed-price orders, rehearsal only): pure helpers; the server owns every rule and engine.
 import {
   COND_ACTIONS, COND_CANCEL_CONFIRM_MS, COND_DEFAULT_HOURS, COND_ENDPOINTS, COND_LOCKED_NOTE, COND_PREVIEW_MS, COND_PRICE_STEPS,
@@ -74,7 +75,7 @@ import {
   condOrderView, condPreviewText, condRefusalText, countActiveCondOrders, mergeCondEvents, parseCondPrice, sortCondOrders,
   stepCondPrice, validateCondForm, hitTestLine, isTap, condIndicatorLineId, condLineSpecs, condLocalTarget, COND_HIT_RADIUS_DESKTOP, COND_HIT_RADIUS_TOUCH,
   COND_DRAG_MIN_PX, dragOffset, dragTarget, dragDirection, dragLabel,
-} from './market-cond.mjs?v=20261123i';
+} from './market-cond.mjs?v=20261123j';
 
 const $ = id => document.getElementById(id);
 const UP = '#16a082', DOWN = '#dd6070', SCALE_WIDTH = window.matchMedia?.('(max-width: 700px)').matches ? 54 : 72; // phone: the 72 px minimum left blank space beside the labels
@@ -206,8 +207,8 @@ let fillRows = [], fillsBegin = null, fillsTimer = null, fillsNoticeShown = fals
 // the loop of that token is still alive).
 let fillsSeq = 0, fillsStream = null, fillsWaitToken = 0, fillsWaitRunning = false;
 let fillsWaitTimer = null, fillsWaitWake = null;
-// 价位 (T-62): which timeframes draw one mark per order at its price, `{tf: boolean}` in localStorage
-// `jesse.market.fillPrices.v1`; a timeframe not in there takes its default (1m…30m on, 1h / 4h / 1D off).
+// 价位 (T-62): each timeframe's mode, `{tf: 'none'|'arrow'|'point'}` in localStorage
+// `jesse.market.fillPrices.v1`; a timeframe not in there takes its default (1m…30m 点位, 1h / 4h / 1D 箭头).
 let fillPrices = readFillPrices(read(FILL_PRICES_KEY));
 // The 「正在补历史」 line this page last put in the shared status box ('' when the fill line is not there), so a poll that
 // finds the store caught up can take its own line away without wiping another feature's message.
@@ -722,8 +723,9 @@ function paintMeta(panel, time = null) {
   const candle = time === null ? null : panel.byTime.get(time) ?? (panel.forming?.time === time ? panel.forming : null);
   const barNote = time === null ? '' : barNoteOf(panelNotes(), noteKeyAt(panel, time));
   // The owner's own fills of that candle (T-59), after the candle's numbers: 「开多 2 笔 均价 … 数量 … 手续费 …」.
-  // …and, while this chart draws the 价位 marks, one phrase per order instead of the per-action sums (T-62): the
-  // mark's own price is what the owner wants to read there (「开多 64,320.5 ×300（3 笔）」).
+  // …and, in the 点位 mode, one phrase per order instead of the per-action sums (T-62): the mark's own price is what
+  // the owner wants to read there (「开多 64,320.5 ×300（3 笔）」). The 无 and 箭头 modes keep the sums: without marks the
+  // per-order prices would name orders nothing on the chart points at.
   const fills = time === null ? '' : (fillPriceMarksOn(fillsOn, fillPrices, panel.tf)
     ? orderMarksText(fillPriceMarksAt(panel, time)) : fillGroupsText(fillGroupsAt(panel, time)));
   const trades = fills ? ` · ${fills}` : '';
@@ -2032,10 +2034,10 @@ function paintMarkers(panel) {
   const chosen = chosenNote && chosenNote.tf === panel.tf ? chosenNote.time : null;
   panel.series.setMarkers(mergeMarkers(
     noteMarkers(panelNotes(), panel.tf, time => hasBar(panel, time), chosen),
-    // The arrows are the coarse view of the fills: a chart that draws the 价位 marks has none (T-62), and 我的成交
-    // switched off takes them all away.
+    // The arrows are the coarse view of the fills: only a chart in the 箭头 mode has them (T-62) — 点位 draws the same
+    // orders on the price itself, 无 keeps the candles clean — and 我的成交 switched off takes them all away.
     fillArrowMarkers(panel.fillBuckets ?? [], time => hasBar(panel, time), { labels: fillLabelsOn(panel) },
-      { on: fillsOn, pricesOn: fillPriceMarksOn(fillsOn, fillPrices, panel.tf) })));
+      { on: fillsOn, mode: fillPriceMode(fillPrices, panel.tf) })));
 }
 
 // Whether this chart is zoomed in enough for the fill arrows to carry text (each candle FILL_LABEL_PX wide or more).
@@ -2096,8 +2098,8 @@ function paintFills() {
     const offsetSeconds = dayOffsetSeconds(panel.tf, source, dayBoundary);
     const barTime = t => barOpen(t, panel.tf, source, dayBoundary);
     panel.fillBuckets = fillsOn ? bucketFills(fillRows, panel.interval, { offsetSeconds, barTime }) : [];
-    // One mark per order, at its own average price, for every timeframe: the page only draws the timeframes whose
-    // 价位 switch is on (the marks are still cheap to group, and the line under the chart needs them).
+    // One mark per order, at its own average price, for every timeframe: the page only draws the timeframes in the
+    // 'point' mode (the marks are still cheap to group, and the line under the chart needs them).
     panel.orderMarks = fillsOn ? orderMarks(fillRows, panel.interval, { offsetSeconds, barTime }) : [];
     paintFillPrices(panel);
     paintMarkers(panel);
@@ -2105,33 +2107,39 @@ function paintFills() {
   }
 }
 
+// What each mode means in the button's title, so a click is never a guess.
+const FILL_PRICE_MODE_TITLE = { none: '这根 K 线上不画箭头也不画成交价位', arrow: '只画方向箭头', point: '只画成交价上的小记号' };
+
 /**
- * The 价位 marks of one chart and the state of its 「价位」 button: the primitive gets the orders while both switches
- * (我的成交 and this timeframe) are on and nothing otherwise; the button mirrors the timeframe's own switch and is
- * disabled while 我的成交 is off.
+ * The 价位 marks of one chart and the state of its 「价位」 button: the primitive gets the orders in the 'point' mode and
+ * nothing otherwise; the button shows this timeframe's mode (「价位·无」/「价位·箭头」/「价位·点位」) and is disabled while 我的
+ * 成交 is off. `aria-pressed` stays the binary reading of "this chart draws something for the fills": false in 无 only.
  */
 function paintFillPrices(panel) {
-  const on = fillPriceMarksOn(fillsOn, fillPrices, panel.tf);
+  const mode = fillPriceMode(fillPrices, panel.tf);
   const button = panel.fillPricesButton;
   if (button) {
-    button.setAttribute('aria-pressed', on ? 'true' : 'false');
+    const next = nextFillPriceMode(mode);
+    button.textContent = `价位·${FILL_PRICE_MODE_LABELS[mode]}`;
+    button.setAttribute('aria-label', `成交标记：现在${FILL_PRICE_MODE_LABELS[mode]}`);
+    button.setAttribute('aria-pressed', mode === 'none' ? 'false' : 'true');
     button.disabled = !fillsOn;
     button.title = fillsOn
-      ? `${on ? '隐藏' : '显示'}这张图每个订单的成交价位（${panel.tf} 周期单独记住）`
+      ? `现在：${FILL_PRICE_MODE_TITLE[mode]}（${panel.tf} 周期单独记住）；点一下改成「${FILL_PRICE_MODE_LABELS[next]}」`
       : '先勾上「我的成交」';
   }
-  panel.fillPrimitive?.setMarks(on ? (panel.orderMarks ?? []) : []);
+  panel.fillPrimitive?.setMarks(mode === 'point' ? (panel.orderMarks ?? []) : []);
 }
 
-/** 「价位」 on one chart card: flips this timeframe's switch, remembered per browser (and mirrored by T-58). */
+/** 「价位」 on one chart card: moves this timeframe to its next mode, remembered per browser (and mirrored by T-58). */
 function addFillPricesButton(panel) {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'snapshot-btn fill-prices-btn';
   button.textContent = '价位';
-  button.setAttribute('aria-label', '在这张图的成交价上画小记号');
+  button.setAttribute('aria-label', '切换这张图的成交标记');
   button.onclick = () => {
-    fillPrices = toggleFillPrices(fillPrices, panel.tf);
+    fillPrices = cycleFillPrices(fillPrices, panel.tf);
     write(FILL_PRICES_KEY, JSON.stringify(fillPrices));
     paintFills();
   };

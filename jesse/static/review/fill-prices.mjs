@@ -3,16 +3,25 @@
 // day full of 分仓 orders stacked arrow labels until the candles were hidden (2026-11-17: "只有一个箭头标记，有什么办法
 // 能在具体价位体现？"). This module draws the marks inside the plot as a Lightweight Charts series primitive, so they sit
 // *on* the price and never move the candles, and the page shows them only for the timeframes the owner turns on
-// (1m / 3m / 5m / 15m / 30m by default; 1h / 4h / 1D start off because they get dense).
+// (1m / 3m / 5m / 15m / 30m by default; 1h / 4h / 1D start on the arrows because the marks get dense there).
 //
-// Pure functions plus one primitive class: the grouping (orderMarks), the switch state (readFillPrices / fillPricesOn)
-// and the canvas drawing (drawFillPrices) are tested by tests/review-fill-prices.test.mjs with fake data and a fake
-// 2D context; market.mjs owns the buttons, the localStorage key and the primitive's data.
-import { BUY_MARKER_COLOR, SELL_MARKER_COLOR, fillMarkers, fmtFillNumber } from './market-fills.mjs?v=20261123i';
+// Each timeframe remembers one of three states (2026-11-17, 「有时候干净的 K 线更容易看行情」): `'none'` draws neither the
+// direction arrows nor the price marks, `'arrow'` only the arrows of market-fills.mjs, `'point'` only the price marks of
+// this module. The button cycles 无 → 箭头 → 点位 → 无.
+//
+// Pure functions plus one primitive class: the grouping (orderMarks), the three-state switch (readFillPrices /
+// fillPriceMode / cycleFillPrices) and the canvas drawing (drawFillPrices) are tested by
+// tests/review-fill-prices.test.mjs with fake data and a fake 2D context; market.mjs owns the buttons, the localStorage
+// key and the primitive's data.
+import { BUY_MARKER_COLOR, SELL_MARKER_COLOR, fillMarkers, fmtFillNumber } from './market-fills.mjs?v=20261123j';
 
-// Per-timeframe switches, `{tf: true|false}` (T-62). A `jesse.*` key, so prefs-sync.mjs mirrors it into
-// storage/review-prefs.json like every other setting (T-58).
+// Per-timeframe modes, `{tf: 'none'|'arrow'|'point'}` (T-62). A `jesse.*` key, so prefs-sync.mjs mirrors it into
+// storage/review-prefs.json like every other setting (T-58). Key name and value shape (a JSON object) stay as they were
+// so a browser that already saved the old `{tf: true|false}` keeps its settings (readFillPrices migrates it).
 export const FILL_PRICES_KEY = 'jesse.market.fillPrices.v1';
+// Click order of the 「价位」 button; the labels are what the button shows after 「价位·」.
+export const FILL_PRICE_MODES = ['none', 'arrow', 'point'];
+export const FILL_PRICE_MODE_LABELS = { none: '无', arrow: '箭头', point: '点位' };
 // A mark is about 3.5 CSS pixels across (triangles a little larger), so it is noticeable without covering a wick.
 export const FILL_PRICE_RADIUS = 3.5;
 export const FILL_PRICE_LINE = 1.5;
@@ -34,17 +43,20 @@ export function tfMinutes(tf) {
 }
 
 /**
- * Whether a timeframe starts with the 价位 marks on: the quiet ones (1m up to 30m) yes, the coarse ones (1h / 4h / 1D)
- * no — the owner's own complaint was that a 4h chart of many 分仓 orders became unreadable. An unknown label is off.
+ * The mode a timeframe starts in: the quiet ones (1m up to 30m) start on the price marks, the coarse ones (1h / 4h / 1D)
+ * on the arrows — the owner's own complaint was that a 4h chart of many 分仓 orders became unreadable. An unknown label
+ * (or none at all) starts on the arrows.
  */
 export const fillPricesDefault = tf => {
   const minutes = tfMinutes(tf);
-  return minutes !== null && minutes <= 30;
+  return minutes !== null && minutes <= 30 ? 'point' : 'arrow';
 };
 
 /**
- * The stored switches as `{tf: boolean}`. Hand-edited / older values must not break the page: anything that is not JSON,
- * not an object, not a known timeframe label or not a boolean is dropped (and then takes the default).
+ * The stored modes as `{tf: 'none'|'arrow'|'point'}`. Hand-edited / older values must not break the page: anything that
+ * is not JSON, not an object, not a known timeframe label or not one of the three modes is dropped (and then takes the
+ * default). The first version of this key stored booleans — `true` was 「有价位记号」 and `false` 「被关掉」, which are the
+ * `'point'` and `'arrow'` modes now.
  */
 export function readFillPrices(raw) {
   if (typeof raw !== 'string' || !raw) return {};
@@ -53,27 +65,34 @@ export function readFillPrices(raw) {
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
   const state = {};
   for (const [tf, value] of Object.entries(parsed)) {
-    if (tfMinutes(tf) === null || typeof value !== 'boolean') continue;
-    state[tf] = value;
+    if (tfMinutes(tf) === null) continue;
+    if (typeof value === 'boolean') { state[tf] = value ? 'point' : 'arrow'; continue; }
+    if (FILL_PRICE_MODES.includes(value)) state[tf] = value;
   }
   return state;
 }
 
-/** Whether one chart's timeframe shows its 价位 marks: its saved switch, or the default when it was never touched. */
-export function fillPricesOn(state, tf) {
+/** The mode of one chart's timeframe: its saved mode, or the timeframe's default when it was never touched. */
+export function fillPriceMode(state, tf) {
   const saved = state?.[tf];
-  return typeof saved === 'boolean' ? saved : fillPricesDefault(tf);
+  return FILL_PRICE_MODES.includes(saved) ? saved : fillPricesDefault(tf);
 }
 
-/** The switch after one click: that timeframe flipped, every other one kept (a new object, the page stores it). */
-export function toggleFillPrices(state, tf) {
+/** The mode one click leads to: 无 → 箭头 → 点位 → 无 (an unknown mode counts as 无, so a click shows the arrows). */
+export function nextFillPriceMode(mode) {
+  const index = FILL_PRICE_MODES.indexOf(mode);
+  return FILL_PRICE_MODES[(Math.max(index, 0) + 1) % FILL_PRICE_MODES.length];
+}
+
+/** The modes after one click: that timeframe moved on, every other one kept (a new object, the page stores it). */
+export function cycleFillPrices(state, tf) {
   const next = state && typeof state === 'object' && !Array.isArray(state) ? { ...state } : {};
-  next[tf] = !fillPricesOn(next, tf);
+  next[tf] = nextFillPriceMode(fillPriceMode(next, tf));
   return next;
 }
 
-/** Both switches at once: 我的成交 must be on, and this timeframe's 价位 switch too, for the marks to be drawn. */
-export const fillPriceMarksOn = (fillsOn, state, tf) => Boolean(fillsOn) && fillPricesOn(state, tf);
+/** Both switches at once: 我的成交 must be on, and this timeframe must be in the 'point' mode for the marks to be drawn. */
+export const fillPriceMarksOn = (fillsOn, state, tf) => Boolean(fillsOn) && fillPriceMode(state, tf) === 'point';
 
 // 方向 + 开平 as the marks read it. `open` is what decides a filled triangle (开) or a hollow circle (平); `kind` is the
 // trade's own direction and decides colour and which way the triangle points.
@@ -163,12 +182,13 @@ export function orderMarksText(marks, limit = FILL_PRICE_MAX_ORDERS) {
 }
 
 /**
- * The fill arrows a chart draws: none at all while 我的成交 is off, and none on a chart that draws the 价位 marks (the
- * orders would be said twice, and one arrow per side cannot show a price anyway). The purple 「注」 is drawn by the page
- * separately and is never affected.
+ * The fill arrows a chart draws: none at all while 我的成交 is off, none in the 'point' mode (the orders would be said
+ * twice, and one arrow per side cannot show a price anyway) and none in the 'none' mode (that chart is meant to stay
+ * clean). The default is the 'arrow' mode, so a caller that does not know about the states keeps the old behaviour. The
+ * purple 「注」 is drawn by the page separately and is never affected.
  */
-export function fillArrowMarkers(buckets, has = () => true, options = {}, { on = true, pricesOn = false } = {}) {
-  if (!on || pricesOn) return [];
+export function fillArrowMarkers(buckets, has = () => true, options = {}, { on = true, mode = 'arrow' } = {}) {
+  if (!on || mode !== 'arrow') return [];
   return fillMarkers(buckets, has, options);
 }
 
