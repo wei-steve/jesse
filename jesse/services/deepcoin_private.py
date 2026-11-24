@@ -431,6 +431,7 @@ def clear_cache() -> None:
     _SYNCED.clear()
     _POSITIONS_CACHE['at'] = -POSITIONS_CACHE_TTL
     _POSITIONS_CACHE['data'] = None
+    _POSITIONS_CACHE['pos_ids'] = []
     _INSTRUMENTS_CACHE['at'] = -INSTRUMENTS_CACHE_TTL
     _INSTRUMENTS_CACHE['ct_vals'] = {}
     _BALANCE_CACHE['data'] = None
@@ -686,7 +687,9 @@ def read_fills(market, symbol, begin, end=None, have_from=None, have_to=None) ->
 # --- Swap positions (T-70) ----------------------------------------------------------------------------------------
 
 _POSITIONS_LOCK = threading.Lock()
-_POSITIONS_CACHE = {'at': -POSITIONS_CACHE_TTL, 'data': None}
+# `pos_ids` is a side channel, never part of the answer read_positions() returns: it holds the exchange's `posId` of
+# every kept row (same order, same length) so the private push can match a Position frame to a snapshot row.
+_POSITIONS_CACHE = {'at': -POSITIONS_CACHE_TTL, 'data': None, 'pos_ids': []}
 _INSTRUMENTS_LOCK = threading.Lock()
 _INSTRUMENTS_CACHE = {'at': -INSTRUMENTS_CACHE_TTL, 'ct_vals': {}}
 
@@ -712,6 +715,26 @@ def parse_instruments_ct_val(rows) -> dict:
     return ct_vals
 
 
+def _kept_position_row(row) -> bool:
+    """Whether a raw positions row survives `parse_positions`: an `instId`, a `long`/`short` side, positive `pos`.
+
+    The one place that filter lives, so `parse_position_ids` lines up with `parse_positions` field for field.
+    """
+    if not isinstance(row, dict):
+        return False
+    inst_id = str(row.get('instId') or '').strip().upper()
+    side = str(row.get('posSide') or '').strip().lower()
+    contracts = _number(row.get('pos'))
+    return bool(inst_id) and side in ('long', 'short') and contracts is not None and contracts > 0
+
+
+def parse_position_ids(rows) -> list:
+    """The `posId` of every row `parse_positions` keeps, index for index (a kept row without one gets `''`)."""
+    if not isinstance(rows, list):
+        return []
+    return [str(row.get('posId') or '').strip() for row in rows if _kept_position_row(row)]
+
+
 def parse_positions(rows, ct_vals: Optional[dict] = None) -> list:
     """Normalize Deepcoin swap position rows to a whitelisted field list.
 
@@ -724,13 +747,11 @@ def parse_positions(rows, ct_vals: Optional[dict] = None) -> list:
     ct_map = ct_vals if isinstance(ct_vals, dict) else {}
     positions = []
     for row in rows if isinstance(rows, list) else []:
-        if not isinstance(row, dict):
+        if not _kept_position_row(row):
             continue
         inst_id = str(row.get('instId') or '').strip().upper()
         side = str(row.get('posSide') or '').strip().lower()
         contracts = _number(row.get('pos'))
-        if not inst_id or side not in ('long', 'short') or contracts is None or contracts <= 0:
-            continue
         ct_val = _number(ct_map.get(inst_id))
         if ct_val is not None and ct_val <= 0:
             ct_val = None
@@ -812,6 +833,29 @@ def stamp_opened_ms(positions: list, folder: Optional[str] = None, now_ms: Optio
     return positions
 
 
+def cached_ct_vals() -> dict:
+    """The `{instId: ctVal}` map already in memory, or `{}` when none was fetched yet.
+
+    The private push's hot path uses this instead of `fetch_swap_ct_vals`: applying a pushed frame must never wait on an
+    HTTP request, so it settles for the map the last REST read left behind (and only when it has one).
+    """
+    with _INSTRUMENTS_LOCK:
+        return dict(_INSTRUMENTS_CACHE['ct_vals'])
+
+
+def cached_position_ids(answer=None) -> list:
+    """A copy of the `posId` list aligned with the cached `read_positions()` rows (never part of its answer).
+
+    `answer` is the answer those rows came from: the list is handed back only while that answer is still the cached
+    one, so a read that replaced the cache in between can never return ids that belong to different rows (the caller
+    then falls back to the instrument + side + price match instead of touching the wrong row).
+    """
+    with _POSITIONS_LOCK:
+        if answer is not None and _POSITIONS_CACHE['data'] is not answer:
+            return []
+        return list(_POSITIONS_CACHE['pos_ids'])
+
+
 def fetch_swap_ct_vals() -> dict:
     """Cached `{instId: ctVal}` map for Deepcoin SWAP contracts (refreshed hourly)."""
     now = time.monotonic()
@@ -869,6 +913,7 @@ def read_positions(fresh: bool = False, force: bool = False) -> dict:
         positions = stamp_opened_ms(parse_positions(rows, ct_vals))
         answer = {'configured': True, 'positions': positions, 'fetched_at': int(time.time()), 'cached': False}
         _POSITIONS_CACHE['data'] = answer
+        _POSITIONS_CACHE['pos_ids'] = parse_position_ids(rows)
         _POSITIONS_CACHE['at'] = time.monotonic()
         return answer
 

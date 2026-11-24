@@ -44,14 +44,23 @@ to reach the REST store. Each frame also schedules one REST increment for its in
 chart.
 
 Positions (the panel under the chart): a Position frame carries `I / p / Po / OP / u / l / PI` but no liquidation price,
-no mark price and no contract value, and like every private push it has no snapshot, no replay and no sequence. So a
-frame is only ever a *trigger*: a Position or Trade frame makes the worker read `GET /deepcoin/account/positions` at once
-(bypassing the positions cache) and once more about a second later (the venue's REST view can lag its own push by a
-moment), each read at least one second after the previous one (POSITIONS_FRESH_MIN_INTERVAL, the page's reads
-included). Every connect (a reconnect and a rotation too) reads once as well, because a disconnect may have hidden a
-change. Each completed read takes the next positions `seq` and becomes the snapshot `POST
-/review/market/positions/wait` answers with -- always the REST answer, never the frame, so the whitelist of
-`deepcoin_private.parse_positions` (no `posId`) is the only shape that leaves this process.
+no mark price and no contract value, and like every private push it has no snapshot, no replay and no sequence. A frame
+is therefore never the truth on its own, but it is still applied to the snapshot at once (`apply_pushed_positions`):
+matching the frame's `PI` against the `posId` list `read_positions` keeps on the side (`deepcoin_private.cached_position_ids`,
+never in its answer) lets a pushed open / close / size change move the snapshot and its `seq` in milliseconds, instead of
+costing the page the REST round trip plus the 1-second follow-up. Two things never change:
+
+- the increment only ever lands on an existing authoritative snapshot (`configured` and a `positions` list); with none,
+the frame changes nothing and the read below builds the snapshot.
+- every frame (a Position or Trade one) still triggers `GET /deepcoin/account/positions` at once (bypassing the cache) and
+once more about a second later (the venue's REST view can lag its own push a moment), each read at least one second
+after the previous one (POSITIONS_FRESH_MIN_INTERVAL, the page's reads included), and every connect reads once as well
+(a disconnect may have hidden a change). Those reads stay the authority: they fill in `liq_px_str` / `mark_px`, correct a
+pushed number the venue later settled differently, and cover frames a disconnect swallowed.
+
+Both shapes that leave this process are REST shapes: the increment builds rows through the white list of
+`deepcoin_private.parse_positions` (no `posId` / `PI`, see `apply_position_updates`) and a completed read replaces the
+snapshot with the REST answer itself.
 
 Both pure functions and the worker are tested in `tests/test_deepcoin_stream.py` with invented fills, a fake socket and
 a fake clock; nothing here opens a socket or reads a real key during the tests.
@@ -352,6 +361,166 @@ def positions_trigger(payload) -> bool:
     return bool(frame_tables(payload) & {'position', 'positions', 'trade'})
 
 
+# --- A pushed Position frame --------------------------------------------------------------------------------------
+# The frame is an increment of the snapshot, never a snapshot: it carries no liquidation price, no mark price and no
+# contract value, so it can only move what it does carry (side, contracts, avg price, margin, leverage) on a row that
+# the authoritative REST read already put there. `PI` is the exchange's `posId`: it is matched on and then dropped, it
+# never reaches a row (the whitelist of deepcoin_private.parse_positions has no place for it).
+
+def _positive(value):
+    """A finite positive float, or None."""
+    number = _number(value)
+    return number if number is not None and number > 0 else None
+
+
+def parse_position_update(row):
+    """One `data` object of a Position frame as an update dict, or None when it cannot be applied to a row.
+
+    `contracts == 0` is a close. An unknown instrument, an unknown `p` side, a missing / negative `Po` and junk are
+    dropped: a half-read frame must not overwrite a row the REST read got right.
+    """
+    if not isinstance(row, dict):
+        return None
+    inst_id = instrument_of(row.get('I'))
+    side = POS_SIDES.get(str(row.get('p') if row.get('p') is not None else '').strip())
+    contracts = _number(row.get('Po'))
+    if inst_id is None or side is None or contracts is None or contracts < 0:
+        return None
+    return {'inst_id': inst_id, 'side': side, 'contracts': contracts,
+            'avg_px': _number(row.get('OP')), 'avg_px_str': str(row.get('OP') or '').strip(),
+            'margin': _number(row.get('u')), 'lever': _number(row.get('l')),
+            'pos_id': str(row.get('PI') or '').strip()}
+
+
+def position_updates(payload) -> list:
+    """Every applicable update of one frame: `result` entries of table `Position` / `Positions`, `data` an object or an
+    array. Other tables and junk are skipped (a Trade frame may open or close a position, but carries no amounts)."""
+    result = payload.get('result') if isinstance(payload, dict) else None
+    updates = []
+    for entry in result if isinstance(result, list) else []:
+        if not isinstance(entry, dict):
+            continue
+        if str(entry.get('table') or '').strip().lower() not in ('position', 'positions'):
+            continue
+        data = entry.get('data')
+        for row in (data if isinstance(data, list) else [data]):
+            parsed = parse_position_update(row)
+            if parsed is not None:
+                updates.append(parsed)
+    return updates
+
+
+def closed_row_index(rows, inst_id: str, side: str, avg_px_str: str = ''):
+    """The index of the row a closing frame (`contracts == 0`) removes, or None.
+
+    Same instrument and side, plus the exchange's own avg-price string when the frame carries one (how 「平指定持仓」
+    identifies a split). Without a price only a unique row on that side qualifies: one unknown close must never delete
+    two splits of the same side.
+    """
+    candidates = [index for index, row in enumerate(rows)
+                  if row.get('inst_id') == inst_id and row.get('side') == side]
+    if avg_px_str:
+        for index in candidates:
+            if str(rows[index].get('avg_px_str') or '') == avg_px_str:
+                return index
+        return None
+    return candidates[0] if len(candidates) == 1 else None
+
+
+def apply_position_updates(snapshot, updates, ct_vals=None, pos_ids=None, now_ms=None) -> tuple:
+    """Fold pushed position updates into one authoritative snapshot: `(new_snapshot, new_pos_ids, changed)`.
+
+    It only ever edits an existing snapshot (`configured` with a `positions` list): a frame alone cannot become the whole
+    panel. A row is found by `posId` (the `pos_ids` list `read_positions` keeps beside the answer) or, for a close, by
+    instrument + side + avg-price string. A new row is built in the exact shape `deepcoin_private.parse_positions`
+    produces -- no `posId` / `PI` -- with `liq_px_str` empty and `mark_px` the frame's avg price, because the frame
+    carries neither; the next REST read fills them in. Nothing is mutated in place: the caller's snapshot and its rows
+    are left as they are (a page may still be reading them).
+    """
+    ids = [str(pos_id or '') for pos_id in (pos_ids or [])]
+    if not updates:
+        return snapshot, ids, False
+    if not isinstance(snapshot, dict) or not snapshot.get('configured') \
+            or not isinstance(snapshot.get('positions'), list):
+        return snapshot, ids, False
+    now_ms = int(wall_time() * 1000) if now_ms is None else int(now_ms)
+    rows = [dict(row) for row in snapshot['positions']]
+    ids = ids[:len(rows)] + [''] * (len(rows) - len(ids))
+    ct_map = ct_vals if isinstance(ct_vals, dict) else {}
+    changed = False
+    for update in updates if isinstance(updates, list) else []:
+        if not isinstance(update, dict):
+            continue
+        inst_id = update.get('inst_id')
+        side = update.get('side')
+        contracts = _number(update.get('contracts'))
+        if not inst_id or side not in ('long', 'short') or contracts is None or contracts < 0:
+            continue
+        pos_id = str(update.get('pos_id') or '')
+        avg_px_str = str(update.get('avg_px_str') or '')
+        index = ids.index(pos_id) if pos_id and pos_id in ids else None
+        if index is None and contracts == 0:
+            index = closed_row_index(rows, inst_id, side, avg_px_str)
+        if contracts == 0:
+            if index is None:
+                continue
+            rows.pop(index)
+            ids.pop(index)
+            changed = True
+            continue
+        ct_val = _positive(ct_map.get(inst_id))
+        if ct_val is None:
+            # The venue's contract value is not in the frame: reuse the one the REST read learned for this instrument.
+            sources = ([rows[index]] if index is not None else []) \
+                + [row for row in rows if row.get('inst_id') == inst_id]
+            for source in sources:
+                ct_val = _positive(source.get('ct_val'))
+                if ct_val is not None:
+                    break
+        qty = round(contracts * ct_val, 12) if ct_val is not None else None
+        avg_px = _number(update.get('avg_px'))
+        margin = _number(update.get('margin'))
+        lever = _number(update.get('lever'))
+        if index is not None:
+            row = rows[index]
+            before = tuple(row.get(key) for key in ('contracts', 'qty', 'avg_px', 'avg_px_str', 'margin', 'lever'))
+            row['contracts'] = contracts
+            if qty is not None:
+                row['qty'] = qty
+            if avg_px is not None:
+                row['avg_px'] = avg_px
+            if avg_px_str:
+                row['avg_px_str'] = avg_px_str
+            if margin is not None:
+                row['margin'] = margin
+            if lever is not None:
+                row['lever'] = lever
+            if tuple(row.get(key) for key in ('contracts', 'qty', 'avg_px', 'avg_px_str', 'margin', 'lever')) != before:
+                changed = True
+            continue
+        rows.append({
+            'inst_id': inst_id,
+            'symbol': deepcoin_private.inst_id_to_symbol(inst_id),
+            'side': side,
+            'contracts': contracts,
+            'qty': qty,
+            'avg_px': avg_px,
+            'ct_val': ct_val,
+            'lever': lever,
+            'margin': margin,
+            # The frame carries neither; the avg price is the best mark on hand until the next REST read corrects it.
+            'mark_px': avg_px,
+            'avg_px_str': avg_px_str,
+            'liq_px_str': '',
+            'opened_ms': now_ms,
+        })
+        ids.append(pos_id)
+        changed = True
+    if not changed:
+        return snapshot, ids, False
+    return {**snapshot, 'positions': rows, 'fetched_at': int(now_ms // 1000)}, ids, True
+
+
 # --- When to rotate / reconnect / stop ----------------------------------------------------------------------------
 
 def rotation_due(opened_at: float, now: float, rotate_every: float = ROTATE_SECONDS) -> bool:
@@ -395,6 +564,9 @@ _STATE = {
     # so a page opened later never gets an old read as "changed".
     'positions_seq': 0,
     'positions': None,
+    # The `posId` of every snapshot row, same order and length (the frame's `PI` matches a row through it; it is never
+    # part of a row, so it cannot reach a page).
+    'positions_ids': [],
     'positions_at': None,
 }
 
@@ -544,11 +716,43 @@ def refresh_positions() -> int:
           rows=sorted(f"{r.get('side')}:{r.get('qty')}@{r.get('avg_px_str')}" for r in rows or []))
     if not isinstance(answer, dict) or not answer.get('configured'):
         return positions_seq()
+    # The `posId` side channel the next pushed frame is matched against, padded to the snapshot's length. Ids of a
+    # read that was replaced between the two calls are refused (see `cached_position_ids`): an empty slot is safe.
+    count = len(rows) if isinstance(rows, list) else 0
+    ids = [str(pos_id or '') for pos_id in deepcoin_private.cached_position_ids(answer)][:count]
+    ids += [''] * (count - len(ids))
     with _LOCK:
         _STATE['positions_seq'] += 1
         _STATE['positions'] = dict(answer)
+        _STATE['positions_ids'] = ids
         _STATE['positions_at'] = int(wall_time())
         return _STATE['positions_seq']
+
+
+def apply_pushed_positions(payload) -> bool:
+    """Apply a pushed Position frame to the snapshot at once; True when it moved the snapshot (and the `seq`).
+
+    This is the whole point of T-h4c-push-direct: the page's long poll wakes on `positions_seq`, so a frame that lands
+    here is on the panel in milliseconds instead of after a REST round trip plus the one-second follow-up. The frame is
+    still only an increment (see `apply_position_updates`), and the REST reads the trigger schedules stay the authority.
+    The contract-value map is read from memory only: this is the push hot path, no HTTP request may wait in it.
+    """
+    updates = position_updates(payload)
+    if not updates:
+        return False
+    ct_vals = deepcoin_private.cached_ct_vals()
+    with _LOCK:
+        snapshot, ids, changed = apply_position_updates(_STATE['positions'], updates, ct_vals,
+                                                       _STATE['positions_ids'])
+        if not changed:
+            return False
+        _STATE['positions'] = snapshot
+        _STATE['positions_ids'] = ids
+        # The counter is what the page waits for: the increment must be visible in the same breath as the rows.
+        _STATE['positions_seq'] += 1
+        count = len(snapshot.get('positions') or [])
+    _diag('push_apply', count=count)
+    return True
 
 
 async def _pause(seconds: float) -> None:
@@ -826,6 +1030,9 @@ class Worker:
             self._pending[inst_id] = monotonic() + SYNC_DEBOUNCE
         if positions_trigger(payload):
             _diag('frame', tables=sorted(frame_tables(payload)))
+            # The frame itself is folded into the snapshot first, so the page's long poll wakes now; the REST reads
+            # below still run as the authoritative calibration (liq / mark price, a missed frame, the venue's rounding).
+            apply_pushed_positions(payload)
             # One open / close pushes Account, Trade, Order and Position frames within ~0.2 s in no fixed order: the
             # first trigger asks for a read now, and every trigger moves the follow-up read to a second after itself.
             now = monotonic()
@@ -914,6 +1121,7 @@ def _run_worker(stop) -> None:
                 _STATE['stop'] = None
             # Nobody refreshes the snapshot any more: a later page must not take this read for a change.
             _STATE['positions'] = None
+            _STATE['positions_ids'] = []
             _STATE['positions_at'] = None
         _set_state('off')
 
@@ -977,6 +1185,7 @@ def reset_for_tests() -> None:
         _STATE['idle_until'] = 0.0
         _STATE['positions_seq'] = 0
         _STATE['positions'] = None
+        _STATE['positions_ids'] = []
         _STATE['positions_at'] = None
 
 

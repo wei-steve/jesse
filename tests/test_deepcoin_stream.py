@@ -946,3 +946,166 @@ def test_the_positions_wait_route_without_a_key_starts_nothing_and_checks_its_bo
 
 def test_the_positions_wait_route_requires_the_dashboard_token(client):
     assert client.post('/review/market/positions/wait', json={'after_seq': 0}).status_code == 401
+
+
+# --- A Position frame as an increment of the snapshot (T-h4c-push-direct) -----------------------------------------
+
+def snapshot_of(rows, ct_vals=None):
+    """An authoritative snapshot built exactly the way `read_positions` builds one (the same white list)."""
+    return {'configured': True,
+            'positions': deepcoin_private.parse_positions(rows, {'BTC-USDT-SWAP': 0.001} if ct_vals is None else ct_vals),
+            'fetched_at': 1794839800, 'cached': False}
+
+
+def test_a_position_frame_parses_an_open_and_a_close_and_drops_what_it_cannot_apply():
+    payload = {'result': [
+        {'table': 'Position', 'data': dict(POSITION_ROW, Po='3', PI='7001')},
+        {'table': 'positions', 'data': [dict(POSITION_ROW, Po='0', PI='7002', p='0', OP='64000')]},
+        {'table': 'Trade', 'data': dict(POSITION_ROW)},
+        # Unknown instrument, unknown side, missing / negative contracts, junk rows: nothing is applied.
+        {'table': 'Position', 'data': [dict(POSITION_ROW, I='BTCEUR'), dict(POSITION_ROW, p='9'),
+                                       dict(POSITION_ROW, Po=None), dict(POSITION_ROW, Po='-1'), None, 'nope']},
+        None,
+        {'table': 'Position'},
+    ]}
+    assert deepcoin_stream.position_updates(payload) == [
+        {'inst_id': INST, 'side': 'short', 'contracts': 3.0, 'avg_px': 64320.5, 'avg_px_str': '64320.5',
+         'margin': 0.607, 'lever': 10.0, 'pos_id': '7001'},
+        {'inst_id': INST, 'side': 'long', 'contracts': 0.0, 'avg_px': 64000.0, 'avg_px_str': '64000',
+         'margin': 0.607, 'lever': 10.0, 'pos_id': '7002'},
+    ]
+    assert deepcoin_stream.position_updates(None) == []
+    assert deepcoin_stream.position_updates({'result': 'nope'}) == []
+    # A Trade frame still triggers the positions read, but it carries no position amounts.
+    assert deepcoin_stream.position_updates(json.loads(trade_frame(dict(TRADE_ROW)))) == []
+
+
+def test_a_pushed_open_is_applied_with_its_contract_value_and_never_with_its_pos_id():
+    snapshot = snapshot_of([REST_POSITION])
+    update = deepcoin_stream.parse_position_update(
+        {'I': 'ETHUSDT', 'p': '0', 'Po': '2', 'OP': '3000', 'u': '0.6', 'l': '5', 'PI': 'new-1'})
+    new, ids, changed = deepcoin_stream.apply_position_updates(
+        snapshot, [update], {'ETH-USDT-SWAP': 0.01}, ['secret-pos-id'], now_ms=1794839900000)
+    assert changed is True and ids == ['secret-pos-id', 'new-1']
+    assert new is not snapshot and len(new['positions']) == 2
+    assert new['positions'][-1] == {
+        'inst_id': 'ETH-USDT-SWAP', 'symbol': 'ETHUSDT', 'side': 'long', 'contracts': 2.0, 'qty': 0.02,
+        'avg_px': 3000.0, 'ct_val': 0.01, 'lever': 5.0, 'margin': 0.6, 'mark_px': 3000.0,
+        'avg_px_str': '3000', 'liq_px_str': '', 'opened_ms': 1794839900000,
+    }
+    assert new['fetched_at'] == 1794839900
+    # The snapshot the frame was folded into is left as it was (a page may still be reading it).
+    assert len(snapshot['positions']) == 1
+    # The exchange's `posId` / `PI` never becomes part of a row.
+    assert 'posId' not in json.dumps(new) and 'secret-pos-id' not in json.dumps(new)
+    assert 'PI' not in json.dumps(new)
+
+
+def test_a_pushed_resize_and_close_are_applied_to_the_row_their_pos_id_names():
+    snapshot = snapshot_of([REST_POSITION, dict(REST_POSITION, instId='ETH-USDT-SWAP', posSide='long', pos='5',
+                                                avgPx='3000', posId='eth-1')],
+                           {'BTC-USDT-SWAP': 0.001, 'ETH-USDT-SWAP': 0.01})
+    resize = deepcoin_stream.parse_position_update(
+        dict(POSITION_ROW, PI='secret-pos-id', Po='4', OP='64000', u='2.0', l='20'))
+    new, ids, changed = deepcoin_stream.apply_position_updates(snapshot, [resize], None, ['secret-pos-id', 'eth-1'],
+                                                              now_ms=1794839900000)
+    assert changed is True and ids == ['secret-pos-id', 'eth-1']
+    row = new['positions'][0]
+    assert row['contracts'] == 4.0 and row['qty'] == 0.004
+    assert row['avg_px_str'] == '64000' and row['avg_px'] == 64000.0
+    assert row['margin'] == 2.0 and row['lever'] == 20.0
+    # What the frame does not carry is kept: the mark and liquidation prices the REST read filled in.
+    assert row['mark_px'] == 64300 and row['liq_px_str'] == '70000'
+    close = deepcoin_stream.parse_position_update(dict(POSITION_ROW, PI='secret-pos-id', Po='0', OP='64000'))
+    new, ids, changed = deepcoin_stream.apply_position_updates(new, [close], None, ids)
+    assert changed is True and ids == ['eth-1']
+    assert [row['inst_id'] for row in new['positions']] == ['ETH-USDT-SWAP']
+    # A resize that changes nothing is not a change (no `seq` for the page to wake on).
+    same = deepcoin_stream.parse_position_update(dict(POSITION_ROW, PI='eth-1', Po='5', OP='3000', u='0.607', l='10'))
+    assert deepcoin_stream.apply_position_updates(new, [same], None, ids)[2] is False
+
+
+def test_a_close_without_a_pos_id_removes_a_row_only_when_the_match_is_unambiguous():
+    split = [dict(REST_POSITION, posId='a', pos='1', avgPx='64000'),
+             dict(REST_POSITION, posId='b', pos='2', avgPx='65000')]
+    snapshot = snapshot_of(split)
+    unknown = deepcoin_stream.parse_position_update(dict(POSITION_ROW, PI='', Po='0', OP=''))
+    new, ids, changed = deepcoin_stream.apply_position_updates(snapshot, [unknown], None, ['a', 'b'])
+    # Two splits of the same side: one price-less close must not pick one of them.
+    assert changed is False and new is snapshot and len(new['positions']) == 2
+    # With the exchange's own avg-price string the split is named exactly.
+    priced = deepcoin_stream.parse_position_update(dict(POSITION_ROW, PI='', Po='0', OP='65000'))
+    new, ids, changed = deepcoin_stream.apply_position_updates(snapshot, [priced], None, ['a', 'b'])
+    assert changed is True and ids == ['a']
+    assert [row['avg_px_str'] for row in new['positions']] == ['64000']
+    # A single row on that side is a unique match, so the price-less close removes it.
+    single = snapshot_of([REST_POSITION])
+    new, ids, changed = deepcoin_stream.apply_position_updates(single, [unknown], None, ['secret-pos-id'])
+    assert changed is True and new['positions'] == [] and ids == []
+
+
+def test_a_frame_without_an_authoritative_snapshot_changes_nothing():
+    update = deepcoin_stream.parse_position_update(dict(POSITION_ROW, PI='new-1'))
+    for snapshot in [None, {}, {'configured': False}, {'configured': True}, {'configured': True, 'positions': None},
+                     {'configured': True, 'positions': 'nope'}]:
+        new, ids, changed = deepcoin_stream.apply_position_updates(
+            snapshot, [update], {'BTC-USDT-SWAP': 0.001}, ['x'])
+        assert changed is False and new is snapshot and ids == ['x']
+    # No update at all is not a change either, and the ids are handed back as they came.
+    snapshot = snapshot_of([REST_POSITION])
+    assert deepcoin_stream.apply_position_updates(snapshot, [], None, ['secret-pos-id']) == \
+        (snapshot, ['secret-pos-id'], False)
+
+
+def test_a_pushed_position_frame_moves_the_snapshot_before_the_rest_read_calibrates_it(monkeypatch, configured):
+    clock = FakeClock(1000.0)
+    monkeypatch.setattr(deepcoin_stream, 'monotonic', clock.monotonic)
+    monkeypatch.setattr(deepcoin_private, 'positions_age', lambda: None)
+    monkeypatch.setattr(deepcoin_private, 'fetch_positions', lambda credentials: [dict(REST_POSITION)])
+    monkeypatch.setattr(deepcoin_private, 'fetch_swap_ct_vals',
+                        lambda: {'BTC-USDT-SWAP': 0.001, 'ETH-USDT-SWAP': 0.01})
+    # The contract-value map the push hot path may use: whatever the last REST read left in memory.
+    monkeypatch.setitem(deepcoin_private._INSTRUMENTS_CACHE, 'ct_vals',
+                        {'BTC-USDT-SWAP': 0.001, 'ETH-USDT-SWAP': 0.01})
+    reads = []
+
+    def refresh():
+        reads.append(clock.value)
+        return deepcoin_stream.refresh_positions()
+
+    worker = deepcoin_stream.Worker(FakeStop(), sync=lambda inst_ids: None, refresh=refresh)
+    # The authoritative snapshot first, exactly as the worker's connect read leaves it.
+    assert deepcoin_stream.refresh_positions() == 1
+    assert deepcoin_private.cached_position_ids() == ['secret-pos-id']
+    # The ids are only handed back for the answer they belong to: a snapshot from another read gets none.
+    assert deepcoin_private.cached_position_ids({'configured': True, 'positions': []}) == []
+    snapshot, current = deepcoin_stream.positions_snapshot()
+    assert current == 1 and [row['side'] for row in snapshot['positions']] == ['short']
+
+    # One Position frame: the long is on the snapshot and the counter has moved, all without the REST read.
+    opened = trade_frame(dict(POSITION_ROW, I='ETHUSDT', p='0', Po='2', OP='3000', u='0.6', l='5', PI='new-1'),
+                         table='Position', action='PushPosition')
+    assert worker._handle(opened) == ''
+    assert reads == []
+    snapshot, current = deepcoin_stream.positions_snapshot()
+    assert current == 2 and deepcoin_stream.positions_seq() == 2
+    assert [(row['inst_id'], row['side'], row['contracts'], row['qty']) for row in snapshot['positions']] == \
+        [('BTC-USDT-SWAP', 'short', 1.0, 0.001), ('ETH-USDT-SWAP', 'long', 2.0, 0.02)]
+    assert 'posId' not in json.dumps(snapshot) and 'secret-pos-id' not in json.dumps(snapshot)
+    # Nothing to apply: a Trade frame moves no position, so the counter does not move either.
+    assert worker._handle(trade_frame(dict(TRADE_ROW))) == ''
+    assert deepcoin_stream.positions_seq() == 2
+
+    # The REST read the frame scheduled still runs and is still the authority: it replaces the increment (the venue
+    # only knows the short) and re-aligns the `posId` side channel.
+    clock.advance(5.0)
+    worker._flush_positions(clock.monotonic())
+    assert len(reads) == 1
+    snapshot, current = deepcoin_stream.positions_snapshot()
+    assert current == 3 and [row['side'] for row in snapshot['positions']] == ['short']
+    # That realignment is what lets the next frame close the row by its `posId`.
+    closed = trade_frame(dict(POSITION_ROW, PI='secret-pos-id', Po='0'), table='Position', action='PushPosition')
+    assert worker._handle(closed) == ''
+    snapshot, current = deepcoin_stream.positions_snapshot()
+    assert current == 4 and snapshot['positions'] == []
+
