@@ -4,7 +4,7 @@
 // No DOM, no fetch, no websocket: tests/review-market-data.test.mjs runs every function in this file with node.
 import { BINANCE_SOURCE, DEFAULT_MARKET, DEFAULT_SOURCE, DEFAULT_YIELD_SYMBOLS, OKX_SOURCE, YIELD_SOURCE, MARKETS,
   aggregateCandles, barOpen, candleRequest, defaultSymbolOf, migrateSource, normalizeMarket, normalizeSymbol,
-  symbolOf } from './market-sources.mjs?v=20261124g';
+  symbolOf } from './market-sources.mjs?v=20261124h';
 
 // Binance USDTⓈ-M futures, public and CORS-open (`access-control-allow-origin: *`), so the browser talks to the
 // exchange directly: any USDT perpetual can be watched, nothing has to be imported into Jesse's database and no
@@ -83,6 +83,39 @@ export const minutesOf = timeframe => {
   const match = /^(\d+)(m|h|D|W)$/.exec(timeframe ?? '');
   return match ? Number(match[1]) * MINUTES[match[2]] : 0;
 };
+
+// --- Crosshair ----------------------------------------------------------------------------------------------------
+// The charts of the page share one crosshair: the pointer on one of them puts every other one at the same moment. The
+// library reports no `time` while the pointer is in the empty space right of the newest candle, so that moment is
+// derived from the pointer's logical position — and a timeframe whose newest bar is earlier still keeps its vertical
+// line on its own newest bar instead of the whole crosshair being cleared.
+
+/**
+ * The moment the empty space right of the newest bar of a chart stands for. `logical` is the pointer's logical
+ * position (`timeScale().coordinateToLogical(x)`), `lastIndex` / `lastTime` the newest bar's index and open time, and
+ * `stepSeconds` that chart's bar length: one slot right of the newest bar is one bar later, rounded to the nearest
+ * slot. null when any of them is unknown, or when the pointer is not past the newest bar (then the library gives a
+ * real time). The yields are never derived: their session bars have no fixed step apart (see whitespaceHoverTime).
+ */
+export function hoverTimeInWhitespace({ logical, lastIndex, lastTime, stepSeconds } = {}) {
+  if (![logical, lastIndex, lastTime, stepSeconds].every(value => Number.isFinite(value))) return null;
+  if (stepSeconds <= 0 || logical <= lastIndex) return null;
+  return lastTime + Math.round(logical - lastIndex) * stepSeconds;
+}
+
+/**
+ * The bar a linked chart shows for `time`: that bar itself when the chart draws it (closed or still forming), its own
+ * newest bar when `time` is past it (the pointer is right of the newest candle of a slower timeframe), and null when
+ * the chart has nothing at that moment (before its oldest bar, or no bars at all).
+ */
+export function linkedBarTime(panel, time) {
+  if (!panel || !Number.isFinite(time)) return null;
+  const closed = panel.closes instanceof Map
+    ? panel.closes.has(time) : Boolean(panel.closes) && Object.hasOwn(panel.closes, time);
+  if (closed || panel.forming?.time === time) return time;
+  const newest = Math.max(panel.forming?.time ?? -Infinity, panel.candles?.at(-1)?.time ?? -Infinity);
+  return Number.isFinite(newest) && time > newest ? newest : null;
+}
 
 /**
  * What the owner typed -> the exchange's symbol: `btc`, `btc-usdt`, ` BTCUSDT ` and `btc/usdt` all become

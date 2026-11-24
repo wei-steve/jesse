@@ -7,51 +7,51 @@
 // yields have no push at all: CNBC's one-minute series and its quote are polled every 15 seconds.
 // The chart behaviour (range linking, price zoom, snapshots) and the overlays (the review page's display settings)
 // are reused from the review/finder modules instead of being reimplemented.
-import { t as createChart } from './lightweight-charts.mjs?v=20261124g';
-import { linkTimeRanges } from './data.mjs?v=20261124g';
-import { enablePriceZoom } from './pricezoom.mjs?v=20261124g';
-import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261124g';
-import { calculateIndicator, formingTail } from './indicators.mjs?v=20261124g';
-import { mountIndicatorEditor } from './controls.mjs?v=20261124g';
-import { legendItems } from './market-legend.mjs?v=20261124g';
+import { t as createChart } from './lightweight-charts.mjs?v=20261124h';
+import { linkTimeRanges } from './data.mjs?v=20261124h';
+import { enablePriceZoom } from './pricezoom.mjs?v=20261124h';
+import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261124h';
+import { calculateIndicator, formingTail } from './indicators.mjs?v=20261124h';
+import { mountIndicatorEditor } from './controls.mjs?v=20261124h';
+import { legendItems } from './market-legend.mjs?v=20261124h';
 import { klineStreamUrl, streamUrl, openTicker, openKlines, openMessages, okxCandleChannels, openOkxKlines,
-  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261124g';
-import { addSnapshotButton, addMaximizeButton, captureCard, openAnnotator, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261124g';
-import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, FIT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261124g';
+  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261124h';
+import { addSnapshotButton, addMaximizeButton, captureCard, openAnnotator, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261124h';
+import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, FIT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261124h';
 import { BINANCE_SOURCE, DAY_BOUNDARY_KEY, DAY_BOUNDARY_UTC8, DEEPCOIN_SOURCE, MARKETS, MARKET_SOURCES, OKX_SOURCE,
   YIELD_SOURCE, YIELD_INSTRUMENTS, DEFAULT_YIELD_SYMBOL, YIELD_POLL_RANGE, aggregateCandles, barOpen, candleRequest,
   cnbcSymbolOf, dayOffsetSeconds, exchangeOf, instrumentName, isYieldSource, marketLabel, marketsOf, mergeYieldBars,
   mergeYieldDailyClose, normalizeDayBoundary, normalizeMarket, normalizeYieldSymbol, parseCnbcBars, parseCnbcQuote,
   parseMarketCandles, restoreDayBoundary, restoreSource, sessionIndicator, sessionTail, signedPoints, sourceLabel,
-  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261124g';
+  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261124h';
 import { BINANCE_FAPI_MAX_LIMIT, BREAKOUT_DAYS, MARKET_KEYS, MARKET_TIMEFRAMES, MAX_BARS, MAX_WATCHLIST, PRODUCT_PAGE, PROXY_CANDLES,
   PROXY_TICKERS, aggregateAnswer, addToWatchlist, breakoutStatus, cnbcChartUrl, cnbcQuoteUrl, closedCorrection, defaultSymbolFor, endTimeBefore,
-  filterProducts, isBreakoutWatched, klinesUrlFor, mergeCandles, miniTickerStreamUrl, minutesOf, nextTheme, pageSizeOf, parseKlines,
+  filterProducts, hoverTimeInWhitespace, isBreakoutWatched, klinesUrlFor, linkedBarTime, mergeCandles, miniTickerStreamUrl, minutesOf, nextTheme, pageSizeOf, parseKlines,
   parseMiniTicker, parseOkxCandles, proxyTickerRows, removeFromWatchlist, moveWatchItem, orderTimeframes,
   resolveTheme, restoreAsideCollapsed, restoreAsideTab, restoreListMarket, restoreSelection, restoreTheme,
   restoreTimeframes, restoreWatchlist, sameWatchItem, shiftLogical, synthesizeBeijingDailyFrom8h, tickerRows,
-  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261124g';
+  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261124h';
 // Candle notes (double-click a bar): the same box, key, 「注」 markers and stored file as the factor finder; the shared
 // module is why a note written on one page shows up on the other.
 import { barLabel, barsFor, createBarNoteBox, createBookPicker, barNoteBody, barNoteKey, barNoteOf, filterNoteRows,
   noteDigest, noteIdentity, noteMarkers, noteRowsFrom, noteSummary, noteTimeText, noteWhere, rememberNote, snapshotOf
-  } from './bar-notes.mjs?v=20261124g';
+  } from './bar-notes.mjs?v=20261124h';
 // The open 备注本 (`storage/labels/<book>.jsonl`): the same notebook as the factor finder, kept in one localStorage key.
-import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261124g';
+import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261124h';
 // The owner's own Deepcoin fills (T-59): 「我的成交」 marks his 开多 / 平多 / 开空 / 平空 on the candles of any crypto
 // source. The instrument mapping, the per-candle buckets, the markers and their line under the chart are pure functions
 // in market-fills.mjs; this page owns the request and the polling.
 import { FILLS_ENDPOINT, FILLS_KEY, FILLS_NOT_CONFIGURED, FILLS_POLL_MS, FILLS_WAIT_ENDPOINT, applyFillsWait,
   bucketFills, configuredOf, fillGroupsText, fillLabelsFit, fillsHave, fillsProgressText, fillsRequest, fillsStatusLine,
   fillsStreamText, fillsWaitBackoff, fillsWaitBody, mergeFillRows, mergeMarkers, parseFills }
-  from './market-fills.mjs?v=20261124g';
+  from './market-fills.mjs?v=20261124h';
 // The 价位 marks (T-62): one small triangle / circle per order at its own average price, drawn as a series primitive so
 // a mark sits on the price instead of under the candle. Each timeframe keeps one of three states (2026-11-17): 无 (clean
 // candles), 箭头 (only the fill arrows) or 点位 (only the price marks; 1h / 4h / 1D start on the arrows).
 import { FILL_PRICES_KEY, FILL_PRICE_MODE_LABELS, FillPricesPrimitive, cycleFillPrices, fillArrowMarkers, fillPriceMarksOn,
-  fillPriceMode, nextFillPriceMode, orderMarks, orderMarksText, readFillPrices } from './fill-prices.mjs?v=20261124g';
+  fillPriceMode, nextFillPriceMode, orderMarks, orderMarksText, readFillPrices } from './fill-prices.mjs?v=20261124h';
 // Current-candle close countdown (T-64): sits on the price axis right below the 「实时」 label.
-import { CountdownPrimitive } from './bar-countdown.mjs?v=20261124g';
+import { CountdownPrimitive } from './bar-countdown.mjs?v=20261124h';
 // Deepcoin swap positions panel (T-70, T-72): live floating PnL in the bottom-left of the sidebar.
 import {
   PNL_MODE_KEY, readPnlMode, formatSignedPrice, POSITIONS_ENDPOINT, POSITIONS_POLL_MS, POSITIONS_TICKER_MS, aggregatePositions, createFillRefreshCoalescer, formatPositionsUpdatedText,
@@ -59,14 +59,14 @@ import {
   formatQty, formatSignedPct, formatSignedUsdt, mergeDeepcoinSubscriptionSymbols, positionBase,
   positionsNeedingTickerFallback, summarizePositions, newestPosition, closeNewestConfirmText, closeNewestReason,
   POSITIONS_WAIT_ENDPOINT, isNewerPositions, positionsWaitBackoff, positionsWaitBody, readPositionsWait,
-} from './market-positions.mjs?v=20261124g';
+} from './market-positions.mjs?v=20261124h';
 // Trade signal panel (T-73): right-column card below positions; relays intents via Jesse backend.
 import {
   TRADE_CLOCK_SYNC_MS, TRADE_DEBOUNCE_MS, TRADE_DEFAULT_MAX_QTY, TRADE_DEFAULT_QTY, TRADE_ENDPOINTS,
   TRADE_HEALTH_POLL_MS, TRADE_KEYS, TRADE_LOCK_MS, TRADE_SYMBOL, TRADE_TTL_MS,
   buildIntentBody, calcClockOffset, computeTradeButtonStates, tradeShortcutAction, ratioQty, restoreTradePanel, TRADE_BALANCE_ENDPOINT, TRADE_BALANCE_POLL_MS, TRADE_PANEL_KEY, createDebouncer, describeHealthState, effectiveReceiptState, evaluateTradeGate,
   formatTradeStatusText, parseMaxPositions, positionQtyString, loadPendingSignals, removePendingSignal, savePendingSignal, stepQty, validateTradeQty,
-} from './market-trade.mjs?v=20261124g';
+} from './market-trade.mjs?v=20261124h';
 // 条件单 (C5, phase 1: fixed-price orders, rehearsal only): pure helpers; the server owns every rule and engine.
 import {
   COND_ACTIONS, COND_CANCEL_CONFIRM_MS, COND_DEFAULT_HOURS, COND_ENDPOINTS, COND_LOCKED_NOTE, COND_PREVIEW_MS, COND_PRICE_STEPS,
@@ -76,7 +76,7 @@ import {
   stepCondPrice, validateCondForm, hitTestLine, isTap, condIndicatorLineId, condLineSpecs, condLocalTarget, COND_HIT_RADIUS_DESKTOP, COND_HIT_RADIUS_TOUCH,
   COND_DRAG_MIN_PX, dragOffset, dragTarget, dragDirection, dragLabel, formToDragPreview, sheetScrollDelta, SelectedDotPrimitive, createLineDrag,
   condDialogIntent, runCondIntent, condPopoverAction, condPopoverChrome, condPopoverPlacement, condPopoverState,
-} from './market-cond.mjs?v=20261124g';
+} from './market-cond.mjs?v=20261124h';
 
 // The bottom bar's four action buttons confirm with one click; hovering 指标线 in the compact sheet explains what it needs
 // (the visible hint line is hidden there).
@@ -674,8 +674,14 @@ function makePanel(tf, answer) {
       paintLegend(p, null);
     }
   });
-  panel.chart.subscribeCrosshairMove(event => syncCrosshair(panel, typeof event.time === 'number' ? event.time : null,
-    event.point ? panel.series.coordinateToPrice(event.point.y) : null));
+  panel.chart.subscribeCrosshairMove(event => {
+    const point = event.point ?? null;
+    const time = typeof event.time === 'number' ? event.time : null;
+    // The library reports no time while the pointer is in the empty space right of the newest candle; the charts are
+    // still lined up there, on the moment that space stands for (whitespaceHoverTime).
+    const hover = time === null && point ? whitespaceHoverTime(panel, point.x) : null;
+    syncCrosshair(panel, time, point ? panel.series.coordinateToPrice(point.y) : null, hover);
+  });
   // Double-clicking a candle opens this card's note box. A click on the scales, past the last candle, or on a bar that
   // is not there (a gap in a session market) has no candle and opens nothing; a single click is left alone.
   panel.chart.subscribeDblClick(param => {
@@ -765,11 +771,24 @@ function paintMeta(panel, time = null) {
     + (Number.isFinite(change) ? ` · ${signedPercent(change)}` : '') + note + trades + dailyNote, barNote);
 }
 
+// The moment the empty space right of the newest candle of `panel` stands for: the pointer's logical position, one bar
+// of this timeframe per slot past the newest bar (the forming one included). null when the pointer is not on the plot,
+// or on a session market (the yields), whose bars are not one fixed step apart — those stay unlinked in that space.
+function whitespaceHoverTime(panel, x) {
+  if (panel.empty || source === YIELD_SOURCE || !Number.isFinite(x)) return null;
+  let logical;
+  try { logical = panel.chart.timeScale().coordinateToLogical(x); } catch { return null; }
+  return hoverTimeInWhitespace({ logical, lastIndex: panel.candles.length - 1 + (panel.forming ? 1 : 0),
+    lastTime: panel.forming?.time ?? panel.candles.at(-1)?.time, stepSeconds: panel.interval * 60 });
+}
+
 // `price` is the price under the pointer: every other chart puts its horizontal line at that same price, and falls
-// back to its own bar's close when unknown. Only the chart under the mouse drives the others.
-function syncCrosshair(from, time, price = null) {
+// back to its own bar's close when unknown. Only the chart under the mouse drives the others. `hover` is the moment
+// that space right of the newest candle stands for, used when `time` is null (a real bar under the pointer).
+function syncCrosshair(from, time, price = null, hover = null) {
   if (syncing || from.empty) return;
   if (pointerPanel && from !== pointerPanel) return;
+  const moment = time ?? hover;
   syncing = true;
   try {
     from.hoverTime = time;
@@ -777,12 +796,14 @@ function syncCrosshair(from, time, price = null) {
     paintLegend(from, time);
     for (const panel of panels) {
       if (panel === from || panel.empty) continue;
-      const t = time === null ? null : barOpen(time, panel.tf, source, dayBoundary);
+      // A timeframe that has no bar at that moment yet (it is past its own newest bar) keeps its vertical line on its
+      // newest bar, so every chart shows a crosshair under the pointer instead of only the one it is over.
+      const t = moment === null ? null : linkedBarTime(panel, barOpen(moment, panel.tf, source, dayBoundary));
       panel.hoverTime = t;
       paintLegend(panel, t);
-      const close = t === null ? undefined : panel.closes.get(t);
+      const close = t === null ? undefined : panel.closes.get(t) ?? (panel.forming?.time === t ? panel.forming.close : undefined);
       const value = Number.isFinite(price) ? price : close;
-      if (Number.isFinite(close) && Number.isFinite(value)) panel.chart.setCrosshairPosition(value, t, panel.series);
+      if (t !== null && Number.isFinite(value)) panel.chart.setCrosshairPosition(value, t, panel.series);
       else panel.chart.clearCrosshairPosition();
     }
   } finally { syncing = false; }
