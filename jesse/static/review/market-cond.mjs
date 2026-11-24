@@ -2,9 +2,9 @@
 // No DOM, no fetch: tests/review-market-cond.test.mjs runs every function here directly with node.
 // The server (jesse/services/cond_model.py) owns every rule and answers with Chinese messages; the checks here only
 // catch typos before a request goes out, so a rule changed on the server never needs a matching change here to stay safe.
-import { validateTradeQty } from './market-trade.mjs?v=20261124e';
-import { tailBars } from './indicators.mjs?v=20261124e';
-import { validateIndicator } from './settings.mjs?v=20261124e';
+import { validateTradeQty } from './market-trade.mjs?v=20261124f';
+import { tailBars } from './indicators.mjs?v=20261124f';
+import { validateIndicator } from './settings.mjs?v=20261124f';
 
 export const COND_ENDPOINTS = {
   list: '/review/market/cond/list',
@@ -344,6 +344,75 @@ export function sortCondOrders(orders, price = null) {
 }
 
 export const countActiveCondOrders = orders => (orders ?? []).filter(condIsActive).length;
+
+// ---- The order-list popover (desktop) --------------------------------------------------------------------------------
+// The list used to sit in the right column, where it pushed the 自选 list out of sight. It is now a floating panel that
+// only the 「条件单」 button opens, so the button's count has to say what is pending while the panel is closed. The
+// state machine, the outside-press rule, the button's chrome and the placement maths live here: market.mjs only reports
+// what the owner did, and tests/review-cond-popover.test.mjs drives them all without a DOM.
+export const COND_POPOVER_WIDTH = 380;       // px: one order row plus the 撤销 button fit; same width as the sheet
+export const COND_POPOVER_GAP = 10;          // px between the popover's right edge and the right column
+export const COND_POPOVER_PAD = 8;           // px: the popover never touches the viewport edge
+// The panel may take at most 70% of the viewport; placement keeps at least COND_POPOVER_MIN_HEIGHT of it free (a head,
+// the engine line and a row or two) by sliding the panel up when the button sits near the bottom of a short window.
+export const COND_POPOVER_MAX_RATIO = 0.7;
+export const COND_POPOVER_MIN_HEIGHT = 240;
+
+/**
+ * The popover's state machine: returns the next `open` value. 'toggle' is the 条件单 button pressed again, 'open' is an
+ * entry that wants the list, and 'close' (the panel's 关闭), 'outside' (a press elsewhere) and 'escape' (Esc) close it.
+ * Anything else leaves it as it is, so an unknown event can never open a panel the owner did not ask for.
+ */
+export function condPopoverState(open, action) {
+  if (action === 'toggle') return !open;
+  if (action === 'open') return true;
+  if (action === 'close' || action === 'outside' || action === 'escape') return false;
+  return Boolean(open);
+}
+
+/**
+ * What one press means for the popover: 'outside' / 'escape', or null for "not an action at all". A closed popover has
+ * nothing to close, a press inside the panel is its own content, and the create dialog (the full-screen modal and the
+ * half-screen sheet) dismisses itself — a press there must not reach the list either. A press on the 条件单 button is
+ * left to the button's click, otherwise it would close and reopen the panel in one gesture.
+ */
+export function condPopoverAction({ open = false, source = 'pointer', insidePanel = false, insideDialog = false,
+  insideToggle = false } = {}) {
+  if (!open) return null;
+  if (source === 'escape') return 'escape';
+  if (insidePanel || insideDialog || insideToggle) return null;
+  return 'outside';
+}
+
+/**
+ * What one paint does to the panel and its button. The count is painted from the same data as the list on every list
+ * read and every engine event — open or closed — so the button never needs a fetch of its own to stay current.
+ * A logged-out page has no list to show (`panelHidden`), and 0 pending orders keeps the button bare, as before.
+ */
+export function condPopoverChrome({ open = false, loggedIn = false, active = 0 } = {}) {
+  const count = Math.max(0, Math.trunc(Number(active) || 0));
+  const shown = Boolean(open) && Boolean(loggedIn);
+  return { open: shown, expanded: shown, panelHidden: !loggedIn, countText: String(count), countHidden: count === 0 };
+}
+
+/**
+ * Where the fixed popover goes: its right edge `gap` short of the anchor (the right column) so no button of the column
+ * is covered, its top level with the 条件单 button, `width` wide, at most 70% of the viewport tall. It is pulled up
+ * when the button sits too low for a usable height, and pushed back inside the viewport horizontally when the column
+ * leaves no room — so it is always fully reachable. `anchor` is the button's bounding rect, `viewport` the inner size.
+ */
+export function condPopoverPlacement({ anchor, viewport, width = COND_POPOVER_WIDTH, gap = COND_POPOVER_GAP,
+  pad = COND_POPOVER_PAD, maxRatio = COND_POPOVER_MAX_RATIO } = {}) {
+  const vw = Math.max(0, Number(viewport?.width) || 0);
+  const vh = Math.max(0, Number(viewport?.height) || 0);
+  const boxWidth = Math.round(Math.max(0, Math.min(width, vw - pad * 2)));
+  const cap = vh * maxRatio;
+  const lowestTop = Math.max(pad, vh - pad - Math.min(cap, COND_POPOVER_MIN_HEIGHT));
+  const top = Math.round(Math.max(pad, Math.min(Number(anchor?.top) || 0, lowestTop)));
+  const left = Math.round(Math.max(pad, Math.min((Number(anchor?.left) || 0) - gap - boxWidth, vw - pad - boxWidth)));
+  const maxHeight = Math.round(Math.max(0, Math.min(cap, vh - pad - top)));
+  return { left, top, width: boxWidth, maxHeight };
+}
 
 /**
  * Fold one long-poll answer into the page's sequence number. Returns {seq, events, resynced}: `events` are the ones

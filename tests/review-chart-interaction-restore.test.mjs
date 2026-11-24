@@ -4,7 +4,7 @@
 // 2026-11-24).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CHART_INTERACTION, createLineDrag } from '../jesse/static/review/market-cond.mjs?v=20261124e';
+import { CHART_INTERACTION, createLineDrag } from '../jesse/static/review/market-cond.mjs?v=20261124f';
 
 // The library expands a boolean handleScroll / handleScale into its sub-switches and merges them into the SAME nested
 // object (its `ji` + `merge`), which is why references kept from options() flip too.

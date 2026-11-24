@@ -7,51 +7,51 @@
 // yields have no push at all: CNBC's one-minute series and its quote are polled every 15 seconds.
 // The chart behaviour (range linking, price zoom, snapshots) and the overlays (the review page's display settings)
 // are reused from the review/finder modules instead of being reimplemented.
-import { t as createChart } from './lightweight-charts.mjs?v=20261124e';
-import { linkTimeRanges } from './data.mjs?v=20261124e';
-import { enablePriceZoom } from './pricezoom.mjs?v=20261124e';
-import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261124e';
-import { calculateIndicator, formingTail } from './indicators.mjs?v=20261124e';
-import { mountIndicatorEditor } from './controls.mjs?v=20261124e';
-import { legendItems } from './market-legend.mjs?v=20261124e';
+import { t as createChart } from './lightweight-charts.mjs?v=20261124f';
+import { linkTimeRanges } from './data.mjs?v=20261124f';
+import { enablePriceZoom } from './pricezoom.mjs?v=20261124f';
+import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261124f';
+import { calculateIndicator, formingTail } from './indicators.mjs?v=20261124f';
+import { mountIndicatorEditor } from './controls.mjs?v=20261124f';
+import { legendItems } from './market-legend.mjs?v=20261124f';
 import { klineStreamUrl, streamUrl, openTicker, openKlines, openMessages, okxCandleChannels, openOkxKlines,
-  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261124e';
-import { addSnapshotButton, addMaximizeButton, captureCard, openAnnotator, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261124e';
-import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, FIT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261124e';
+  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261124f';
+import { addSnapshotButton, addMaximizeButton, captureCard, openAnnotator, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261124f';
+import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, FIT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261124f';
 import { BINANCE_SOURCE, DAY_BOUNDARY_KEY, DAY_BOUNDARY_UTC8, DEEPCOIN_SOURCE, MARKETS, MARKET_SOURCES, OKX_SOURCE,
   YIELD_SOURCE, YIELD_INSTRUMENTS, DEFAULT_YIELD_SYMBOL, YIELD_POLL_RANGE, aggregateCandles, barOpen, candleRequest,
   cnbcSymbolOf, dayOffsetSeconds, exchangeOf, instrumentName, isYieldSource, marketLabel, marketsOf, mergeYieldBars,
   mergeYieldDailyClose, normalizeDayBoundary, normalizeMarket, normalizeYieldSymbol, parseCnbcBars, parseCnbcQuote,
   parseMarketCandles, restoreDayBoundary, restoreSource, sessionIndicator, sessionTail, signedPoints, sourceLabel,
-  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261124e';
+  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261124f';
 import { BINANCE_FAPI_MAX_LIMIT, BREAKOUT_DAYS, MARKET_KEYS, MARKET_TIMEFRAMES, MAX_BARS, MAX_WATCHLIST, PRODUCT_PAGE, PROXY_CANDLES,
   PROXY_TICKERS, aggregateAnswer, addToWatchlist, breakoutStatus, cnbcChartUrl, cnbcQuoteUrl, closedCorrection, defaultSymbolFor, endTimeBefore,
   filterProducts, isBreakoutWatched, klinesUrlFor, mergeCandles, miniTickerStreamUrl, minutesOf, nextTheme, pageSizeOf, parseKlines,
   parseMiniTicker, parseOkxCandles, proxyTickerRows, removeFromWatchlist, moveWatchItem, orderTimeframes,
   resolveTheme, restoreAsideCollapsed, restoreAsideTab, restoreListMarket, restoreSelection, restoreTheme,
   restoreTimeframes, restoreWatchlist, sameWatchItem, shiftLogical, synthesizeBeijingDailyFrom8h, tickerRows,
-  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261124e';
+  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261124f';
 // Candle notes (double-click a bar): the same box, key, 「注」 markers and stored file as the factor finder; the shared
 // module is why a note written on one page shows up on the other.
 import { barLabel, barsFor, createBarNoteBox, createBookPicker, barNoteBody, barNoteKey, barNoteOf, filterNoteRows,
   noteDigest, noteIdentity, noteMarkers, noteRowsFrom, noteSummary, noteTimeText, noteWhere, rememberNote, snapshotOf
-  } from './bar-notes.mjs?v=20261124e';
+  } from './bar-notes.mjs?v=20261124f';
 // The open 备注本 (`storage/labels/<book>.jsonl`): the same notebook as the factor finder, kept in one localStorage key.
-import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261124e';
+import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261124f';
 // The owner's own Deepcoin fills (T-59): 「我的成交」 marks his 开多 / 平多 / 开空 / 平空 on the candles of any crypto
 // source. The instrument mapping, the per-candle buckets, the markers and their line under the chart are pure functions
 // in market-fills.mjs; this page owns the request and the polling.
 import { FILLS_ENDPOINT, FILLS_KEY, FILLS_NOT_CONFIGURED, FILLS_POLL_MS, FILLS_WAIT_ENDPOINT, applyFillsWait,
   bucketFills, configuredOf, fillGroupsText, fillLabelsFit, fillsHave, fillsProgressText, fillsRequest, fillsStatusLine,
   fillsStreamText, fillsWaitBackoff, fillsWaitBody, mergeFillRows, mergeMarkers, parseFills }
-  from './market-fills.mjs?v=20261124e';
+  from './market-fills.mjs?v=20261124f';
 // The 价位 marks (T-62): one small triangle / circle per order at its own average price, drawn as a series primitive so
 // a mark sits on the price instead of under the candle. Each timeframe keeps one of three states (2026-11-17): 无 (clean
 // candles), 箭头 (only the fill arrows) or 点位 (only the price marks; 1h / 4h / 1D start on the arrows).
 import { FILL_PRICES_KEY, FILL_PRICE_MODE_LABELS, FillPricesPrimitive, cycleFillPrices, fillArrowMarkers, fillPriceMarksOn,
-  fillPriceMode, nextFillPriceMode, orderMarks, orderMarksText, readFillPrices } from './fill-prices.mjs?v=20261124e';
+  fillPriceMode, nextFillPriceMode, orderMarks, orderMarksText, readFillPrices } from './fill-prices.mjs?v=20261124f';
 // Current-candle close countdown (T-64): sits on the price axis right below the 「实时」 label.
-import { CountdownPrimitive } from './bar-countdown.mjs?v=20261124e';
+import { CountdownPrimitive } from './bar-countdown.mjs?v=20261124f';
 // Deepcoin swap positions panel (T-70, T-72): live floating PnL in the bottom-left of the sidebar.
 import {
   PNL_MODE_KEY, readPnlMode, formatSignedPrice, POSITIONS_ENDPOINT, POSITIONS_POLL_MS, POSITIONS_TICKER_MS, aggregatePositions, createFillRefreshCoalescer, formatPositionsUpdatedText,
@@ -59,14 +59,14 @@ import {
   formatQty, formatSignedPct, formatSignedUsdt, mergeDeepcoinSubscriptionSymbols, positionBase,
   positionsNeedingTickerFallback, summarizePositions, newestPosition, closeNewestConfirmText, closeNewestReason,
   POSITIONS_WAIT_ENDPOINT, isNewerPositions, positionsWaitBackoff, positionsWaitBody, readPositionsWait,
-} from './market-positions.mjs?v=20261124e';
+} from './market-positions.mjs?v=20261124f';
 // Trade signal panel (T-73): right-column card below positions; relays intents via Jesse backend.
 import {
   TRADE_CLOCK_SYNC_MS, TRADE_DEBOUNCE_MS, TRADE_DEFAULT_MAX_QTY, TRADE_DEFAULT_QTY, TRADE_ENDPOINTS,
   TRADE_HEALTH_POLL_MS, TRADE_KEYS, TRADE_LOCK_MS, TRADE_SYMBOL, TRADE_TTL_MS,
   buildIntentBody, calcClockOffset, computeTradeButtonStates, tradeShortcutAction, ratioQty, restoreTradePanel, TRADE_BALANCE_ENDPOINT, TRADE_BALANCE_POLL_MS, TRADE_PANEL_KEY, createDebouncer, describeHealthState, effectiveReceiptState, evaluateTradeGate,
   formatTradeStatusText, parseMaxPositions, positionQtyString, loadPendingSignals, removePendingSignal, savePendingSignal, stepQty, validateTradeQty,
-} from './market-trade.mjs?v=20261124e';
+} from './market-trade.mjs?v=20261124f';
 // 条件单 (C5, phase 1: fixed-price orders, rehearsal only): pure helpers; the server owns every rule and engine.
 import {
   COND_ACTIONS, COND_CANCEL_CONFIRM_MS, COND_DEFAULT_HOURS, COND_ENDPOINTS, COND_LOCKED_NOTE, COND_PREVIEW_MS, COND_PRICE_STEPS,
@@ -75,8 +75,8 @@ import {
   condOrderView, condPreviewText, condRefusalText, countActiveCondOrders, mergeCondEvents, parseCondPrice, sortCondOrders,
   stepCondPrice, validateCondForm, hitTestLine, isTap, condIndicatorLineId, condLineSpecs, condLocalTarget, COND_HIT_RADIUS_DESKTOP, COND_HIT_RADIUS_TOUCH,
   COND_DRAG_MIN_PX, dragOffset, dragTarget, dragDirection, dragLabel, formToDragPreview, sheetScrollDelta, SelectedDotPrimitive, createLineDrag,
-  condDialogIntent, runCondIntent,
-} from './market-cond.mjs?v=20261124e';
+  condDialogIntent, runCondIntent, condPopoverAction, condPopoverChrome, condPopoverPlacement, condPopoverState,
+} from './market-cond.mjs?v=20261124f';
 
 // The bottom bar's four action buttons confirm with one click; hovering 指标线 in the compact sheet explains what it needs
 // (the visible hint line is hidden there).
@@ -2960,11 +2960,47 @@ function condPreviewMessage(text, tone = '') {
   if (el) el.title = text || '';
 }
 
+/** The phone lays the list out as a bottom layer (CSS); on the desktop it is a fixed popover placed by JS. */
+const isPhoneCondLayout = () => {
+  const tradePanel = $('trade-panel');
+  return Boolean(tradePanel) && getComputedStyle(tradePanel).position === 'fixed';
+};
+
+/**
+ * Desktop: put the fixed popover left of the 条件单 button, level with it (condPopoverPlacement in market-cond.mjs).
+ * The phone layer places itself in CSS, so the inline box is cleared there; that also keeps a window resize that
+ * crosses the 700 px breakpoint from leaving stale inline geometry behind.
+ */
+function placeCondPanel() {
+  const panel = $('cond-panel');
+  if (!panel) return;
+  if (!condListOpen || isPhoneCondLayout()) {
+    panel.style.left = '';
+    panel.style.top = '';
+    panel.style.width = '';
+    panel.style.maxHeight = '';
+    return;
+  }
+  const anchor = $('cond-toggle')?.getBoundingClientRect();
+  const place = condPopoverPlacement({ anchor, viewport: { width: window.innerWidth, height: window.innerHeight } });
+  panel.style.left = `${place.left}px`;
+  panel.style.top = `${place.top}px`;
+  panel.style.width = `${place.width}px`;
+  panel.style.maxHeight = `${place.maxHeight}px`;
+}
+
 function setCondListOpen(open) {
-  condListOpen = open;
-  document.body.classList.toggle('cond-open', open);
-  $('cond-toggle')?.setAttribute('aria-expanded', String(open));
-  if (open) { document.body.classList.remove('pos-open'); paintCondQuick(); }
+  condListOpen = Boolean(open);
+  document.body.classList.toggle('cond-open', condListOpen);
+  $('cond-toggle')?.setAttribute('aria-expanded', String(condListOpen));
+  if (condListOpen) { document.body.classList.remove('pos-open'); paintCondQuick(); }
+  placeCondPanel();
+}
+
+/** One press / key reported by the DOM: the pure helpers decide whether the popover changes (market-cond.mjs). */
+function applyCondPopoverEvent(event) {
+  const next = condPopoverState(condListOpen, condPopoverAction({ open: condListOpen, ...event }));
+  if (next !== condListOpen) setCondListOpen(next);
 }
 
 // Phone layer tabs (CSS shows them only at <= 700px): 「新建」 / 「列表」.
@@ -3016,14 +3052,23 @@ function paintCondList() {
   paintAllCondLines();
   const panel = $('cond-panel');
   if (!panel) return;
-  const loggedIn = Boolean(tokenOf());
-  panel.hidden = !loggedIn;
-  if (!loggedIn) return;
-  const price = Number(condEngine?.price);
+  // The count on the button is painted here, from the same orders as the list, so it stays current while the popover is
+  // closed (every list read and every engine event repaints) without a request of its own.
   const active = countActiveCondOrders(condOrders);
+  const chrome = condPopoverChrome({ open: condListOpen, loggedIn: Boolean(tokenOf()), active });
   const countEl = $('cond-count');
-  countEl.textContent = String(active);
-  countEl.hidden = active === 0;
+  countEl.textContent = chrome.countText;
+  countEl.hidden = chrome.countHidden;
+  panel.hidden = chrome.panelHidden;
+  // The panel, the body class and aria-expanded come from the same answer, so a logged-out page cannot leave an open layer
+  // behind and the button never claims a list that is not there.
+  document.body.classList.toggle('cond-open', chrome.open);
+  $('cond-toggle')?.setAttribute('aria-expanded', String(chrome.expanded));
+  if (chrome.panelHidden) {
+    if (condListOpen) setCondListOpen(false);
+    return;
+  }
+  const price = Number(condEngine?.price);
   const engineNote = condEngineNotice(condEngine, active);
   const phase = condEngine && condEngine.live_allowed === false ? COND_LOCKED_NOTE : '';
   condMessage('cond-engine', engineNote.text || phase, engineNote.text ? engineNote.tone : '');
@@ -3555,7 +3600,9 @@ async function postCondOrder(form) {
     }
     const forced = mode.live && res?.order?.dry_run !== false ? '（后端实盘总闸关着，已按演练创建）' : '';
     condMessage('cond-notice', `已创建${res?.order?.summary ? `：${res.order.summary}` : ''}${res?.warning ? `（${res.warning}）` : ''}${forced}`, res?.warning || forced ? 'warn' : 'ok');
-    if (getComputedStyle($('trade-panel')).position === 'fixed') { setCondTab('list'); if (!condListOpen) setCondListOpen(true); }
+    // Phone only: the layer is the list, so jump to it. On the desktop the popover stays as the owner left it (open ->
+    // it repaints from loadCondOrders below; closed -> only the button's count changes).
+    if (isPhoneCondLayout()) { setCondTab('list'); setCondListOpen(condPopoverState(condListOpen, 'open')); }
     // The list refresh runs on its own: the caller closes the dialog as soon as the order exists, as before.
     loadCondOrders();
     return res;
@@ -3768,20 +3815,27 @@ function bindCondPanel() {
       if (!event.target.closest?.('#cond-dialog, .cond-line-menu') && !isAnyLineDragActive()) closeCondDialog();
       return;
     }
+    // A press outside the panel closes the 条件单 popover; a press inside it, in the create dialog or on its own button does not.
+    applyCondPopoverEvent({
+      insidePanel: Boolean(event.target.closest?.('#cond-panel')),
+      insideDialog: Boolean(event.target.closest?.('#cond-dialog')),
+      insideToggle: Boolean(event.target.closest?.('#cond-toggle')),
+    });
     if (!event.target.closest?.('.cond-line-menu, .chart-host')) closeCondLineMenu();
   }, { passive: true });
   document.addEventListener('keydown', event => {
     if (event.key !== 'Escape') return;
     if (isCondSheetOpen()) { closeCondDialog(); return; }
+    applyCondPopoverEvent({ source: 'escape' });
     closeCondLineMenu();
   });
+  // The 条件单 button opens / closes the popover on both layouts (desktop: the floating list, phone: the bottom layer).
   paintCondMode();
-  // Desktop shows the list all the time, so the button only brings it into view; on the phone it opens the layer.
-  $('cond-toggle').onclick = () => {
-    if (getComputedStyle($('trade-panel')).position !== 'fixed') $('cond-panel').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    else setCondListOpen(!condListOpen);
-  };
-  $('cond-close').onclick = () => setCondListOpen(false);
+  $('cond-toggle').onclick = () => setCondListOpen(condPopoverState(condListOpen, 'toggle'));
+  $('cond-close').onclick = () => setCondListOpen(condPopoverState(condListOpen, 'close'));
+  // The popover is fixed to the viewport, so it is re-placed when the window moves and when the column scrolls under it.
+  window.addEventListener('resize', placeCondPanel);
+  $('cond-panel')?.closest('.side-col')?.addEventListener('scroll', () => { if (condListOpen) placeCondPanel(); }, { passive: true });
   for (const btn of document.querySelectorAll('.cond-order-tab')) btn.onclick = () => setCondTab(btn.dataset.tab);
   $('cond-quick-go').onclick = () => openCondDialog({ kind: 'indicator', line: $('cond-quick-line').value, timeframe: $('cond-quick-tf').value });
   $('cond-quick-price').onclick = () => openCondDialog();

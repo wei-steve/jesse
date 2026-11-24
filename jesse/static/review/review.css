@@ -273,7 +273,7 @@ main[hidden]{display:none}
 
 /* The positions card is its own box under the watchlist card, not a section of it (2026-11-18). The column is the sticky part. */
 .market .side-col{display:flex;flex-direction:column;gap:12px;align-self:start;position:sticky;top:12px;max-height:calc(100vh - 24px);min-width:0;overflow-y:auto}
-.market .side-col aside{position:static;max-height:none;flex:1 1 auto;min-height:min(260px,40vh)} /* the 自选 list keeps room when positions / 下单 / 条件单 are open (2026-11-24); the column scrolls instead */
+.market .side-col aside{position:static;max-height:none;flex:1 1 auto;min-height:min(260px,40vh)} /* the 自选 list keeps room when positions / 下单 are open (2026-11-24); the 条件单 list is a popover since 2026-11-24 (f) and takes no space; the column scrolls instead */
 @media(max-width:700px){.market .side-col{position:static;max-height:none}}
 
 .login-msg{color:var(--error-login)}
@@ -464,18 +464,22 @@ body.legend-off .market-legend{display:none}
 .cond-entry-btn{font-size:12px;font-weight:600;padding:7px 6px;color:var(--text-secondary);background:var(--bg-subtle)}
 .cond-order-count{display:inline-block;min-width:16px;padding:0 4px;border-radius:8px;background:var(--accent);color:var(--text-on-accent);font-size:10px;line-height:16px;text-align:center}
 .cond-order-count[hidden]{display:none}
-.cond-order-panel{border:1px solid var(--border);border-radius:12px;padding:9px;display:flex;flex-direction:column;gap:7px;flex:0 0 auto;background:var(--bg-card)}
+/* The list is a popover, not a card of the column: closed it takes no layout space at all (desktop shows it only in
+   body.cond-open, see the 701 px rule below), so the 自选 list keeps the right column. */
+.cond-order-panel{border:1px solid var(--border);border-radius:12px;padding:9px;display:none;flex-direction:column;gap:7px;flex:0 0 auto;background:var(--bg-card)}
 .cond-order-panel[hidden]{display:none}
 .cond-order-head{display:flex;align-items:center;gap:6px}
 .cond-order-title{font-size:12px;font-weight:700;color:var(--text-secondary)}
 .cond-order-new{margin-left:auto;padding:3px 9px;font-size:12px}
-.cond-order-close{display:none;padding:3px 9px;font-size:12px}
+.cond-order-close{padding:3px 9px;font-size:12px}
 .cond-order-engine,.cond-order-notice{font-size:11px;line-height:1.45;color:var(--text-muted);word-break:break-word}
 .cond-order-engine:empty,.cond-order-notice:empty{display:none}
 .cond-order-engine.bad,.cond-order-notice.bad,.cond-order-error.bad{color:var(--down)}
 .cond-order-engine.warn,.cond-order-notice.warn{color:var(--warn)}
 .cond-order-notice.ok{color:var(--up)}
-.cond-order-list{display:flex;flex-direction:column;gap:6px;max-height:200px;overflow-y:auto}
+/* The list follows the popover's height instead of a fixed 200 px cap: the panel itself scrolls (max-height comes from
+   condPopoverPlacement on the desktop and from the phone layer rule), so the rows never overflow it. */
+.cond-order-list{display:flex;flex-direction:column;gap:6px;min-height:0;flex:0 1 auto;overflow-y:auto}
 .cond-order-empty{font-size:11px;color:var(--text-meta);padding:4px 0}
 .cond-order-row{border:1px solid var(--border-inner);border-radius:8px;padding:6px 8px;background:var(--bg-subtle);display:flex;flex-direction:column;gap:3px}
 .cond-order-row.bad{border-color:var(--down)}
@@ -567,6 +571,13 @@ body.legend-off .market-legend{display:none}
 .cond-order-dialog.sheet .cond-order-secondary,.cond-order-dialog.sheet .cond-order-primary{min-height:32px;font-size:13px}
 .cond-order-primary{background:var(--accent);border-color:var(--accent);color:var(--text-on-accent)}
 .cond-order-confirm{width:100%;min-height:38px;margin-top:5px}
+/* Desktop/iPad: the popover floats left of the right column, level with the 「条件单」 button, without taking layout
+   space. market.mjs sets left/top/width/max-height from condPopoverPlacement; the values here are the fallback for the
+   first frame (and for a page where that script has not run yet). z-index 35 sits above the page but below the
+   half-screen sheet (60), the snapshot annotator (40) and any modal dialog, so no part of the panel runs over them. */
+@media(min-width:701px){
+  .market.cond-open .cond-order-panel:not([hidden]){display:flex;position:fixed;z-index:35;width:380px;max-height:70vh;max-width:calc(100vw - 16px);margin:0;overflow-y:auto;box-shadow:0 10px 30px rgba(10,20,40,.24)}
+}
 @media(max-width:700px){
   /* Phone: the list is a layer above the bottom bar (like the positions layer); the entry lives in the expanded bar only. */
   .market .cond-order-panel{display:none}
