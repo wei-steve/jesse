@@ -734,6 +734,10 @@ export const COND_QUICK_PRICE_STEP = 0.1; // the price box takes 2 decimals and 
 export const COND_QUICK_NO_HOVER = '把鼠标停在某张 K 线上（出现十字线）再按 C。';
 export const COND_QUICK_LOGGED_OUT = '按 C 建条件单要先登录：在页面右上角输入 Jesse 密码。';
 export const COND_QUICK_PREVIEW_TITLE = '按 C 取的触发价';
+// 按 C is the one entry that may cover a chart (the owner does not have to drag anything while it is open), so its sheet
+// opens beside the mouse: 12 px of air below-right of the cursor, and never closer than 8 px to a window edge.
+export const COND_QUICK_GAP = 12;
+export const COND_QUICK_PAD = 8;
 
 /** True for a lone C press outside any field: the modifiers belong to other shortcuts (Shift+W/E/Q…) and typing is typing. */
 export function condQuickShortcut(event) {
@@ -781,6 +785,30 @@ export function condQuickRoute({ sheetOpen = false, dialogOpen = false, panelOpe
   if (sheetOpen) return kind === 'price' ? 'update' : 'ignore';
   if (dialogOpen || panelOpen) return 'ignore';
   return 'open';
+}
+
+/**
+ * Where the 按 C sheet goes: its top-left `gap` below-right of the pointer, so the cursor neither hides the 触发价 it was
+ * read from nor sits under the buttons. When that would leave the window it flips to the other side of the pointer (left /
+ * above) and is then clamped inside a `pad` margin — a window narrower or shorter than the panel pins it to the top-left
+ * corner. `maxHeight` is the room left under the chosen top, so a taller panel scrolls instead of running off screen. All
+ * numbers are whole pixels: this is written straight into left/top/max-height.
+ */
+export function condQuickPlacement({ pointer, size, viewport } = {}) {
+  const vw = Math.max(0, Number(viewport?.w) || 0);
+  const vh = Math.max(0, Number(viewport?.h) || 0);
+  const w = Math.max(0, Number(size?.w) || 0);
+  const h = Math.max(0, Number(size?.h) || 0);
+  const x = Number(pointer?.x) || 0;
+  const y = Number(pointer?.y) || 0;
+  const right = x + COND_QUICK_GAP;
+  const below = y + COND_QUICK_GAP;
+  // Flipped side first (it may still be outside the window when the window is smaller than the panel), then clamped.
+  const left = right + w <= vw - COND_QUICK_PAD ? right : Math.max(COND_QUICK_PAD, x - COND_QUICK_GAP - w);
+  const top = below + h <= vh - COND_QUICK_PAD ? below : Math.max(COND_QUICK_PAD, y - COND_QUICK_GAP - h);
+  const clampedLeft = Math.round(Math.max(COND_QUICK_PAD, Math.min(left, vw - COND_QUICK_PAD - w)));
+  const clampedTop = Math.round(Math.max(COND_QUICK_PAD, Math.min(top, vh - COND_QUICK_PAD - h)));
+  return { left: clampedLeft, top: clampedTop, maxHeight: Math.round(Math.max(0, vh - COND_QUICK_PAD - clampedTop)) };
 }
 
 /**

@@ -76,7 +76,7 @@ import {
   stepCondPrice, validateCondForm, hitTestLine, isTap, condIndicatorLineId, condLineSpecs, condLocalTarget, COND_HIT_RADIUS_DESKTOP, COND_HIT_RADIUS_TOUCH,
   COND_DRAG_MIN_PX, dragOffset, dragTarget, dragDirection, dragLabel, formToDragPreview, sheetScrollDelta, SelectedDotPrimitive, createLineDrag,
   condDialogIntent, runCondIntent, condPopoverAction, condPopoverChrome, condPopoverPlacement, condPopoverState,
-  condQuickShortcut, condQuickPlan, condQuickRoute, formToPricePreview,
+  condQuickShortcut, condQuickPlan, condQuickRoute, condQuickPlacement, formToPricePreview,
 } from './market-cond.mjs?v=20261124i';
 
 // The bottom bar's four action buttons confirm with one click; hovering 指标线 in the compact sheet explains what it needs
@@ -195,6 +195,12 @@ let panels = [], pointerPanel = null, rangeLink = null, syncing = false;
 // The crosshair under the pointer ({panel, price}), kept so a lone C press can prefill 新建条件单 with that price: set by
 // syncCrosshair, cleared when the pointer leaves that chart (or the charts are rebuilt).
 let condHover = null;
+// The pointer's last client position over a chart ({x, y, type}), kept so the C press can open its sheet beside the mouse
+// (condQuickPlacement) instead of in the window's bottom-right corner. A touch never uses it; nothing else reads it.
+let condPointer = null;
+// The pointer the open sheet was placed beside, or null when it sits in the stylesheet's corner / the phone's bottom.
+// The sheet keeps that box for its whole life (a second C only refreshes its price), and closing drops it.
+let condSheetPointer = null;
 // A released pointer ends the chart gesture (see linkTimeRanges.wheel / release): without it the last chart the owner
 // touched kept dragging the other timeframes every time a new bar scrolled it. Registered once, the link is rebuilt.
 window.addEventListener('pointerup', () => rangeLink?.release(), { passive: true });
@@ -666,6 +672,7 @@ function makePanel(tf, answer) {
   host.addEventListener('wheel', event => rangeLink?.wheel(panel, pointerX(event)), { capture: true, passive: true });
   host.addEventListener('pointermove', event => {
     pointerPanel = panel;
+    condPointer = { x: event.clientX, y: event.clientY, type: event.pointerType || 'mouse' };
     if (event.buttons) rangeLink?.pointer(panel, pointerX(event));
   }, { passive: true });
   host.addEventListener('pointerleave', () => {
@@ -3448,6 +3455,40 @@ function ensureChartAboveSheet(panel, dlg) {
   else run();
 }
 
+/**
+ * Where a 按 C sheet may open: beside the mouse. Touch and the phone layout keep the bottom sheet (a fingertip would cover
+ * the corner of the panel and there is no C key there anyway), and so does a page where no pointer has been seen yet.
+ */
+function condQuickPointer() {
+  if (!condPointer || condPointer.type === 'touch') return null;
+  if (isPhoneCondLayout()) return null;
+  return { x: condPointer.x, y: condPointer.y };
+}
+
+/**
+ * Put the open sheet beside the pointer (condQuickPlacement in market-cond.mjs): inline left/top override the stylesheet's
+ * bottom-right corner, `right`/`bottom: auto` release it, and max-height is the room left under the chosen top so a taller
+ * form scrolls inside the panel instead of running off screen. The sheet measures itself first — scrollHeight is the height
+ * the form needs even when the stylesheet's cap already clipped it.
+ */
+function placeCondSheetAtPointer(dlg, pointer) {
+  if (!dlg?.open || !pointer) return;
+  const box = dlg.getBoundingClientRect();
+  const size = { w: Math.round(box.width), h: Math.round(Math.max(box.height, dlg.scrollHeight)) };
+  const { left, top, maxHeight } = condQuickPlacement({ pointer, size, viewport: { w: window.innerWidth, h: window.innerHeight } });
+  dlg.style.left = `${left}px`;
+  dlg.style.top = `${top}px`;
+  dlg.style.right = 'auto';
+  dlg.style.bottom = 'auto';
+  dlg.style.maxHeight = `${maxHeight}px`;
+}
+
+/** Drop the inline box again, so the next sheet (a line drag, the phone) starts from the stylesheet's own place. */
+function clearCondSheetPlacement(dlg = $('cond-dialog')) {
+  if (!dlg) return;
+  for (const property of ['left', 'top', 'right', 'bottom', 'max-height']) dlg.style.removeProperty(property);
+}
+
 function attachCondSheetViewport(dlg) {
   condViewportDetach?.();
   condViewportDetach = null;
@@ -3537,7 +3578,8 @@ function condQuickPress(event) {
     return;
   }
   status('');
-  openCondDialog({ sheet: true, panel: condHover.panel, kind: 'price', price: plan.price, direction: plan.direction });
+  openCondDialog({ sheet: true, panel: condHover.panel, kind: 'price', price: plan.price, direction: plan.direction,
+    pointer: condQuickPointer() });
 }
 
 function bindCondQuickShortcut() {
@@ -3550,6 +3592,8 @@ function bindCondQuickShortcut() {
  * the chart timeframe. {kind: 'price', price, direction} pre-fills a fixed-price order instead (「按 C」 on the crosshair:
  * the price is the crosshair line, never created here). When `prefill.sheet` is true (line drag release, or that C press),
  * opens as a non-modal bottom/corner sheet so the chart stays visible and draggable; other callers keep the modal dialog.
+ * `prefill.pointer` (only the C press sets it) opens that sheet beside the mouse instead of in the bottom-right corner —
+ * nothing scrolls to uncover a chart then, the panel is already next to the point the owner is looking at.
  */
 async function openCondDialog(prefill = {}) {
   if (!tokenOf()) return;
@@ -3561,7 +3605,8 @@ async function openCondDialog(prefill = {}) {
       condSheetPanel = prefill.panel ?? condSheetPanel;
       updateCondDialogFromDrag(prefill, { refresh: true });
       syncCondDragPreview(condSheetPanel);
-      ensureChartAboveSheet(condSheetPanel, dlg);
+      // A sheet already standing still where it was opened stays there (a second C only moves the trigger price).
+      if (!condSheetPointer) ensureChartAboveSheet(condSheetPanel, dlg);
       return;
     }
     closeCondDialog({ clearSelection: false });
@@ -3591,11 +3636,15 @@ async function openCondDialog(prefill = {}) {
   paintCondDialog();
   condDialogMode = wantSheet ? 'sheet' : 'modal';
   condSheetPanel = wantSheet ? (prefill.panel ?? condSelectedLine?.panel ?? null) : null;
+  condSheetPointer = wantSheet && prefill.pointer ? prefill.pointer : null;
   dlg.classList.toggle('sheet', wantSheet);
+  clearCondSheetPlacement(dlg);
   if (wantSheet) {
     dlg.show();
+    if (condSheetPointer) placeCondSheetAtPointer(dlg, condSheetPointer);
     syncCondDragPreview(condSheetPanel);
-    ensureChartAboveSheet(condSheetPanel, dlg);
+    // Beside the mouse the page stays where it is: the sheet no longer hides the chart under a fixed corner.
+    if (!condSheetPointer) ensureChartAboveSheet(condSheetPanel, dlg);
     attachCondSheetViewport(dlg);
   } else {
     dlg.showModal();
@@ -3638,8 +3687,10 @@ function closeCondDialog({ clearSelection = false } = {}) {
   const wasModal = condDialogMode === 'modal';
   condDialogMode = null;
   condSheetPanel = null;
+  condSheetPointer = null;
   const dlg = $('cond-dialog');
   dlg?.classList.remove('sheet');
+  clearCondSheetPlacement(dlg);
   if (dlg?.open) dlg.close();
   if (clearSelection || wasModal) clearCondSelectedLine();
 }
@@ -3957,7 +4008,9 @@ function bindCondPanel() {
     const wasModal = condDialogMode === 'modal';
     condDialogMode = null;
     condSheetPanel = null;
+    condSheetPointer = null;
     dlg.classList.remove('sheet');
+    clearCondSheetPlacement(dlg);
     if (wasModal) clearCondSelectedLine();
   });
   const steps = $('cond-steps');
