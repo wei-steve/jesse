@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import {
   COND_QUICK_GAP, COND_QUICK_LOGGED_OUT, COND_QUICK_NO_HOVER, COND_QUICK_PAD, condQuickPlacement, condQuickPlan,
   condQuickPrice, condQuickRoute, condQuickShortcut, formToPricePreview, parseCondPrice,
-} from '../jesse/static/review/market-cond.mjs?v=20261124i';
+} from '../jesse/static/review/market-cond.mjs?v=20261124j';
 
 const key = (over = {}) => ({ code: 'KeyC', key: 'c', target: { tagName: 'BODY' }, ...over });
 
