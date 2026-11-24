@@ -2,9 +2,9 @@
 // No DOM, no fetch: tests/review-market-cond.test.mjs runs every function here directly with node.
 // The server (jesse/services/cond_model.py) owns every rule and answers with Chinese messages; the checks here only
 // catch typos before a request goes out, so a rule changed on the server never needs a matching change here to stay safe.
-import { validateTradeQty } from './market-trade.mjs?v=20261124a';
-import { tailBars } from './indicators.mjs?v=20261124a';
-import { validateIndicator } from './settings.mjs?v=20261124a';
+import { validateTradeQty } from './market-trade.mjs?v=20261124b';
+import { tailBars } from './indicators.mjs?v=20261124b';
+import { validateIndicator } from './settings.mjs?v=20261124b';
 
 export const COND_ENDPOINTS = {
   list: '/review/market/cond/list',
@@ -755,6 +755,16 @@ export class SelectedDotPrimitive {
   }
 }
 
+/** Whether every switch inside an options value is off: the library never reports a plain `false`, it expands it. */
+const allSwitchesOff = value => value === false
+  || (Boolean(value) && typeof value === 'object' && Object.values(value).every(allSwitchesOff));
+
+/** The chart's scroll / scale switches as the page builds it (market.mjs makePanel): what a line drag restores to. */
+export const CHART_INTERACTION = {
+  handleScroll: { mouseWheel: false, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false },
+  handleScale: { pinch: true, mouseWheel: true, axisPressedMouseMove: { time: true, price: true } },
+};
+
 /**
  * Drag the selected (bold) line up / down to set an 上浮 / 下浮 gap. Only a press within the hit radius of the selected
  * line while armed returns true; any other press is left entirely to the chart and priceZoom. While armed, chart scroll/scale
@@ -832,8 +842,13 @@ export function createLineDrag({ panel, host, canArm, getTarget, getLivePrice, o
       if (!hit) return false;
       let saved;
       try {
+        // A COPY: the library's options() hands out its live internal object and applyOptions() rewrites it in place, so
+        // keeping the references made `saved` turn into the switched-off values too, and the chart never got its
+        // scrolling / scaling back after a press on the selected line (2026-11-24, the chart froze after the order).
         const current = panel.chart.options();
-        saved = { handleScroll: current.handleScroll, handleScale: current.handleScale };
+        saved = structuredClone({ handleScroll: current.handleScroll, handleScale: current.handleScale });
+        // Already switched off by something else (an earlier press that never finished): restore the page's own defaults.
+        if (allSwitchesOff(saved.handleScroll) || allSwitchesOff(saved.handleScale)) saved = structuredClone(CHART_INTERACTION);
       } catch { return false; }
       st = { pointerId: event.pointerId, startY: rowY(event), target, touch, dragging: false, saved, result: null,
         savedTouchAction: host.style.touchAction, listeners: [] };
