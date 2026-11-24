@@ -92,6 +92,10 @@ RECONCILE_POLL_SECONDS = 1.0
 # trigger, so the snapshot may take at most this long; a slower read sends without one (reconcile: unavailable)
 # rather than letting a bookkeeping read make the order itself late.
 RECONCILE_SNAPSHOT_SECONDS = 1.0
+# After a live failure the order is no longer on the 3 s send TTL path, so give the one post-failure position read
+# more headroom (3 s) and force-bypass the 1 s `read_positions` cache so a fast failure never compares against the
+# pre-send cached answer.
+FAIL_CHECK_TIMEOUT_SECONDS = 3.0
 RECONCILE_ALERT = '条件单对账不一致，请到 Deepcoin 确认'
 
 # Receiver `/signal/status` values (contract §3) and what they make of an order.
@@ -411,9 +415,9 @@ def _read_balance():
     return deepcoin_private.read_balance()
 
 
-def _read_positions():
+def _read_positions(force: bool = False):
     from jesse.services import deepcoin_private
-    return deepcoin_private.read_positions(fresh=True)
+    return deepcoin_private.read_positions(fresh=True, force=force)
 
 
 def _signal_module():
@@ -1184,16 +1188,21 @@ class CondEngine:
             return trigger['dry_run'] is False
         return order.get('dry_run', True) is False and LIVE_ALLOWED
 
-    def _snapshot_positions(self) -> Optional[list]:
+    def _snapshot_positions(self, timeout: Optional[float] = None, force: bool = False) -> Optional[list]:
         """BTC rows right before a live order is sent (and once right after a live failure), or None. Bounded by
-        RECONCILE_SNAPSHOT_SECONDS in threaded mode (a read still running after that is abandoned and its late answer
-        never used). `read_positions(fresh=True)` keeps its answer for 1 s, so `send_intent`'s own max_positions check
-        reuses this read instead of a second one."""
+        `timeout` (defaulting to `RECONCILE_SNAPSHOT_SECONDS`) in threaded mode (a read still running after that is
+        abandoned and its late answer never used). Pre-send reads keep the 1 s `read_positions(fresh=True)` cache so
+        `send_intent`'s own max_positions check reuses them; post-failure checks pass `force=True` so a fast failure
+        (<1 s after trigger) cannot read back the pre-send cached snapshot."""
         box = {}
+        wait_s = RECONCILE_SNAPSHOT_SECONDS if timeout is None else timeout
 
         def read():
             try:
-                box['answer'] = self._read_positions()
+                if force and self._read_positions is _read_positions:
+                    box['answer'] = _read_positions(force=True)
+                else:
+                    box['answer'] = self._read_positions()
             except Exception as error:
                 box['error'] = type(error).__name__
 
@@ -1202,7 +1211,7 @@ class CondEngine:
         else:
             thread = threading.Thread(target=read, name='cond-snapshot', daemon=True)
             thread.start()
-            thread.join(RECONCILE_SNAPSHOT_SECONDS)
+            thread.join(wait_s)
             if thread.is_alive():
                 return None
         return btc_rows(box.get('answer'))
@@ -1231,9 +1240,9 @@ class CondEngine:
         reads = 0
         after = None
         if before is not None:
-            # One read, and only when there is a "before" to compare it with; a missing snapshot skips the read.
+            # One forced read (bypassing the 1 s cache), and only when there is a "before" to compare it with.
             reads = 1
-            after = self._snapshot_positions()
+            after = self._snapshot_positions(timeout=FAIL_CHECK_TIMEOUT_SECONDS, force=True)
         check_status, check_detail = fail_reconcile_check(before, after)
         now_ms = self._now_ms()
         record = {'status': 'mismatch' if check_status == 'changed' else check_status,
