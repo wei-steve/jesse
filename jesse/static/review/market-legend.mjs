@@ -1,4 +1,4 @@
-import { indicatorTitle } from './indicators.mjs?v=20261123j';
+import { indicatorTitle } from './indicators.mjs?v=20261123k';
 
 function latestValue(line) {
   if (line && 'latest' in line) return Number.isFinite(line.latest) ? line.latest : null;

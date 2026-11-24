@@ -13,12 +13,12 @@
 // fillPriceMode / cycleFillPrices) and the canvas drawing (drawFillPrices) are tested by
 // tests/review-fill-prices.test.mjs with fake data and a fake 2D context; market.mjs owns the buttons, the localStorage
 // key and the primitive's data.
-import { BUY_MARKER_COLOR, SELL_MARKER_COLOR, fillMarkers, fmtFillNumber } from './market-fills.mjs?v=20261123j';
+import { BUY_MARKER_COLOR, SELL_MARKER_COLOR, fillMarkers, fmtFillNumber } from './market-fills.mjs?v=20261123k';
 
 // Per-timeframe modes, `{tf: 'none'|'arrow'|'point'}` (T-62). A `jesse.*` key, so prefs-sync.mjs mirrors it into
 // storage/review-prefs.json like every other setting (T-58). Key name and value shape (a JSON object) stay as they were
 // so a browser that already saved the old `{tf: true|false}` keeps its settings (readFillPrices migrates it).
-export const FILL_PRICES_KEY = 'jesse.market.fillPrices.v1';
+export const FILL_PRICES_KEY = 'jesse.market.fillPrices.v2';
 // Click order of the 「价位」 button; the labels are what the button shows after 「价位·」.
 export const FILL_PRICE_MODES = ['none', 'arrow', 'point'];
 export const FILL_PRICE_MODE_LABELS = { none: '无', arrow: '箭头', point: '点位' };
@@ -43,14 +43,11 @@ export function tfMinutes(tf) {
 }
 
 /**
- * The mode a timeframe starts in: the quiet ones (1m up to 30m) start on the price marks, the coarse ones (1h / 4h / 1D)
- * on the arrows — the owner's own complaint was that a 4h chart of many 分仓 orders became unreadable. An unknown label
- * (or none at all) starts on the arrows.
+ * The mode every timeframe starts in: 无 — the owner wants a clean chart unless they ask for marks (2026-11-23). The
+ * choice is remembered per timeframe once made. The storage key was bumped to v2 at the same time so the earlier
+ * defaults / test clicks saved under v1 do not keep any timeframe on 箭头 / 点位.
  */
-export const fillPricesDefault = tf => {
-  const minutes = tfMinutes(tf);
-  return minutes !== null && minutes <= 30 ? 'point' : 'arrow';
-};
+export const fillPricesDefault = () => 'none';
 
 /**
  * The stored modes as `{tf: 'none'|'arrow'|'point'}`. Hand-edited / older values must not break the page: anything that

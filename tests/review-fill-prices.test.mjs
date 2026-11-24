@@ -99,7 +99,7 @@ test('开 / 平 comes from side and posSide; a spot fill (no posSide) is buy = �
 // --- Per-timeframe switch (无 / 箭头 / 点位) ------------------------------------------------------------------------
 
 test('1m…30m start on the 点位 marks, 1h / 4h / 1D and anything unknown on the 箭头; the labels are read into minutes', () => {
-  assert.equal(FILL_PRICES_KEY, 'jesse.market.fillPrices.v1');
+  assert.equal(FILL_PRICES_KEY, 'jesse.market.fillPrices.v2');
   assert.deepEqual(FILL_PRICE_MODES, ['none', 'arrow', 'point']);
   assert.deepEqual(FILL_PRICE_MODE_LABELS, { none: '无', arrow: '箭头', point: '点位' });
   assert.equal(tfMinutes('1D'), 1440);
@@ -108,11 +108,11 @@ test('1m…30m start on the 点位 marks, 1h / 4h / 1D and anything unknown on t
   assert.equal(tfMinutes('1w'), null);
   assert.equal(tfMinutes(''), null);
   assert.equal(tfMinutes('0m'), null);
-  for (const tf of ['1m', '3m', '5m', '15m', '30m']) assert.equal(fillPricesDefault(tf), 'point', tf);
-  for (const tf of ['1h', '4h', '1D']) assert.equal(fillPricesDefault(tf), 'arrow', tf);
+  for (const tf of ['1m', '3m', '5m', '15m', '30m']) assert.equal(fillPricesDefault(tf), 'none', tf);
+  for (const tf of ['1h', '4h', '1D']) assert.equal(fillPricesDefault(tf), 'none', tf);
   // Anything not one of the eight labels of the page, and no label at all, starts on the arrows.
-  assert.equal(fillPricesDefault('45m'), 'arrow');
-  assert.equal(fillPricesDefault(null), 'arrow');
+  assert.equal(fillPricesDefault('45m'), 'none');
+  assert.equal(fillPricesDefault(null), 'none');
 });
 
 test('the stored modes survive junk, the old booleans are migrated, and an untouched timeframe takes its default', () => {
@@ -130,12 +130,12 @@ test('the stored modes survive junk, the old booleans are migrated, and an untou
   assert.equal(fillPriceMode({ '1m': 'none' }, '1m'), 'none');
   assert.equal(fillPriceMode({ '4h': 'point' }, '4h'), 'point');
   assert.equal(fillPriceMode({ '5m': 'arrow' }, '5m'), 'arrow');
-  assert.equal(fillPriceMode({}, '5m'), 'point');
-  assert.equal(fillPriceMode({}, '1h'), 'arrow');
-  assert.equal(fillPriceMode(undefined, '15m'), 'point');
+  assert.equal(fillPriceMode({}, '5m'), 'none');
+  assert.equal(fillPriceMode({}, '1h'), 'none');
+  assert.equal(fillPriceMode(undefined, '15m'), 'none');
   // A value the page never writes (a stale / hand-edited one) is not a mode: the default applies.
-  assert.equal(fillPriceMode({ '1m': true }, '1m'), 'point');
-  assert.equal(fillPriceMode({ '1h': 'off' }, '1h'), 'arrow');
+  assert.equal(fillPriceMode({ '1m': true }, '1m'), 'none');
+  assert.equal(fillPriceMode({ '1h': 'off' }, '1h'), 'none');
 });
 
 test('a click walks 无 → 箭头 → 点位 → 无, and only that timeframe moves', () => {
@@ -149,9 +149,9 @@ test('a click walks 无 → 箭头 → 点位 → 无, and only that timeframe m
   assert.deepEqual(cycleFillPrices({ '1m': 'none' }, '1m'), { '1m': 'arrow' });
   assert.deepEqual(cycleFillPrices({ '1m': 'arrow' }, '1m'), { '1m': 'point' });
   assert.deepEqual(cycleFillPrices({ '1m': 'point' }, '1m'), { '1m': 'none' });
-  // No saved state: the click leaves the timeframe's default (1m 点位 → 无, 4h 箭头 → 点位).
-  assert.deepEqual(cycleFillPrices({}, '1m'), { '1m': 'none' });
-  assert.deepEqual(cycleFillPrices({}, '4h'), { '4h': 'point' });
+  // No saved state: every timeframe starts on 无, so the first click shows the arrows.
+  assert.deepEqual(cycleFillPrices({}, '1m'), { '1m': 'arrow' });
+  assert.deepEqual(cycleFillPrices({}, '4h'), { '4h': 'arrow' });
   // Other timeframes are kept, and a new object comes back (the page stores it as it is).
   const state = { '4h': 'point', '1m': 'none' };
   const next = cycleFillPrices(state, '4h');
@@ -176,8 +176,8 @@ test('the marks need 我的成交 and the 点位 mode; the arrows need 我的成
   assert.equal(fillPriceMarksOn(true, { '15m': 'arrow' }, '15m'), false);
   assert.equal(fillPriceMarksOn(true, { '15m': 'none' }, '15m'), false);
   assert.equal(fillPriceMarksOn(true, { '1m': 'arrow' }, '1m'), false);
-  // The defaults of the page: 1m 点位 draws marks, 1h 箭头 does not.
-  assert.equal(fillPriceMarksOn(true, {}, '15m'), true);
+  // The default of the page is 无 on every timeframe: no marks.
+  assert.equal(fillPriceMarksOn(true, {}, '15m'), false);
   assert.equal(fillPriceMarksOn(true, {}, '1h'), false);
   const buckets = [{ time: 1794839400,
     groups: [{ id: 'open-long', label: '开多', kind: 'buy', count: 2, price: 64375, size: 400, fee: 0, feeCcy: '' }] }];
@@ -186,12 +186,17 @@ test('the marks need 我的成交 and the 点位 mode; the arrows need 我的成
   assert.deepEqual(fillArrowMarkers(buckets, () => true, {}, { mode: 'point' }), []);
   assert.deepEqual(fillArrowMarkers(buckets, () => true, {}, { mode: 'none' }), []);
   assert.deepEqual(fillArrowMarkers(buckets, () => true, {}, { on: false, mode: 'arrow' }), []);
-  // The mode a chart starts in decides both drawings, and the two are never on together.
+  // A chart starts on 无 (neither drawing); whichever mode it is in, the two are never on together.
   for (const tf of ['5m', '1h']) {
     const mode = fillPriceMode({}, tf);
     const marks = fillPriceMarksOn(true, {}, tf);
     const arrows = fillArrowMarkers(buckets, () => true, {}, { mode }).length > 0;
-    assert.equal(marks + arrows, 1, `${tf}: exactly one of the two drawings`);
+    assert.equal(marks + arrows, 0, `${tf}: neither drawing by default`);
+    for (const m of ['arrow', 'point']) {
+      const on = fillPriceMarksOn(true, { [tf]: m }, tf);
+      const arr = fillArrowMarkers(buckets, () => true, {}, { mode: m }).length > 0;
+      assert.equal(on + arr, 1, `${tf} ${m}: exactly one of the two drawings`);
+    }
   }
 });
 
