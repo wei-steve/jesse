@@ -2,9 +2,9 @@
 // No DOM, no fetch: tests/review-market-cond.test.mjs runs every function here directly with node.
 // The server (jesse/services/cond_model.py) owns every rule and answers with Chinese messages; the checks here only
 // catch typos before a request goes out, so a rule changed on the server never needs a matching change here to stay safe.
-import { validateTradeQty } from './market-trade.mjs?v=20261123k';
-import { tailBars } from './indicators.mjs?v=20261123k';
-import { validateIndicator } from './settings.mjs?v=20261123k';
+import { validateTradeQty } from './market-trade.mjs?v=20261123l';
+import { tailBars } from './indicators.mjs?v=20261123l';
+import { validateIndicator } from './settings.mjs?v=20261123l';
 
 export const COND_ENDPOINTS = {
   list: '/review/market/cond/list',
@@ -611,4 +611,160 @@ export function condLineSpecs(orders, { now = Date.now(), priceOf = null } = {})
     specs.push({ id: order.id, price, title: condLineTitle(order, price), color: COND_LINE_COLORS[order?.dry_run === false ? 'live' : 'dry'] });
   }
   return specs;
+}
+
+export const COND_DOT_COLOR = '#f08c00';
+export const COND_DOT_RADIUS_PX = 4; // small handle on the latest point of the selected line
+
+/**
+ * Lightweight Charts series primitive that draws a small orange handle dot at the latest point of the selected
+ * indicator line, so the user sees where to grab and drag without obscuring candles.
+ */
+export class SelectedDotPrimitive {
+  constructor(point = null) {
+    this.point = point;
+    this.chart = null;
+    this.series = null;
+    this.requestRedraw = null;
+    this.views = [{
+      zOrder: () => 'top',
+      renderer: () => ({ draw: target => this.draw(target) }),
+    }];
+  }
+
+  attached({ chart, series, requestUpdate } = {}) {
+    this.chart = chart ?? null;
+    this.series = series ?? null;
+    this.requestRedraw = typeof requestUpdate === 'function' ? requestUpdate : null;
+  }
+
+  detached() {
+    this.chart = null;
+    this.series = null;
+    this.requestRedraw = null;
+  }
+
+  setPoint(point) {
+    this.point = point && Number.isFinite(point.price) && point.time !== undefined && point.time !== null
+      ? { time: point.time, price: point.price }
+      : null;
+    this.requestRedraw?.();
+  }
+
+  paneViews() { return this.views; }
+
+  draw(target) {
+    if (!this.chart || !this.series || !this.point || typeof target?.useBitmapCoordinateSpace !== 'function') return;
+    let x, y;
+    try {
+      x = this.chart.timeScale().timeToCoordinate(this.point.time);
+      y = this.series.priceToCoordinate(this.point.price);
+    } catch { return; }
+    if (typeof x !== 'number' || !Number.isFinite(x) || typeof y !== 'number' || !Number.isFinite(y)) return;
+    target.useBitmapCoordinateSpace(({ context, horizontalPixelRatio, verticalPixelRatio }) => {
+      const ratio = (horizontalPixelRatio + verticalPixelRatio) / 2;
+      context.save?.();
+      context.beginPath();
+      context.arc(x * horizontalPixelRatio, y * verticalPixelRatio, COND_DOT_RADIUS_PX * ratio, 0, Math.PI * 2);
+      context.fillStyle = COND_DOT_COLOR;
+      context.fill();
+      context.lineWidth = 1.5 * ratio;
+      context.strokeStyle = '#ffffff';
+      context.stroke();
+      context.restore?.();
+    });
+  }
+}
+
+/**
+ * Drag the selected (bold) line up / down to set an 上浮 / 下浮 gap. Only a press within the hit radius of the selected
+ * line while armed returns true; any other press is left entirely to the chart and priceZoom. While armed, chart scroll/scale
+ * and priceZoom are suspended and restored by `finish` on every exit path.
+ */
+export function createLineDrag({ panel, host, canArm, getTarget, getLivePrice, onDragEnd, onOpenDialog }) {
+  let st = null;
+  const rowY = event => event.clientY - host.getBoundingClientRect().top;
+
+  function finish(openDialog) {
+    const s = st;
+    if (!s) return;
+    st = null;
+    try {
+      for (const [type, fn, opts] of s.listeners) window.removeEventListener(type, fn, opts);
+      host.removeEventListener('touchmove', preventTouchScroll);
+      host.style.touchAction = s.savedTouchAction;
+      try { host.releasePointerCapture?.(s.pointerId); } catch { /* not captured */ }
+    } finally {
+      try { panel.chart.applyOptions(s.saved); } catch { /* chart rebuilt: its options are fresh anyway */ }
+      if (s.priceLine) { try { panel.series.removePriceLine(s.priceLine); } catch { /* chart rebuilt */ } }
+      panel.priceZoom?.resume?.();
+    }
+    if (s.dragging) onDragEnd?.();
+    if (openDialog && s.dragging && s.result) {
+      const { mode, value, target } = s.result;
+      onOpenDialog?.({
+        kind: 'indicator', line: s.target.key, timeframe: panel.tf,
+        offsetMode: mode, offsetUnit: 'abs', offsetValue: value,
+        direction: dragDirection({ livePrice: getLivePrice?.(), target }),
+      });
+    }
+  }
+  const preventTouchScroll = event => { if (event.cancelable) event.preventDefault(); };
+
+  function onMove(event) {
+    const s = st;
+    if (!s || event.pointerId !== s.pointerId) return;
+    try {
+      const y = rowY(event);
+      if (!s.dragging) {
+        if (Math.abs(y - s.startY) < COND_DRAG_MIN_PX) return;
+        s.dragging = true;
+      }
+      if (event.cancelable) event.preventDefault();
+      const dragPrice = panel.series.coordinateToPrice(y);
+      if (!Number.isFinite(dragPrice)) return;
+      const { mode, value } = dragOffset({ lineValue: s.target.value, dragPrice });
+      const target = dragTarget({ lineValue: s.target.value, mode, value });
+      s.result = { mode, value, target };
+      const options = { price: target, color: COND_DOT_COLOR, lineWidth: 1, lineStyle: 2, axisLabelVisible: true,
+        title: dragLabel({ label: s.target.label, mode, value }) };
+      if (s.priceLine) s.priceLine.applyOptions(options);
+      else s.priceLine = panel.series.createPriceLine(options);
+    } catch { finish(false); }
+  }
+  const onUp = event => { if (st && event.pointerId === st.pointerId) finish(true); };
+  const onCancel = event => { if (st && event.pointerId === st.pointerId) finish(false); };
+  const onKey = event => { if (event.key === 'Escape' && st) finish(false); };
+
+  return {
+    active: () => Boolean(st),
+    cancel: () => finish(false),
+    tryArm(event) {
+      if (st || event.isPrimary === false || !canArm?.()) return false;
+      if (event.pointerType === 'mouse' && event.button !== 0) return false;
+      const touch = event.pointerType === 'touch';
+      const target = getTarget?.();
+      if (!target) return false;
+      const hit = hitTestLine(rowY(event), [target], { radiusPx: touch ? COND_HIT_RADIUS_TOUCH : COND_HIT_RADIUS_DESKTOP });
+      if (!hit) return false;
+      let saved;
+      try {
+        const current = panel.chart.options();
+        saved = { handleScroll: current.handleScroll, handleScale: current.handleScale };
+      } catch { return false; }
+      st = { pointerId: event.pointerId, startY: rowY(event), target, touch, dragging: false, saved, priceLine: null, result: null,
+        savedTouchAction: host.style.touchAction, listeners: [] };
+      const listeners = [['pointermove', onMove, { capture: true, passive: false }], ['pointerup', onUp, { capture: true }],
+        ['pointercancel', onCancel, { capture: true }], ['keydown', onKey, { capture: true }], ['blur', () => finish(false), {}]];
+      try {
+        for (const [type, fn, opts] of listeners) window.addEventListener(type, fn, opts);
+        st.listeners = listeners;
+        panel.priceZoom?.suspend?.();
+        panel.chart.applyOptions({ handleScroll: false, handleScale: false });
+        host.style.touchAction = 'none';
+        host.addEventListener('touchmove', preventTouchScroll, { passive: false });
+      } catch { finish(false); return false; }
+      return true;
+    },
+  };
 }

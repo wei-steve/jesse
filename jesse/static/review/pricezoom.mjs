@@ -49,6 +49,7 @@ export function enablePriceZoom(chart, series, host) {
   // pinMid: the on-screen middle a wheel notch keeps; turned into `offset` once the provider has the fresh
   // automatic range (it may be stale after a library price-scale drag, during which the provider is not used).
   let span = null, fit = false, offset = 0, autoSpan = 0, pinMid = null;
+  let suspended = false;
   const candlesOnly = () => fit || span !== null;
   const stretched = () => span !== null;
   // The price scale fits the union of every series' automatic range, so MA overlays and the thick ride line
@@ -89,7 +90,7 @@ export function enablePriceZoom(chart, series, host) {
     chart.priceScale('right').applyOptions({ autoScale: true, scaleMargins: stretched() ? STRETCH_MARGINS : fit ? FIT_MARGINS : normalMargins });
     // On touch screens the page normally scrolls on an up/down swipe; while stretched the swipe moves the
     // candles instead (the library sets touch-action: none when vertTouchDrag is on).
-    chart.applyOptions({ handleScroll: { vertTouchDrag: stretched() } });
+    if (!suspended) chart.applyOptions({ handleScroll: { vertTouchDrag: stretched() } });
     button.setAttribute('aria-pressed', String(fit));
   };
   const setFit = on => { fit = on; span = null; offset = 0; pinMid = null; apply(); };
@@ -151,11 +152,11 @@ export function enablePriceZoom(chart, series, host) {
   let drag = null, frame = 0;
   host.addEventListener('pointerdown', event => {
     // after a library price-scale drag (autoScale off) the library pans up/down itself
-    if (!stretched() || !autoScaleOn() || event.button !== 0 || event.target === button || overScale(event)) return;
+    if (suspended || !stretched() || !autoScaleOn() || event.button !== 0 || event.target === button || overScale(event)) return;
     drag = { id: event.pointerId, y: event.clientY, offset };
   }, { capture: true });
   window.addEventListener('pointermove', event => {
-    if (!drag || event.pointerId !== drag.id) return;
+    if (suspended || !drag || event.pointerId !== drag.id) return;
     const plot = plotHeight();
     if (plot <= 0) return;
     offset = drag.offset + (event.clientY - drag.y) / plot * span;
@@ -169,4 +170,16 @@ export function enablePriceZoom(chart, series, host) {
     if (event.target === button || !overScale(event)) return;
     setFit(true);
   }, { capture: true });
+  return {
+    suspend() {
+      suspended = true;
+      drag = null;
+      if (frame) { cancelAnimationFrame(frame); frame = 0; }
+    },
+    resume() {
+      if (!suspended) return;
+      suspended = false;
+      try { chart.applyOptions({ handleScroll: { vertTouchDrag: stretched() } }); } catch { /* chart rebuilt */ }
+    },
+  };
 }
