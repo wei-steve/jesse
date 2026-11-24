@@ -19,7 +19,7 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="./review.css?v=20261124b">
+  <link rel="stylesheet" href="./review.css?v=20261124c">
 </head>
 <body class="market">
   <header>
@@ -206,7 +206,9 @@
       <div id="charts" class="chart-grid"></div>
     </section>
   </main>
-  <!-- 条件单 create dialog (C5, fixed-price orders only). -->
+  <!-- 条件单 create dialog (C5, fixed-price orders only). The same form serves the full-screen modal and the half-screen
+       .sheet: compact paired rows, and the bottom bar is the confirmation (开多 / 开空 / 全平 create at once; 平指定持仓
+       picks a position first and needs [确认创建]). -->
   <dialog id="cond-dialog" class="cond-order-dialog" aria-labelledby="cond-dialog-title">
     <form id="cond-form" method="dialog" autocomplete="off" novalidate>
       <div class="cond-order-dlg-head">
@@ -216,69 +218,67 @@
       </div>
       <p id="cond-dialog-phase" class="cond-order-phase"></p>
       <div id="cond-preview" class="cond-order-preview" role="status"></div>
-      <fieldset class="cond-order-field"><legend>条件类型</legend>
-        <div class="cond-order-seg" role="group" aria-label="条件类型">
-          <button type="button" class="cond-order-opt" data-kind="price">固定价格</button>
-          <button type="button" class="cond-order-opt" data-kind="indicator" id="cond-kind-indicator">指标线</button>
-        </div>
-        <small id="cond-kind-hint" class="cond-order-hint"></small>
-      </fieldset>
-      <fieldset class="cond-order-field"><legend>方向</legend>
-        <div class="cond-order-seg cond-order-seg4" role="group" aria-label="触发方向">
-          <button type="button" class="cond-order-opt" data-dir="up">上穿 ↗</button>
-          <button type="button" class="cond-order-opt" data-dir="down">下穿 ↘</button>
-        </div>
-      </fieldset>
+      <div class="cond-order-row2">
+        <fieldset class="cond-order-field"><legend>条件类型</legend>
+          <div class="cond-order-seg cond-order-seg2" role="group" aria-label="条件类型">
+            <button type="button" class="cond-order-opt" data-kind="price">固定价格</button>
+            <button type="button" class="cond-order-opt" data-kind="indicator" id="cond-kind-indicator">指标线</button>
+          </div>
+          <small id="cond-kind-hint" class="cond-order-hint"></small>
+        </fieldset>
+        <fieldset class="cond-order-field"><legend>方向</legend>
+          <div class="cond-order-seg cond-order-seg2" role="group" aria-label="触发方向">
+            <button type="button" class="cond-order-opt" data-dir="up">上穿 ↗</button>
+            <button type="button" class="cond-order-opt" data-dir="down">下穿 ↘</button>
+          </div>
+        </fieldset>
+      </div>
       <div id="cond-price-block">
-        <label class="cond-order-field">触发价
-          <input id="cond-price" type="text" inputmode="decimal" aria-label="触发价" spellcheck="false">
-        </label>
-        <div class="cond-order-steps" id="cond-steps"></div>
+        <div class="cond-order-price-row">
+          <label class="cond-order-field">触发价
+            <input id="cond-price" type="text" inputmode="decimal" aria-label="触发价" spellcheck="false">
+          </label>
+          <div class="cond-order-steps" id="cond-steps"></div>
+        </div>
       </div>
       <div id="cond-indicator-block" hidden>
         <div class="cond-order-row2">
-          <label class="cond-order-field">指标线（来自页面当前指标设置）
-            <select id="cond-line" aria-label="指标线"></select>
+          <label class="cond-order-field">指标线
+            <select id="cond-line" aria-label="指标线" title="来自页面当前指标设置"></select>
           </label>
           <label class="cond-order-field">周期
             <select id="cond-timeframe" aria-label="周期"></select>
           </label>
         </div>
-        <fieldset class="cond-order-field"><legend>偏移方式</legend>
-          <div class="cond-order-seg" role="group" aria-label="偏移方式">
-            <button type="button" class="cond-order-opt" data-om="touch">触碰</button>
-            <button type="button" class="cond-order-opt" data-om="above">上浮</button>
-            <button type="button" class="cond-order-opt" data-om="below">下浮</button>
-          </div>
-        </fieldset>
-        <div class="cond-order-row2" id="cond-offset-row">
-          <fieldset class="cond-order-field"><legend>偏移单位</legend>
-            <div class="cond-order-seg cond-order-seg4" role="group" aria-label="偏移单位">
+        <div class="cond-order-row3" id="cond-offset-row">
+          <fieldset class="cond-order-field"><legend>偏移方式</legend>
+            <div class="cond-order-seg" role="group" aria-label="偏移方式">
+              <button type="button" class="cond-order-opt" data-om="touch">触碰</button>
+              <button type="button" class="cond-order-opt" data-om="above">上浮</button>
+              <button type="button" class="cond-order-opt" data-om="below">下浮</button>
+            </div>
+          </fieldset>
+          <fieldset class="cond-order-field" id="cond-offset-unit-field"><legend>单位</legend>
+            <div class="cond-order-seg cond-order-seg2" role="group" aria-label="偏移单位">
               <button type="button" class="cond-order-opt" data-ou="abs">价差</button>
               <button type="button" class="cond-order-opt" data-ou="pct">百分比</button>
             </div>
           </fieldset>
-          <label class="cond-order-field">偏移数值
+          <label class="cond-order-field" id="cond-offset-value-field">偏移数值
             <input id="cond-offset" type="text" inputmode="decimal" aria-label="偏移数值" spellcheck="false">
           </label>
         </div>
-        <small class="cond-order-hint">触碰：线本身就是触发价；上浮 / 下浮：线值加 / 减偏移。线跟着 K 线实时移动，触发价也随之移动。以后端算的线值为准，可能和图上略有差别（页面历史较短时）。</small>
+        <small id="cond-offset-hint" class="cond-order-hint">触碰：线本身就是触发价；上浮 / 下浮：线值加 / 减偏移。线跟着 K 线实时移动，触发价也随之移动。以后端算的线值为准，可能和图上略有差别（页面历史较短时）。</small>
       </div>
-      <fieldset class="cond-order-field"><legend>触发后</legend>
-        <div class="cond-order-seg cond-order-seg4" role="group" aria-label="触发后的动作">
-          <button type="button" class="cond-order-opt" data-act="long">开多</button>
-          <button type="button" class="cond-order-opt" data-act="short">开空</button>
-          <button type="button" class="cond-order-opt" data-act="close_all">全平</button>
-          <button type="button" class="cond-order-opt" data-act="close_position">平指定持仓</button>
-        </div>
-      </fieldset>
       <fieldset class="cond-order-field" id="cond-qty-field"><legend>数量</legend>
-        <div class="cond-order-seg" role="group" aria-label="数量方式">
-          <button type="button" class="cond-order-opt" data-qm="fixed">固定</button>
-          <button type="button" class="cond-order-opt" data-qm="half">半量</button>
-          <button type="button" class="cond-order-opt" data-qm="full">全量</button>
+        <div class="cond-order-qty-row">
+          <div class="cond-order-seg" role="group" aria-label="数量方式">
+            <button type="button" class="cond-order-opt" data-qm="fixed">固定</button>
+            <button type="button" class="cond-order-opt" data-qm="half">半量</button>
+            <button type="button" class="cond-order-opt" data-qm="full">全量</button>
+          </div>
+          <input id="cond-qty" type="text" inputmode="decimal" aria-label="固定数量 (BTC)" spellcheck="false">
         </div>
-        <input id="cond-qty" type="text" inputmode="decimal" aria-label="固定数量 (BTC)" spellcheck="false">
         <small id="cond-qty-hint" class="cond-order-hint"></small>
       </fieldset>
       <label class="cond-order-field" id="cond-position-field">要平的持仓
@@ -289,16 +289,24 @@
         <label class="cond-order-field">备注（选填）<input id="cond-note" type="text" maxlength="60" aria-label="备注"></label>
       </div>
       <div id="cond-error" class="cond-order-error" role="alert"></div>
+      <!-- The bottom bar is the confirmation: 开多 / 开空 / 全平 create at once with the form as it is, 平指定持仓 only
+           opens its picker and waits for the accent [确认创建] below. 取消 and Esc still just close. -->
       <div class="cond-order-dlg-actions">
         <button type="button" id="cond-cancel-dlg" class="cond-order-secondary">取消</button>
-        <button type="submit" id="cond-submit" class="cond-order-primary">创建条件单</button>
+        <div class="cond-order-acts" role="group" aria-label="按当前条件创建条件单">
+          <button type="button" id="cond-act-long" class="cond-order-act long" data-act="long" title="按当前条件创建：触发后开多">开多</button>
+          <button type="button" id="cond-act-short" class="cond-order-act short" data-act="short" title="按当前条件创建：触发后开空">开空</button>
+          <button type="button" id="cond-act-close-all" class="cond-order-act close-all" data-act="close_all" title="按当前条件创建：触发后全部平仓">全平</button>
+          <button type="button" id="cond-act-close-position" class="cond-order-act close-position" data-act="close_position" title="先选要平的持仓，再点确认创建">平指定持仓</button>
+        </div>
       </div>
+      <button type="button" id="cond-confirm" class="cond-order-primary cond-order-confirm" hidden>确认创建</button>
     </form>
   </dialog>
   <script type="module">
     // REVIEW_VERSION: change it (and every "?v=" in the .mjs imports and the stylesheet link) whenever
     // any file in this folder changes. tests/review-version.test.mjs checks that they all match.
-    const REVIEW_VERSION = '20261124b';
+    const REVIEW_VERSION = '20261124c';
     // 本页自带登录：没有登录凭证时，页头出现密码框，填一次（和 Jesse 登录是同一个密码、同一个凭证），不必去 Jesse 主页登录。
     // 凭证和主页共用 localStorage 的 `main` 键，所以这里登录后主页也是已登录。
     const hasToken = () => { try { return !!JSON.parse(localStorage.getItem('main') ?? '{}').authToken; } catch { return false; } };

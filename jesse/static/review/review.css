@@ -497,34 +497,76 @@ body.legend-off .market-legend{display:none}
 .cond-order-reconcile{font-size:10px;line-height:1.4;color:var(--text-meta);word-break:break-word}
 .cond-order-reconcile.warn{font-size:11px;color:var(--warn);font-weight:600}
 .cond-order-closed{font-size:11px;color:var(--text-muted);display:flex;align-items:center;gap:5px;cursor:pointer}
-.cond-order-dialog{width:min(440px,calc(100vw - 24px));border:1px solid var(--border);border-radius:12px;padding:14px;background:var(--bg-card);color:var(--text)}
+.cond-order-dialog{width:min(460px,calc(100vw - 24px));border:1px solid var(--border);border-radius:12px;padding:12px;background:var(--bg-card);color:var(--text)}
 .cond-order-dialog::backdrop{background:rgba(10,18,32,.5)}
-.cond-order-dialog.sheet{position:fixed;z-index:60;margin:0;top:auto;left:auto;right:16px;bottom:16px;width:380px;max-width:calc(100vw - 32px);max-height:min(72vh,560px);overflow-y:auto;box-shadow:0 8px 28px rgba(0,0,0,.28)}
-.cond-order-dlg-head{display:flex;align-items:center;gap:8px}
-.cond-order-dlg-head h2{font-size:15px;margin:0}
-.cond-order-dlg-close{margin-left:auto;border:0;background:transparent;color:var(--text-muted);font-size:20px;line-height:1;min-width:32px;min-height:32px;padding:0;cursor:pointer;border-radius:6px}
+/* The half-screen sheet may take at most ~380 px on a desktop, so the chart above it stays readable without scrolling
+   the page; everything inside is compact enough that the form fits without its own scrollbar. */
+.cond-order-dialog.sheet{position:fixed;z-index:60;margin:0;top:auto;left:auto;right:16px;bottom:16px;width:380px;max-width:calc(100vw - 32px);max-height:min(74vh,380px);overflow-y:auto;box-shadow:0 8px 28px rgba(0,0,0,.28)}
+.cond-order-dlg-head{display:flex;align-items:center;gap:8px;min-width:0}
+.cond-order-dlg-head h2{font-size:14px;margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* One small line in the sheet; the 演练 / 实盘 badge keeps its size so it stays the loudest thing in the header. */
+.cond-order-dialog.sheet .cond-order-dlg-head h2{font-size:12px;font-weight:600;color:var(--text-secondary)}
+.cond-order-dlg-close{margin-left:auto;flex:none;border:0;background:transparent;color:var(--text-muted);font-size:20px;line-height:1;min-width:32px;min-height:32px;padding:0;cursor:pointer;border-radius:6px}
 .cond-order-dlg-close:hover{color:var(--text);background:var(--bg-subtle)}
-.cond-order-phase{font-size:11px;line-height:1.45;margin:6px 0 0;color:var(--text-muted)}
+.cond-order-phase{font-size:11px;line-height:1.4;margin:4px 0 0;color:var(--text-muted)}
 .cond-order-phase.warn{color:var(--warn);font-weight:600}
-.cond-order-preview{font-size:12px;margin:6px 0 2px;min-height:1.4em;color:var(--text-secondary);font-variant-numeric:tabular-nums}
+.cond-order-dialog.sheet .cond-order-phase{font-size:10px;margin:3px 0 0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.cond-order-preview{font-size:12px;margin:4px 0 0;min-height:1.4em;color:var(--text-secondary);font-variant-numeric:tabular-nums}
 .cond-order-preview.bad{color:var(--down)}
-.cond-order-field{display:flex;flex-direction:column;gap:5px;border:0;padding:0;margin:8px 0 0;font-size:12px;color:var(--text-secondary);min-width:0}
+.cond-order-dialog.sheet .cond-order-preview{font-size:11px;margin:3px 0 0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.cond-order-field{display:flex;flex-direction:column;gap:4px;border:0;padding:0;margin:6px 0 0;font-size:12px;color:var(--text-secondary);min-width:0}
+.cond-order-dialog.sheet .cond-order-field{gap:3px;margin:4px 0 0}
 .cond-order-field[hidden]{display:none}
-.cond-order-field legend{padding:0;margin-bottom:5px}
-.cond-order-field input,.cond-order-field select{border:1px solid var(--border-control);border-radius:7px;background:var(--bg-subtle);color:var(--text);padding:7px 8px;font:inherit;font-size:14px;min-width:0;font-variant-numeric:tabular-nums}
+.cond-order-field legend{padding:0;margin-bottom:4px}
+.cond-order-field input,.cond-order-field select{border:1px solid var(--border-control);border-radius:7px;background:var(--bg-subtle);color:var(--text);padding:6px 8px;font:inherit;font-size:13px;min-width:0;font-variant-numeric:tabular-nums}
+.cond-order-dialog.sheet .cond-order-field input,.cond-order-dialog.sheet .cond-order-field select{padding:4px 7px;font-size:12px}
 .cond-order-field input[hidden]{display:none}
-.cond-order-seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
-.cond-order-seg4{grid-template-columns:repeat(2,1fr)}
-.cond-order-opt{min-height:36px;font-size:13px;font-weight:600;background:var(--bg-subtle)}
+.cond-order-seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.cond-order-seg2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.cond-order-opt{min-height:32px;padding:0 4px;font-size:13px;font-weight:600;background:var(--bg-subtle)}
+.cond-order-dialog.sheet .cond-order-opt{min-height:28px;font-size:12px}
 .cond-order-opt[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--text-on-accent)}
-.cond-order-steps{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin-top:6px}
-.cond-order-step{padding:5px 0;font-size:11px;font-variant-numeric:tabular-nums}
+/* 触发价 and its six steps share one row (the steps used to take a row of their own). */
+.cond-order-price-row{display:grid;grid-template-columns:minmax(92px,.85fr) minmax(0,1.9fr);gap:6px;align-items:end;margin-top:6px}
+.cond-order-dialog.sheet .cond-order-price-row{margin-top:4px}
+.cond-order-price-row .cond-order-field{margin:0}
+.cond-order-steps{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}
+.cond-order-step{padding:3px 0;font-size:11px;font-variant-numeric:tabular-nums}
+.cond-order-price-row .cond-order-step{min-height:31px;padding:0 1px;font-size:10px}
+.cond-order-dialog.sheet .cond-order-price-row .cond-order-step{min-height:27px}
 .cond-order-hint{font-size:10px;color:var(--text-meta)}
-.cond-order-row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.cond-order-error{font-size:12px;line-height:1.4;min-height:1.4em;margin-top:8px;color:var(--text-muted)}
-.cond-order-dlg-actions{display:grid;grid-template-columns:1fr 2fr;gap:8px;margin-top:6px}
-.cond-order-secondary,.cond-order-primary{min-height:40px;font-size:14px;font-weight:700}
+/* The hint lines are long sentences: the sheet drops them and the controls they explain carry the same words as titles. */
+.cond-order-dialog.sheet .cond-order-hint{display:none}
+.cond-order-row2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+/* 偏移方式 + 单位 + 数值 on one row; 触碰 has nothing to offset, so the row gives all its width to the three buttons. */
+.cond-order-row3{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,.9fr) minmax(0,.9fr);gap:6px;margin-top:6px}
+.cond-order-dialog.sheet .cond-order-row3{margin-top:4px}
+.cond-order-row3.touch{grid-template-columns:minmax(0,1fr)}
+.cond-order-row3 .cond-order-field{margin:0}
+/* 固定 / 半量 / 全量 + the 固定数量 box on one row; the box hides for 半量 / 全量 and the buttons take the width. */
+.cond-order-qty-row{display:flex;gap:6px;align-items:stretch}
+.cond-order-qty-row .cond-order-seg{flex:1}
+.cond-order-qty-row #cond-qty{flex:0 0 92px;width:92px}
+.cond-order-error{font-size:12px;line-height:1.35;min-height:1.35em;margin-top:5px;color:var(--text-muted)}
+/* Bottom bar: 取消, then the four actions. 开多 / 开空 / 全平 confirm at once; 平指定持仓 arms its picker and reveals
+   the accent [确认创建] below. */
+.cond-order-dlg-actions{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px;align-items:stretch;margin-top:6px}
+.cond-order-acts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+.cond-order-act{min-height:34px;padding:0 2px;font-size:12px;font-weight:700;white-space:nowrap}
+.cond-order-dialog.sheet .cond-order-act{min-height:32px}
+.cond-order-act.long{color:var(--up);border-color:var(--up);background:var(--bg-pos-long)}
+.cond-order-act.long:hover{color:var(--up);border-color:var(--up);background:var(--bg-pos-long);filter:brightness(.97)}
+.cond-order-act.short{color:var(--down);border-color:var(--down);background:var(--bg-pos-short)}
+.cond-order-act.short:hover{color:var(--down);border-color:var(--down);background:var(--bg-pos-short);filter:brightness(.97)}
+.cond-order-act.close-all{color:var(--text-on-accent);border-color:var(--accent);background:var(--accent)}
+.cond-order-act.close-all:hover{color:var(--text-on-accent);border-color:var(--accent);background:var(--accent);filter:brightness(1.07)}
+.cond-order-act.close-position{color:var(--text-secondary);background:var(--bg-subtle)}
+.cond-order-act.close-position[aria-pressed=true]{color:var(--accent);border-color:var(--accent);background:var(--bg-hover)}
+.cond-order-secondary,.cond-order-primary{min-height:36px;font-size:14px;font-weight:700}
+.cond-order-secondary{min-width:56px}
+.cond-order-dialog.sheet .cond-order-secondary,.cond-order-dialog.sheet .cond-order-primary{min-height:32px;font-size:13px}
 .cond-order-primary{background:var(--accent);border-color:var(--accent);color:var(--text-on-accent)}
+.cond-order-confirm{width:100%;min-height:38px;margin-top:5px}
 @media(max-width:700px){
   /* Phone: the list is a layer above the bottom bar (like the positions layer); the entry lives in the expanded bar only. */
   .market .cond-order-panel{display:none}
@@ -540,11 +582,16 @@ body.legend-off .market-legend{display:none}
   .trade-panel:not(.expanded) #cond-new{display:none}
   .cond-entry-btn{min-height:44px;font-size:14px}
   .cond-order-dialog{width:100vw;max-width:100vw;margin:auto 0 0;border-radius:14px 14px 0 0;max-height:92vh;overflow-y:auto;padding:14px 14px calc(14px + env(safe-area-inset-bottom))}
-  .cond-order-dialog.sheet{left:0;right:0;top:auto;bottom:var(--cond-sheet-bottom,0px);width:100vw;max-width:100vw;max-height:var(--cond-sheet-max-h,52dvh);margin:0;border-radius:14px 14px 0 0;border-bottom:0;box-shadow:0 -6px 24px rgba(0,0,0,.28);padding:12px 14px calc(14px + env(safe-area-inset-bottom))}
+  .cond-order-dialog.sheet{left:0;right:0;top:auto;bottom:var(--cond-sheet-bottom,0px);width:100vw;max-width:100vw;max-height:var(--cond-sheet-max-h,45dvh);margin:0;border-radius:14px 14px 0 0;border-bottom:0;box-shadow:0 -6px 24px rgba(0,0,0,.28);padding:10px 14px calc(12px + env(safe-area-inset-bottom))}
   .cond-order-dlg-close{min-width:44px;min-height:44px;font-size:22px}
   .cond-order-opt,.cond-order-step{min-height:44px;font-size:14px}
   .cond-order-field input,.cond-order-field select{min-height:44px;font-size:16px}
   .cond-order-secondary,.cond-order-primary{min-height:48px;font-size:16px}
+  /* The sheet stays under ~45% of the screen height: a phone keeps big targets, but not the 44 px ones of the modal. */
+  .cond-order-dialog.sheet .cond-order-opt,.cond-order-dialog.sheet .cond-order-field input,.cond-order-dialog.sheet .cond-order-field select{min-height:36px;font-size:14px}
+  .cond-order-dialog.sheet .cond-order-price-row .cond-order-step{min-height:36px}
+  .cond-order-dialog.sheet .cond-order-act,.cond-order-dialog.sheet .cond-order-secondary,.cond-order-dialog.sheet .cond-order-primary{min-height:40px;font-size:13px}
+  .cond-order-dialog.sheet .cond-order-confirm{min-height:42px}
 }
 /* 条件单 (C11): the little menu that appears beside a clicked indicator line. */
 .cond-line-menu{position:absolute;z-index:6;background:var(--bg-card);border:1px solid var(--border);border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.22);padding:3px}

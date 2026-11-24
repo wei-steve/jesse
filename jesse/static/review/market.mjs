@@ -7,51 +7,51 @@
 // yields have no push at all: CNBC's one-minute series and its quote are polled every 15 seconds.
 // The chart behaviour (range linking, price zoom, snapshots) and the overlays (the review page's display settings)
 // are reused from the review/finder modules instead of being reimplemented.
-import { t as createChart } from './lightweight-charts.mjs?v=20261124b';
-import { linkTimeRanges } from './data.mjs?v=20261124b';
-import { enablePriceZoom } from './pricezoom.mjs?v=20261124b';
-import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261124b';
-import { calculateIndicator, formingTail } from './indicators.mjs?v=20261124b';
-import { mountIndicatorEditor } from './controls.mjs?v=20261124b';
-import { legendItems } from './market-legend.mjs?v=20261124b';
+import { t as createChart } from './lightweight-charts.mjs?v=20261124c';
+import { linkTimeRanges } from './data.mjs?v=20261124c';
+import { enablePriceZoom } from './pricezoom.mjs?v=20261124c';
+import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261124c';
+import { calculateIndicator, formingTail } from './indicators.mjs?v=20261124c';
+import { mountIndicatorEditor } from './controls.mjs?v=20261124c';
+import { legendItems } from './market-legend.mjs?v=20261124c';
 import { klineStreamUrl, streamUrl, openTicker, openKlines, openMessages, okxCandleChannels, openOkxKlines,
-  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261124b';
-import { addSnapshotButton, addMaximizeButton, captureCard, openAnnotator, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261124b';
-import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, FIT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261124b';
+  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261124c';
+import { addSnapshotButton, addMaximizeButton, captureCard, openAnnotator, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261124c';
+import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, FIT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261124c';
 import { BINANCE_SOURCE, DAY_BOUNDARY_KEY, DAY_BOUNDARY_UTC8, DEEPCOIN_SOURCE, MARKETS, MARKET_SOURCES, OKX_SOURCE,
   YIELD_SOURCE, YIELD_INSTRUMENTS, DEFAULT_YIELD_SYMBOL, YIELD_POLL_RANGE, aggregateCandles, barOpen, candleRequest,
   cnbcSymbolOf, dayOffsetSeconds, exchangeOf, instrumentName, isYieldSource, marketLabel, marketsOf, mergeYieldBars,
   mergeYieldDailyClose, normalizeDayBoundary, normalizeMarket, normalizeYieldSymbol, parseCnbcBars, parseCnbcQuote,
   parseMarketCandles, restoreDayBoundary, restoreSource, sessionIndicator, sessionTail, signedPoints, sourceLabel,
-  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261124b';
+  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261124c';
 import { BINANCE_FAPI_MAX_LIMIT, BREAKOUT_DAYS, MARKET_KEYS, MARKET_TIMEFRAMES, MAX_BARS, MAX_WATCHLIST, PRODUCT_PAGE, PROXY_CANDLES,
   PROXY_TICKERS, aggregateAnswer, addToWatchlist, breakoutStatus, cnbcChartUrl, cnbcQuoteUrl, closedCorrection, defaultSymbolFor, endTimeBefore,
   filterProducts, isBreakoutWatched, klinesUrlFor, mergeCandles, miniTickerStreamUrl, minutesOf, nextTheme, pageSizeOf, parseKlines,
   parseMiniTicker, parseOkxCandles, proxyTickerRows, removeFromWatchlist, moveWatchItem, orderTimeframes,
   resolveTheme, restoreAsideCollapsed, restoreAsideTab, restoreListMarket, restoreSelection, restoreTheme,
   restoreTimeframes, restoreWatchlist, sameWatchItem, shiftLogical, synthesizeBeijingDailyFrom8h, tickerRows,
-  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261124b';
+  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261124c';
 // Candle notes (double-click a bar): the same box, key, 「注」 markers and stored file as the factor finder; the shared
 // module is why a note written on one page shows up on the other.
 import { barLabel, barsFor, createBarNoteBox, createBookPicker, barNoteBody, barNoteKey, barNoteOf, filterNoteRows,
   noteDigest, noteIdentity, noteMarkers, noteRowsFrom, noteSummary, noteTimeText, noteWhere, rememberNote, snapshotOf
-  } from './bar-notes.mjs?v=20261124b';
+  } from './bar-notes.mjs?v=20261124c';
 // The open 备注本 (`storage/labels/<book>.jsonl`): the same notebook as the factor finder, kept in one localStorage key.
-import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261124b';
+import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261124c';
 // The owner's own Deepcoin fills (T-59): 「我的成交」 marks his 开多 / 平多 / 开空 / 平空 on the candles of any crypto
 // source. The instrument mapping, the per-candle buckets, the markers and their line under the chart are pure functions
 // in market-fills.mjs; this page owns the request and the polling.
 import { FILLS_ENDPOINT, FILLS_KEY, FILLS_NOT_CONFIGURED, FILLS_POLL_MS, FILLS_WAIT_ENDPOINT, applyFillsWait,
   bucketFills, configuredOf, fillGroupsText, fillLabelsFit, fillsHave, fillsProgressText, fillsRequest, fillsStatusLine,
   fillsStreamText, fillsWaitBackoff, fillsWaitBody, mergeFillRows, mergeMarkers, parseFills }
-  from './market-fills.mjs?v=20261124b';
+  from './market-fills.mjs?v=20261124c';
 // The 价位 marks (T-62): one small triangle / circle per order at its own average price, drawn as a series primitive so
 // a mark sits on the price instead of under the candle. Each timeframe keeps one of three states (2026-11-17): 无 (clean
 // candles), 箭头 (only the fill arrows) or 点位 (only the price marks; 1h / 4h / 1D start on the arrows).
 import { FILL_PRICES_KEY, FILL_PRICE_MODE_LABELS, FillPricesPrimitive, cycleFillPrices, fillArrowMarkers, fillPriceMarksOn,
-  fillPriceMode, nextFillPriceMode, orderMarks, orderMarksText, readFillPrices } from './fill-prices.mjs?v=20261124b';
+  fillPriceMode, nextFillPriceMode, orderMarks, orderMarksText, readFillPrices } from './fill-prices.mjs?v=20261124c';
 // Current-candle close countdown (T-64): sits on the price axis right below the 「实时」 label.
-import { CountdownPrimitive } from './bar-countdown.mjs?v=20261124b';
+import { CountdownPrimitive } from './bar-countdown.mjs?v=20261124c';
 // Deepcoin swap positions panel (T-70, T-72): live floating PnL in the bottom-left of the sidebar.
 import {
   PNL_MODE_KEY, readPnlMode, formatSignedPrice, POSITIONS_ENDPOINT, POSITIONS_POLL_MS, POSITIONS_TICKER_MS, aggregatePositions, createFillRefreshCoalescer, formatPositionsUpdatedText,
@@ -59,14 +59,14 @@ import {
   formatQty, formatSignedPct, formatSignedUsdt, mergeDeepcoinSubscriptionSymbols, positionBase,
   positionsNeedingTickerFallback, summarizePositions, newestPosition, closeNewestConfirmText, closeNewestReason,
   POSITIONS_WAIT_ENDPOINT, isNewerPositions, positionsWaitBackoff, positionsWaitBody, readPositionsWait,
-} from './market-positions.mjs?v=20261124b';
+} from './market-positions.mjs?v=20261124c';
 // Trade signal panel (T-73): right-column card below positions; relays intents via Jesse backend.
 import {
   TRADE_CLOCK_SYNC_MS, TRADE_DEBOUNCE_MS, TRADE_DEFAULT_MAX_QTY, TRADE_DEFAULT_QTY, TRADE_ENDPOINTS,
   TRADE_HEALTH_POLL_MS, TRADE_KEYS, TRADE_LOCK_MS, TRADE_SYMBOL, TRADE_TTL_MS,
   buildIntentBody, calcClockOffset, computeTradeButtonStates, tradeShortcutAction, ratioQty, restoreTradePanel, TRADE_BALANCE_ENDPOINT, TRADE_BALANCE_POLL_MS, TRADE_PANEL_KEY, createDebouncer, describeHealthState, effectiveReceiptState, evaluateTradeGate,
   formatTradeStatusText, parseMaxPositions, positionQtyString, loadPendingSignals, removePendingSignal, savePendingSignal, stepQty, validateTradeQty,
-} from './market-trade.mjs?v=20261124b';
+} from './market-trade.mjs?v=20261124c';
 // 条件单 (C5, phase 1: fixed-price orders, rehearsal only): pure helpers; the server owns every rule and engine.
 import {
   COND_ACTIONS, COND_CANCEL_CONFIRM_MS, COND_DEFAULT_HOURS, COND_ENDPOINTS, COND_LOCKED_NOTE, COND_PREVIEW_MS, COND_PRICE_STEPS,
@@ -75,7 +75,12 @@ import {
   condOrderView, condPreviewText, condRefusalText, countActiveCondOrders, mergeCondEvents, parseCondPrice, sortCondOrders,
   stepCondPrice, validateCondForm, hitTestLine, isTap, condIndicatorLineId, condLineSpecs, condLocalTarget, COND_HIT_RADIUS_DESKTOP, COND_HIT_RADIUS_TOUCH,
   COND_DRAG_MIN_PX, dragOffset, dragTarget, dragDirection, dragLabel, formToDragPreview, sheetScrollDelta, SelectedDotPrimitive, createLineDrag,
-} from './market-cond.mjs?v=20261124b';
+  condDialogIntent, runCondIntent,
+} from './market-cond.mjs?v=20261124c';
+
+// The bottom bar's four action buttons confirm with one click; hovering 指标线 in the compact sheet explains what it needs
+// (the visible hint line is hidden there).
+const COND_KIND_TITLE = '跟随页面指标设置里的均线 / BOLL；只能用 Deepcoin BTC 永续的图';
 
 const $ = id => document.getElementById(id);
 const UP = '#16a082', DOWN = '#dd6070', SCALE_WIDTH = window.matchMedia?.('(max-width: 700px)').matches ? 54 : 72; // phone: the 72 px minimum left blank space beside the labels
@@ -2948,6 +2953,13 @@ const condMessage = (id, text, tone = '') => {
   el.className = `${el.className.split(' ')[0]}${tone ? ` ${tone}` : ''}`;
 };
 
+/** The dialog's preview line: the compact sheet clamps it, so the whole sentence stays readable as a hover title. */
+function condPreviewMessage(text, tone = '') {
+  condMessage('cond-preview', text, tone);
+  const el = $('cond-preview');
+  if (el) el.title = text || '';
+}
+
 function setCondListOpen(open) {
   condListOpen = open;
   document.body.classList.toggle('cond-open', open);
@@ -3173,11 +3185,11 @@ function condPositionChoices() {
     .filter(item => item.qty && item.avgPx);
 }
 
-function readCondForm() {
+function readCondForm(action = condForm.action) {
   const choices = condPositionChoices();
-  return { ...condForm, line: $('cond-line').value, timeframe: $('cond-timeframe').value, offsetValue: $('cond-offset').value.trim(),
+  return { ...condForm, action, line: $('cond-line').value, timeframe: $('cond-timeframe').value, offsetValue: $('cond-offset').value.trim(),
     dayBoundary, price: $('cond-price').value.trim(), qty: $('cond-qty').value.trim(), hours: $('cond-hours').value.trim(),
-    note: $('cond-note').value.trim(), position: condForm.action === 'close_position' ? (choices[Number($('cond-position').value)] ?? null) : null };
+    note: $('cond-note').value.trim(), position: action === 'close_position' ? (choices[Number($('cond-position').value)] ?? null) : null };
 }
 
 /** The 「实盘 / 演练」 badges of the 条件单 panel and dialog: what an order created now would be (condCreateMode). */
@@ -3191,13 +3203,17 @@ function paintCondMode() {
     badge.title = mode.note;
   }
   condMessage('cond-dialog-phase', mode.note, mode.live ? 'warn' : '');
+  // The sheet clamps this long note to two lines; hovering it still shows all of it.
+  const phase = $('cond-dialog-phase');
+  if (phase) phase.title = mode.note;
 }
 
 function paintCondDialog() {
   paintCondMode();
   const dlg = $('cond-dialog');
   for (const btn of dlg.querySelectorAll('[data-dir]')) btn.setAttribute('aria-pressed', String(btn.dataset.dir === condForm.direction));
-  for (const btn of dlg.querySelectorAll('[data-act]')) btn.setAttribute('aria-pressed', String(btn.dataset.act === condForm.action));
+  // The action buttons are confirmations, not a picker: only an armed 平指定持仓 stays pressed (its picker is below).
+  for (const btn of dlg.querySelectorAll('[data-act]')) btn.setAttribute('aria-pressed', String(btn.dataset.act === 'close_position' && condForm.action === 'close_position'));
   for (const btn of dlg.querySelectorAll('[data-qm]')) btn.setAttribute('aria-pressed', String(btn.dataset.qm === condForm.qtyMode));
   for (const btn of dlg.querySelectorAll('[data-kind]')) btn.setAttribute('aria-pressed', String(btn.dataset.kind === condForm.kind));
   for (const btn of dlg.querySelectorAll('[data-om]')) btn.setAttribute('aria-pressed', String(btn.dataset.om === condForm.offsetMode));
@@ -3205,15 +3221,25 @@ function paintCondDialog() {
   const indicatorMode = condForm.kind === 'indicator';
   $('cond-price-block').hidden = indicatorMode;
   $('cond-indicator-block').hidden = !indicatorMode;
-  $('cond-offset-row').hidden = condForm.offsetMode === 'touch';
+  // 触碰 has nothing to offset: the unit / value boxes give their room back to the 偏移方式 buttons.
+  const touch = condForm.offsetMode === 'touch';
+  $('cond-offset-unit-field').hidden = touch;
+  $('cond-offset-value-field').hidden = touch;
+  $('cond-offset-row').classList.toggle('touch', touch);
   const support = indicatorSourceCheck({ source, market, symbol });
   $('cond-kind-indicator').disabled = !support.ok;
   $('cond-kind-hint').textContent = support.ok ? '' : support.message;
+  // The sheet hides the small hint lines, so the control itself carries the words as a hover title.
+  $('cond-kind-indicator').title = support.ok ? COND_KIND_TITLE : support.message;
   const isOpen = COND_ACTIONS[condForm.action]?.type === 'open';
   $('cond-qty-field').hidden = !isOpen;
   $('cond-qty').hidden = condForm.qtyMode !== 'fixed';
-  $('cond-qty-hint').textContent = condForm.qtyMode === 'fixed' ? `单笔上限 ${tradeMaxQty} BTC。` : '半量 / 全量：触发那一刻按钱包余额算，不在建单时定。';
+  const qtyHint = condForm.qtyMode === 'fixed' ? `单笔上限 ${tradeMaxQty} BTC。` : '半量 / 全量：触发那一刻按钱包余额算，不在建单时定。';
+  $('cond-qty-hint').textContent = qtyHint;
+  $('cond-qty').title = qtyHint;
   $('cond-position-field').hidden = condForm.action !== 'close_position';
+  // 平指定持仓 is the one action that needs a second, explicit confirmation.
+  $('cond-confirm').hidden = condForm.action !== 'close_position';
 }
 
 function paintCondPositionOptions() {
@@ -3273,13 +3299,13 @@ async function refreshCondPreview() {
     // The preview only runs once the line, timeframe and offset check out locally; the server then answers with its own line value.
     const form = readCondForm();
     const errors = validateCondForm({ ...form, action: 'close_all' }, { maxQty: tradeMaxQty }).errors;
-    if (!form.direction) { condMessage('cond-preview', '先选上穿或下穿，这里再显示线值和触发价。'); return; }
+    if (!form.direction) { condPreviewMessage('先选上穿或下穿，这里再显示线值和触发价。'); return; }
     const problem = errors.line || errors.timeframe || errors.offset;
-    if (problem) { condMessage('cond-preview', problem, 'bad'); return; }
+    if (problem) { condPreviewMessage(problem, 'bad'); return; }
     condition = buildCondCondition(form);
   } else {
     const price = parseCondPrice($('cond-price').value);
-    if (price === null || !condForm.direction) { condMessage('cond-preview', '填好方向和触发价后，这里显示现价和距离。'); return; }
+    if (price === null || !condForm.direction) { condPreviewMessage('填好方向和触发价后，这里显示现价和距离。'); return; }
     condition = buildCondCondition({ direction: condForm.direction, price });
   }
   condPreviewBusy = true;
@@ -3289,10 +3315,10 @@ async function refreshCondPreview() {
     if (generation !== condForm) return; // the dialog was reopened meanwhile
     if (dlg.open) {
       const text = condPreviewText(res);
-      condMessage('cond-preview', indicatorMode && res?.ok !== false ? `${text}。${COND_INDICATOR_NOTE}` : text, res?.ok === false || res?.crossed ? 'bad' : '');
+      condPreviewMessage(indicatorMode && res?.ok !== false ? `${text}。${COND_INDICATOR_NOTE}` : text, res?.ok === false || res?.crossed ? 'bad' : '');
     }
   } catch (error) {
-    if (dlg.open) condMessage('cond-preview', `读取现价失败：${error.message}`, 'bad');
+    if (dlg.open) condPreviewMessage(`读取现价失败：${error.message}`, 'bad');
   } finally {
     condPreviewBusy = false;
   }
@@ -3356,7 +3382,8 @@ function attachCondSheetViewport(dlg) {
   const update = () => {
     if (!isCondSheetOpen()) return;
     const kbBottom = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
-    const maxH = kbBottom > 0 ? Math.max(180, Math.round(vv.height * 0.65)) : Math.round(vv.height * 0.52);
+    // The sheet takes at most ~45% of the screen height (a keyboard leaves less), so the chart above it stays visible.
+    const maxH = kbBottom > 0 ? Math.max(180, Math.round(vv.height * 0.65)) : Math.round(vv.height * 0.45);
     dlg.style.setProperty('--cond-sheet-bottom', `${kbBottom}px`);
     dlg.style.setProperty('--cond-sheet-max-h', `${maxH}px`);
   };
@@ -3430,7 +3457,7 @@ async function openCondDialog(prefill = {}) {
   $('cond-hours').value = String(COND_DEFAULT_HOURS);
   $('cond-note').value = '';
   condMessage('cond-error', '');
-  condMessage('cond-preview', '正在读取现价…');
+  condPreviewMessage('正在读取现价…');
   paintCondMode();
   paintCondPositionOptions();
   paintCondDialog();
@@ -3451,7 +3478,7 @@ async function openCondDialog(prefill = {}) {
   try {
     const res = await post(COND_ENDPOINTS.preview, { condition: { kind: 'price', direction: 'up', price: '1' } });
     if (res?.ok === false) {
-      condMessage('cond-preview', condRefusalText(res), 'bad');
+      condPreviewMessage(condRefusalText(res), 'bad');
     } else if (Number.isFinite(Number(res?.price)) && dlg.open && !$('cond-price').value) {
       $('cond-price').value = (Math.round(Number(res.price) * 10) / 10).toFixed(1);
       condEngine = { ...(condEngine ?? {}), price: Number(res.price) };
@@ -3460,7 +3487,7 @@ async function openCondDialog(prefill = {}) {
       refreshCondPreview();
     }
   } catch (error) {
-    condMessage('cond-preview', `读取现价失败：${error.message}`, 'bad');
+    condPreviewMessage(`读取现价失败：${error.message}`, 'bad');
   }
 }
 
@@ -3482,14 +3509,37 @@ function closeCondDialog({ clearSelection = false } = {}) {
   if (clearSelection || wasModal) clearCondSelectedLine();
 }
 
-async function submitCondOrder() {
-  if (condSubmitBusy) return;
-  const form = readCondForm();
-  const check = validateCondForm(form, { maxQty: tradeMaxQty });
-  if (!check.valid) { condMessage('cond-error', Object.values(check.errors)[0], 'bad'); return; }
+/**
+ * Do what one bottom-bar event means (market-cond.mjs condDialogIntent): switch the action, close, or validate and
+ * create. The dialog closes only once the order exists, so a typo or a server refusal keeps it open with the reason.
+ */
+function condBottomBar(type, action = null) {
+  if (!condForm) return;
+  const intent = condDialogIntent({ type, action }, { action: condForm.action, busy: condSubmitBusy });
+  if (intent.action && intent.action !== condForm.action) { condForm.action = intent.action; paintCondDialog(); }
+  if (intent.close) { closeCondDialog(); return; }
+  if (!intent.submit) return;
+  runCondIntent(intent, {
+    read: readCondForm,
+    validate: form => validateCondForm(form, { maxQty: tradeMaxQty }),
+    create: postCondOrder,
+    showError: text => condMessage('cond-error', text, 'bad'),
+    close: () => closeCondDialog({ clearSelection: true }),
+  }).catch(error => condMessage('cond-error', `创建失败：${error.message}`, 'bad'));
+}
+
+/** While a create request is out every confirming button waits, so one click cannot become two orders. */
+function setCondActionsBusy(busy) {
+  const dlg = $('cond-dialog');
+  if (!dlg) return;
+  for (const btn of dlg.querySelectorAll('[data-act], #cond-confirm')) btn.disabled = busy;
+}
+
+/** POST /cond/create for one validated form. Returns the server's answer ({ok:false} when it refused) and never throws. */
+async function postCondOrder(form) {
+  if (condSubmitBusy) return { ok: false, message: '正在创建…' };
   condSubmitBusy = true;
-  const submit = $('cond-submit');
-  submit.disabled = true;
+  setCondActionsBusy(true);
   condMessage('cond-error', '正在创建…');
   try {
     // One client_id per dialog: a weak-network resend of the same request gets the same order back, not a second one.
@@ -3501,18 +3551,22 @@ async function submitCondOrder() {
     if (res?.ok === false) {
       condForm.clientId = ''; // the request was refused, so a corrected form is a new order
       condMessage('cond-error', condRefusalText(res), 'bad');
-      return;
+      return res;
     }
-    closeCondDialog({ clearSelection: true });
     const forced = mode.live && res?.order?.dry_run !== false ? '（后端实盘总闸关着，已按演练创建）' : '';
     condMessage('cond-notice', `已创建${res?.order?.summary ? `：${res.order.summary}` : ''}${res?.warning ? `（${res.warning}）` : ''}${forced}`, res?.warning || forced ? 'warn' : 'ok');
     if (getComputedStyle($('trade-panel')).position === 'fixed') { setCondTab('list'); if (!condListOpen) setCondListOpen(true); }
-    await loadCondOrders();
+    // The list refresh runs on its own: the caller closes the dialog as soon as the order exists, as before.
+    loadCondOrders();
+    return res;
   } catch (error) {
-    condMessage('cond-error', `创建失败：${error.message}（再点一次会用同一个编号重发，不会建出两张）`, 'bad');
+    // The client id is kept on purpose: retrying after a dropped connection returns that order instead of a new one.
+    const text = `创建失败：${error.message}（再点一次会用同一个编号重发，不会建出两张）`;
+    condMessage('cond-error', text, 'bad');
+    return { ok: false, message: text };
   } finally {
     condSubmitBusy = false;
-    submit.disabled = false;
+    setCondActionsBusy(false);
   }
 }
 
@@ -3734,8 +3788,20 @@ function bindCondPanel() {
   $('cond-new').onclick = () => openCondDialog();
   $('cond-new-2').onclick = () => openCondDialog();
   $('cond-show-closed').onchange = event => { condShowClosed = event.target.checked; loadCondOrders(); };
-  $('cond-cancel-dlg').onclick = () => closeCondDialog();
+  $('cond-cancel-dlg').onclick = () => condBottomBar('cancel');
+  $('cond-confirm').onclick = () => condBottomBar('confirm');
   $('cond-close-dlg')?.addEventListener('click', () => closeCondDialog());
+  // The sheet hides the small hint lines: the control keeps their words as a hover title instead.
+  $('cond-offset').title = $('cond-offset-hint').textContent.trim();
+  // Enter in a field used to submit the whole form, which made a mis-typed price create an order; it now only confirms an
+  // armed 平指定持仓 (the same as [确认创建]). Enter on a button or a select keeps its own meaning.
+  $('cond-form').addEventListener('keydown', event => {
+    if (event.key !== 'Enter') return;
+    const tag = event.target?.tagName;
+    if (tag === 'BUTTON' || tag === 'SELECT') return;
+    event.preventDefault();
+    condBottomBar('enter');
+  });
   dlg.addEventListener('close', () => {
     clearInterval(condPreviewTimer);
     condPreviewTimer = null;
@@ -3784,18 +3850,21 @@ function bindCondPanel() {
     refreshCondPreview();
   });
   dlg.addEventListener('click', event => {
-    const target = event.target.closest('[data-dir],[data-act],[data-qm],[data-kind],[data-om],[data-ou]');
+    // 开多 / 开空 / 全平 create at once; 平指定持仓 only arms its picker and waits for [确认创建].
+    const act = event.target.closest('[data-act]');
+    if (act) { if (!act.disabled) condBottomBar('action', act.dataset.act); return; }
+    const target = event.target.closest('[data-dir],[data-qm],[data-kind],[data-om],[data-ou]');
     if (!target) return;
     if (target.dataset.kind) { condForm.kind = target.dataset.kind; refreshCondPreview(); }
     if (target.dataset.om) { condForm.offsetMode = target.dataset.om; refreshCondPreview(); }
     if (target.dataset.ou) { condForm.offsetUnit = target.dataset.ou; refreshCondPreview(); }
     if (target.dataset.dir) { condForm.direction = target.dataset.dir; condForm.directionPinned = true; refreshCondPreview(); }
-    if (target.dataset.act) condForm.action = target.dataset.act;
     if (target.dataset.qm) condForm.qtyMode = target.dataset.qm;
     paintCondDialog();
     if (isCondSheetOpen() && (target.dataset.kind || target.dataset.om || target.dataset.ou)) syncCondDragPreview();
   });
-  $('cond-form').addEventListener('submit', event => { event.preventDefault(); submitCondOrder(); });
+  // No submit button any more (the bottom bar creates), but a stray implicit submit must never reload the page.
+  $('cond-form').addEventListener('submit', event => event.preventDefault());
 }
 
 // ---- Trade panel (T-73) -----------------------------------------------------

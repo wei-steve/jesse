@@ -2,9 +2,9 @@
 // No DOM, no fetch: tests/review-market-cond.test.mjs runs every function here directly with node.
 // The server (jesse/services/cond_model.py) owns every rule and answers with Chinese messages; the checks here only
 // catch typos before a request goes out, so a rule changed on the server never needs a matching change here to stay safe.
-import { validateTradeQty } from './market-trade.mjs?v=20261124b';
-import { tailBars } from './indicators.mjs?v=20261124b';
-import { validateIndicator } from './settings.mjs?v=20261124b';
+import { validateTradeQty } from './market-trade.mjs?v=20261124c';
+import { tailBars } from './indicators.mjs?v=20261124c';
+import { validateIndicator } from './settings.mjs?v=20261124c';
 
 export const COND_ENDPOINTS = {
   list: '/review/market/cond/list',
@@ -204,6 +204,63 @@ export function condRemaining(expiresMs, now) {
   if (minutes < 1) return '不到 1 分钟后过期';
   if (minutes < 60) return `${minutes} 分后过期`;
   return `${Math.floor(minutes / 60)} 小时 ${minutes % 60} 分后过期`;
+}
+
+/**
+ * What one bottom-bar button of the create dialog means, without touching the DOM.
+ * `event`: {type:'action', action} for 开多 / 开空 / 全平 / 平指定持仓, {type:'confirm'} for [确认创建],
+ * {type:'enter'} for Enter in a field, {type:'cancel'} for [取消]. `state` carries the form's current `action` and
+ * whether a create request is already `busy`.
+ * Returns {action, submit, close}: `submit` = validate the form as `action` and create it. Only 平指定持仓 is not a
+ * confirmation by itself — it arms its position picker and waits for [确认创建]; Enter never creates an order unless
+ * that picker is already armed (it used to submit the whole form by accident).
+ */
+export function condDialogIntent(event, { action = null, busy = false } = {}) {
+  if (event?.type === 'cancel') return { action: null, submit: false, close: true };
+  if (event?.type === 'action') {
+    const spec = COND_ACTIONS[event.action];
+    if (!spec) return { action: null, submit: false, close: false };
+    return { action: event.action, submit: spec.type !== 'close_position' && !busy, close: false };
+  }
+  if (event?.type === 'confirm' || event?.type === 'enter') {
+    const armed = COND_ACTIONS[action]?.type === 'close_position';
+    return { action: armed ? action : null, submit: armed && !busy, close: false };
+  }
+  return { action: null, submit: false, close: false };
+}
+
+/**
+ * Carry out one bottom-bar intent (see condDialogIntent). `hooks`: read(action) -> the dialog's form with that action,
+ * validate(form) -> {valid, errors} (validateCondForm), create(form) -> Promise of the server's answer (an {ok:false}
+ * refuses it), showError(text), close(). The dialog closes only after the order exists, so a typo or a refusal keeps
+ * the panel open with the reason. Returns {created, closed, error}.
+ */
+export async function runCondIntent(intent, { read, validate, create, showError, close } = {}) {
+  if (!intent) return { created: false, closed: false, error: '' };
+  if (intent.close) { close?.(); return { created: false, closed: true, error: '' }; }
+  if (!intent.submit) return { created: false, closed: false, error: '' };
+  const form = read?.(intent.action);
+  const check = validate?.(form) ?? { valid: true, errors: {} };
+  if (!check.valid) {
+    const error = Object.values(check.errors ?? {})[0] ?? '条件单没有填完整';
+    showError?.(error);
+    return { created: false, closed: false, error };
+  }
+  let res;
+  try {
+    res = await create?.(form);
+  } catch (error) {
+    const text = `创建失败：${error?.message ?? error}`;
+    showError?.(text);
+    return { created: false, closed: false, error: text };
+  }
+  if (res?.ok === false) {
+    const error = condRefusalText(res);
+    showError?.(error);
+    return { created: false, closed: false, error };
+  }
+  close?.();
+  return { created: true, closed: true, error: '' };
 }
 
 export const condIsActive = order => order?.status === 'active';
