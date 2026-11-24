@@ -13,7 +13,7 @@
 // fillPriceMode / cycleFillPrices) and the canvas drawing (drawFillPrices) are tested by
 // tests/review-fill-prices.test.mjs with fake data and a fake 2D context; market.mjs owns the buttons, the localStorage
 // key and the primitive's data.
-import { BUY_MARKER_COLOR, SELL_MARKER_COLOR, fillMarkers, fmtFillNumber } from './market-fills.mjs?v=20261124k';
+import { BUY_MARKER_COLOR, SELL_MARKER_COLOR, fillMarkers, fmtFillNumber } from './market-fills.mjs?v=20261124l';
 
 // Per-timeframe modes, `{tf: 'none'|'arrow'|'point'}` (T-62). A `jesse.*` key, so prefs-sync.mjs mirrors it into
 // storage/review-prefs.json like every other setting (T-58). Key name and value shape (a JSON object) stay as they were
