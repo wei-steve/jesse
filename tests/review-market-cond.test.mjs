@@ -128,8 +128,19 @@ test('condStatusTone groups statuses', () => {
   assert.equal(condStatusTone('active'), 'wait');
   assert.equal(condStatusTone('sent'), 'wait');
   assert.equal(condStatusTone('done'), 'ok');
-  for (const status of ['failed', 'unknown', 'missed']) assert.equal(condStatusTone(status), 'bad');
+  for (const status of ['failed', 'needs_check', 'unknown', 'missed']) assert.equal(condStatusTone(status), 'bad');
   for (const status of ['cancelled', 'expired']) assert.equal(condStatusTone(status), 'neutral');
+});
+
+test('a needs_check order is finished and reads as 需人工核对', () => {
+  const view = condOrderView(order({ status: 'needs_check', status_label: '需人工核对' }), { now: 1_000_000_000_000, price: 93000 });
+  assert.equal(view.terminal, true);
+  assert.equal(view.active, false);
+  assert.equal(view.modeLabel, '演练');
+  assert.equal(view.tone, 'bad');
+  assert.equal(view.statusLabel, '需人工核对');
+  assert.equal(view.remaining, '');
+  assert.equal(view.distance, '');
 });
 
 test('sortCondOrders: waiting first by distance, then the rest newest first', () => {
@@ -173,6 +184,16 @@ test('condEventNotice words an event with its order and flags unknown / failure'
   assert.equal(unknown.tone, 'bad');
   assert.match(unknown.text, /请到 Deepcoin 确认/);
   assert.equal(condEventNotice({ status: 'cancelled', text: '' }).tone, '');
+});
+
+test('condEventNotice words a needs_check order and points at Deepcoin once', () => {
+  const fallback = condEventNotice({ status: 'needs_check', text: '持仓已变化' });
+  assert.equal(fallback.tone, 'bad');
+  assert.match(fallback.text, /需人工核对/);
+  assert.match(fallback.text, /持仓已变化。请到 Deepcoin 确认$/);
+  // The engine's own detail already says 「请到 Deepcoin 人工核对」: the pointer is not repeated.
+  const engine = condEventNotice({ status: 'needs_check', text: '下单器报失败（click_timeout），但持仓已变化（新增：多 0.05 BTC（均价 93500.2）），请到 Deepcoin 人工核对，切勿重复下单' });
+  assert.equal(engine.text.match(/Deepcoin/g).length, 1);
 });
 
 test('condEngineNotice reports feed loss, a stopped engine and a damaged store', () => {

@@ -1194,9 +1194,9 @@ def test_brake_off_forces_rehearsal_and_skips_reconcile(h, monkeypatch):
 @pytest.mark.parametrize('receipt,statuses,final', [
     ({'status': 'rejected', 'reason': 'max_positions'}, None, m.FAILED),
     ({'status': 'unknown', 'reason': 'timeout'}, [{'status': 'unknown'}], m.UNKNOWN),
-    ({'status': 'queued'}, [{'status': 'failed', 'detail': 'rejected:qty_over_limit'}], m.FAILED),
 ])
 def test_live_orders_that_do_not_end_done_are_not_reconciled_or_resent(h, receipt, statuses, final):
+    """A pre-send refusal or an unknown outcome stays a plain failure; a receiver-reported failure is H2's check (below)."""
     order_id = started(h, dry_run=False)
     h.signal.receipt = {'configured': True, **receipt}
     if statuses:
@@ -1207,6 +1207,143 @@ def test_live_orders_that_do_not_end_done_are_not_reconciled_or_resent(h, receip
     assert order['status'] == final and 'reconcile' not in order
     assert len(h.signal.sent) == 1
     assert h.position_reads == 1  # the snapshot only
+
+
+# --- a reported failure is checked against the positions (H2) -------------------------------------------------------
+def test_fail_reconcile_check_compares_the_row_picture():
+    rows = lambda items: ce.btc_rows(pos(*items))
+    assert ce.fail_reconcile_check(rows([LONG_OLD]), rows([LONG_OLD])) == ('ok', '失败后核对持仓未变化')
+    assert ce.fail_reconcile_check(rows([LONG_OLD, LONG_NEW]), rows([LONG_OLD, LONG_NEW])) == \
+        ('ok', '失败后核对持仓未变化')
+    added = ce.fail_reconcile_check(rows([LONG_OLD]), rows([LONG_OLD, LONG_NEW]))
+    assert added == ('changed', '新增：多 0.05 BTC（均价 93500.2）')
+    # Two rows of one side are told apart by qty + avg_px, so a split position is counted per row.
+    assert ce.fail_reconcile_check(rows([LONG_OLD, LONG_OLD]), rows([LONG_OLD, LONG_OLD, LONG_NEW])) == \
+        ('changed', '新增：多 0.05 BTC（均价 93500.2）')
+    assert ce.fail_reconcile_check(rows([LONG_NEW, LONG_NEW]), rows([LONG_NEW])) == \
+        ('changed', '减少：多 0.05 BTC（均价 93500.2）')
+    both = ce.fail_reconcile_check(rows([LONG_OLD]), rows([('long', 0.07, '93000')]))
+    assert both[0] == 'changed' and both[1].startswith('新增：') and '；减少：' in both[1]
+    assert ce.fail_reconcile_check(None, rows([])) == ('unavailable', '触发前没读到持仓，无法确认是否已成交')
+    assert ce.fail_reconcile_check(rows([]), None) == ('unavailable', '失败后读不到持仓，无法确认是否已成交')
+
+
+def test_live_open_failed_in_the_receipt_with_a_new_position_needs_a_check(h):
+    order_id = started(h, dry_run=False)
+    h.signal.receipt = {'configured': True, 'status': 'failed', 'reason': 'click_timeout'}
+    # the snapshot, then the single read after the failure: a position of the order's size appeared
+    h.positions = sequence(pos(LONG_OLD), pos(LONG_OLD, ('long', 0.05, '93500.2')))
+    h.price(93500.0)
+    order = h.order(order_id)
+    assert order['status'] == m.NEEDS_CHECK
+    assert order['trigger']['final']['status'] == m.NEEDS_CHECK
+    assert 'click_timeout' in order['status_detail'] and '切勿重复下单' in order['status_detail']
+    assert order['reconcile']['status'] == 'mismatch' and order['reconcile']['reads'] == 1
+    assert '新增' in order['reconcile']['detail'] and '0.05' in order['reconcile']['detail']
+    journal = [e for e in h.store.read_journal() if e.get('id') == order_id and e['event'] == 'reconcile']
+    assert journal[0]['status'] == 'mismatch'
+    assert any(note.startswith('条件单需人工核对') for note in h.notes)
+    # never resent, whatever the price does afterwards
+    assert len(h.signal.sent) == 1
+    for value in (93600.0, 93400.0, 93700.0):
+        h.price(value)
+    assert len(h.signal.sent) == 1 and h.order(order_id)['status'] == m.NEEDS_CHECK
+
+
+def test_live_open_failed_while_tracking_with_a_new_position_needs_a_check(h):
+    order_id = started(h, dry_run=False)
+    h.signal.receipt = {'configured': True, 'status': 'queued'}
+    h.signal.statuses = [{'status': 'queued'}, {'status': 'failed', 'detail': 'rejected:qty_over_limit'}]
+    h.positions = sequence(pos(LONG_OLD), pos(LONG_OLD, ('long', 0.05, '93500.2')))
+    h.price(93500.0)
+    order = h.order(order_id)
+    assert order['status'] == m.NEEDS_CHECK
+    assert '持仓已变化' in order['status_detail']
+    assert order['reconcile']['status'] == 'mismatch' and order['reconcile']['reads'] == 1
+    assert any(note.startswith('条件单需人工核对') for note in h.notes)
+    assert len(h.signal.sent) == 1
+
+
+def test_live_open_failed_with_unchanged_positions_is_a_plain_failure(h):
+    order_id = started(h, dry_run=False)
+    h.signal.receipt = {'configured': True, 'status': 'failed', 'reason': 'click_timeout'}
+    h.positions = pos(LONG_OLD)
+    h.price(93500.0)
+    order = h.order(order_id)
+    assert order['status'] == m.FAILED and order['trigger']['final']['status'] == m.FAILED
+    assert order['status_detail'] == '下单器执行失败：click_timeout'
+    assert order['reconcile'] == {'status': 'ok', 'detail': '失败后核对持仓未变化',
+                                  'at_ms': order['reconcile']['at_ms'], 'reads': 1}
+    journal = [e for e in h.store.read_journal() if e.get('id') == order_id and e['event'] == 'reconcile']
+    assert journal[0]['status'] == 'ok'
+    assert not any('需人工核对' in note for note in h.notes)
+    assert '下单器执行失败' in h.notes[-1] and '实盘' in h.notes[-1]
+    assert len(h.signal.sent) == 1 and h.position_reads == 2  # the snapshot + this one check
+
+
+CLOSE_TARGET = ('long', 0.05, '60196.4')
+
+
+@pytest.mark.parametrize('action,answers', [
+    ({'type': 'close_all'}, (pos(LONG_OLD), pos())),
+    (CLOSE_ONE, (pos(CLOSE_TARGET, LONG_OLD), pos(LONG_OLD))),
+])
+def test_live_close_failed_with_a_reduced_position_needs_a_check(h, action, answers):
+    order_id = started(h, direction='down', action=action, first_price=94000.0, dry_run=False)
+    h.signal.receipt = {'configured': True, 'status': 'failed', 'reason': 'click_timeout'}
+    h.positions = sequence(*answers)
+    h.price(93500.0)
+    order = h.order(order_id)
+    assert order['status'] == m.NEEDS_CHECK
+    assert order['reconcile']['status'] == 'mismatch' and '减少' in order['reconcile']['detail']
+    assert any(note.startswith('条件单需人工核对') for note in h.notes)
+    assert len(h.signal.sent) == 1 and h.position_reads == 2
+
+
+def test_live_open_failed_without_a_snapshot_is_unavailable(h):
+    order_id = started(h, dry_run=False)
+    h.signal.receipt = {'configured': True, 'status': 'failed', 'reason': 'click_timeout'}
+    h.positions = RuntimeError('net')
+    h.price(93500.0)
+    order = h.order(order_id)
+    assert order['trigger']['positions_before'] is None
+    assert order['status'] == m.FAILED
+    assert order['reconcile']['status'] == 'unavailable' and order['reconcile']['reads'] == 0
+    assert '触发前没读到持仓' in order['status_detail']
+    assert ce.RECONCILE_ALERT in h.notes[-1]
+    assert h.position_reads == 1  # the failed snapshot only: no point reading without a "before"
+    assert len(h.signal.sent) == 1
+
+
+def test_live_open_failed_with_positions_unreadable_afterwards_is_unavailable(h):
+    order_id = started(h, dry_run=False)
+    h.signal.receipt = {'configured': True, 'status': 'failed', 'reason': 'click_timeout'}
+    h.positions = sequence(pos(LONG_OLD), RuntimeError('net'), RuntimeError('net'))
+    h.price(93500.0)
+    order = h.order(order_id)
+    assert order['status'] == m.FAILED
+    assert order['reconcile']['status'] == 'unavailable' and order['reconcile']['reads'] == 1
+    assert '失败后读不到持仓' in order['status_detail']
+    assert ce.RECONCILE_ALERT in h.notes[-1]
+    assert len(h.signal.sent) == 1
+
+
+@pytest.mark.parametrize('receipt,statuses', [
+    ({'status': 'failed', 'reason': 'click_timeout'}, None),
+    ({'status': 'queued'}, [{'status': 'failed', 'detail': 'rejected:qty_over_limit'}]),
+])
+def test_a_rehearsal_failure_reads_no_positions_and_records_no_reconcile(h, receipt, statuses):
+    order_id = started(h)  # dry_run: a rehearsal cannot have moved the exchange
+    h.signal.receipt = {'configured': True, **receipt}
+    if statuses:
+        h.signal.statuses = statuses
+    h.price(93500.0)
+    order = h.order(order_id)
+    assert order['status'] == m.FAILED and 'reconcile' not in order
+    assert 'positions_before' not in order['trigger']
+    assert h.position_reads == 0
+    assert not any('需人工核对' in note for note in h.notes)
+    assert len(h.signal.sent) == 1
 
 
 def live_crashed_mid_trigger(h, action=None):

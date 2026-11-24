@@ -21,7 +21,10 @@ Design: `jesse-project/docs/DESIGN-conditional-orders.md` §4.2 (threads), §5 (
 5. **No retries, no copies of the signal path.** Health, sending and status all go through `trade_signal`
    (`get_health` / `send_intent` / `get_status`), so its validation, TTL, position cap, signing and dry-run handling stay
    the only implementation. Any failure ends the order as `failed` with a Chinese reason; it is never resent.
-6. **Reconciliation only reports.** A live order that ends `done` is checked against the Deepcoin positions for up to
+6. **A reported failure is not proof of nothing.** A live order whose receiver said `failed` is read once against the
+   positions: if they moved, the order ends `needs_check` with a voice reminder (the exchange may have filled what the
+   receiver reported as failed, and a second order would double the position). Nothing is ever resent.
+7. **Reconciliation only reports.** A live order that ends `done` is checked against the Deepcoin positions for up to
    `RECONCILE_SECONDS` (design §6 step 9). A mismatch or an unreadable answer adds a `reconcile` note, a journal line, a
    page event and a voice reminder - it never sends, retries or "repairs" anything.
 
@@ -85,7 +88,7 @@ CANDLE_REFRESH_SECONDS = 1.0
 # `done` once its click went through; the exchange's position list can lag that by a moment, hence several reads.
 RECONCILE_SECONDS = 10.0
 RECONCILE_POLL_SECONDS = 1.0
-# The "before" position snapshot of a live open is read right before sending. The intent's TTL is 3 s from the
+# The "before" position snapshot of a live order is read right before sending. The intent's TTL is 3 s from the
 # trigger, so the snapshot may take at most this long; a slower read sends without one (reconcile: unavailable)
 # rather than letting a bookkeeping read make the order itself late.
 RECONCILE_SNAPSHOT_SECONDS = 1.0
@@ -259,6 +262,44 @@ def _rows_text(rows: list) -> str:
     if not rows:
         return '无'
     return '、'.join(f"{SIDE_TEXT[r['side']]} {r['qty']} BTC（均价 {r['avg_px'] or '?'}）" for r in rows)
+
+
+def fail_reconcile_check(before: Optional[list], after: Optional[list]) -> tuple:
+    """`(status, detail)` of the one position read right after the receiver reported a failure: 'ok', 'changed' or
+    'unavailable'.
+
+    Multiset comparison of the whole BTC row picture (side + qty + avg_px, so split positions of one side are told
+    apart): an added row and a removed row are reported separately, because either one means the exchange acted while
+    the receiver claimed failure. Without both snapshots the answer is 'unavailable', never a guess.
+    """
+    if before is None:
+        return 'unavailable', '触发前没读到持仓，无法确认是否已成交'
+    if after is None:
+        return 'unavailable', '失败后读不到持仓，无法确认是否已成交'
+    pool = [_row_key(r) for r in before]
+    added = []
+    for row in after:
+        key = _row_key(row)
+        if key in pool:
+            pool.remove(key)
+        else:
+            added.append(row)
+    left = [_row_key(r) for r in after]
+    removed = []
+    for row in before:
+        key = _row_key(row)
+        if key in left:
+            left.remove(key)
+        else:
+            removed.append(row)
+    if not added and not removed:
+        return 'ok', '失败后核对持仓未变化'
+    parts = []
+    if added:
+        parts.append(f'新增：{_rows_text(added)}')
+    if removed:
+        parts.append(f'减少：{_rows_text(removed)}')
+    return 'changed', '；'.join(parts)
 
 
 def reconcile_check(action: dict, qty, before: Optional[list], after: Optional[list]) -> tuple:
@@ -982,6 +1023,7 @@ class CondEngine:
             self._transition(order_id, cond_model.FAILED, self._now_ms(), detail, trigger=trigger)
             self._safe_notify(f'条件单已触发：{action_text(order)}，{"演练" if dry_run else "实盘"}，未执行：{detail}')
 
+        pre_positions = None  # raw `read_positions` answer kept for a live close_position's "before" picture
         try:
             if action_type == 'open':
                 gap = deviation(trigger['price'], trigger['target'])
@@ -1012,7 +1054,8 @@ class CondEngine:
                     return fail('qty_too_small', REASON_TEXT['qty_too_small'])
             if action_type == 'close_position':
                 try:
-                    exists = position_exists(self._read_positions(), action)
+                    pre_positions = self._read_positions()
+                    exists = position_exists(pre_positions, action)
                 except Exception:
                     exists = None
                 if exists is None:
@@ -1038,10 +1081,13 @@ class CondEngine:
             intent.update({'side': action.get('side'), 'qty': action.get('qty'), 'avg_px': action.get('avg_px')})
         if qty is not None:
             trigger['qty'] = qty
-        if not dry_run and action_type == 'open':
-            # Design §6 step 9 needs the open's "before" picture, taken before the signal goes out. Saved in the
-            # trigger (with the receipt) so a check after a restart can still use it; None = could not be read.
-            trigger['positions_before'] = self._snapshot_positions()
+        if not dry_run:
+            # Design §6 step 9 needs the "before" picture, taken before the signal goes out, and a reported failure is
+            # compared against it. Saved in the trigger (with the receipt) so a check after a restart can still use it;
+            # None = could not be read. A close_position reuses the pre-send "is that row still open" answer (the same
+            # request, a moment earlier) instead of paying for a second read.
+            trigger['positions_before'] = (btc_rows(pre_positions) if action_type == 'close_position'
+                                           else self._snapshot_positions())
 
         sent_at = self._now_ms()
         try:
@@ -1062,7 +1108,10 @@ class CondEngine:
             return fail(reason or 'rejected', f'下单器拒绝：{reason or "未说明原因"}')
         if status in RECEIVER_FINAL:
             final = RECEIVER_FINAL[status]
-            detail = '下单器已完成' if final == cond_model.DONE else f'下单器执行失败：{reason or status}'
+            if final == cond_model.FAILED:
+                # The receiver says it failed, but a live order may already have moved the exchange: check, never resend.
+                return self._finalize_receiver_failure(order_id, order, trigger, reason or status, from_dispatch=True)
+            detail = '下单器已完成'
             trigger['final'] = {'status': final, 'detail': detail}
             updated = self._transition(order_id, final, self._now_ms(), detail, trigger=trigger)
             self._safe_notify(f'条件单已触发：{action_text(order)}，{mode}，{detail}')
@@ -1103,8 +1152,11 @@ class CondEngine:
             trigger = dict(order.get('trigger') or {})
             if status in RECEIVER_FINAL:
                 final = RECEIVER_FINAL[status]
-                text = (f'下单器已完成{"：" + detail if detail else ""}' if final == cond_model.DONE
-                        else f'下单器执行失败：{detail or status}')
+                if final == cond_model.FAILED:
+                    # Same check as in `_dispatch`: a failure reported later may still have filled at the exchange.
+                    return self._finalize_receiver_failure(order_id, order, trigger, detail or status,
+                                                           from_dispatch=False)
+                text = f'下单器已完成{"：" + detail if detail else ""}'
                 trigger['final'] = {'status': final, 'detail': detail or status}
                 updated = self._transition(order_id, final, self._now_ms(), text, trigger=trigger)
                 if updated is not None and final == cond_model.DONE and self._is_live(updated):
@@ -1133,9 +1185,10 @@ class CondEngine:
         return order.get('dry_run', True) is False and LIVE_ALLOWED
 
     def _snapshot_positions(self) -> Optional[list]:
-        """BTC rows right before a live open is sent, or None. Bounded by RECONCILE_SNAPSHOT_SECONDS in threaded mode
-        (a read still running after that is abandoned and its late answer never used). `read_positions(fresh=True)`
-        keeps its answer for 1 s, so `send_intent`'s own max_positions check reuses this read instead of a second one."""
+        """BTC rows right before a live order is sent (and once right after a live failure), or None. Bounded by
+        RECONCILE_SNAPSHOT_SECONDS in threaded mode (a read still running after that is abandoned and its late answer
+        never used). `read_positions(fresh=True)` keeps its answer for 1 s, so `send_intent`'s own max_positions check
+        reuses this read instead of a second one."""
         box = {}
 
         def read():
@@ -1153,6 +1206,64 @@ class CondEngine:
             if thread.is_alive():
                 return None
         return btc_rows(box.get('answer'))
+
+    def _finalize_receiver_failure(self, order_id: str, order: dict, trigger: dict, raw_detail: str,
+                                   from_dispatch: bool) -> None:
+        """End an order the receiver reported as failed, first checking a live order's positions once (H2).
+
+        A receiver can report a failure after the click went through. Reading the positions once (no polling: the
+        intent may still be running, so a changed picture is what matters, not a predicted one) tells the two cases
+        apart: changed -> `needs_check` with a voice reminder, unchanged -> `failed`, unreadable -> `failed` with the
+        alert. Whatever comes out, the signal is never sent again - a second order on top of a filled one is exactly
+        the risk this check exists for.
+        """
+        is_live = trigger.get('dry_run') is False if 'dry_run' in trigger else self._is_live(order)
+        if not is_live:
+            # A rehearsal cannot have moved the exchange: the original failure path, unchanged.
+            detail = f'下单器执行失败：{raw_detail}'
+            trigger['final'] = {'status': cond_model.FAILED, 'detail': detail}
+            self._transition(order_id, cond_model.FAILED, self._now_ms(), detail, trigger=trigger)
+            if from_dispatch:
+                self._safe_notify(f'条件单已触发：{action_text(order)}，演练，{detail}')
+            return
+
+        before = trigger.get('positions_before')
+        reads = 0
+        after = None
+        if before is not None:
+            # One read, and only when there is a "before" to compare it with; a missing snapshot skips the read.
+            reads = 1
+            after = self._snapshot_positions()
+        check_status, check_detail = fail_reconcile_check(before, after)
+        now_ms = self._now_ms()
+        record = {'status': 'mismatch' if check_status == 'changed' else check_status,
+                  'detail': check_detail, 'at_ms': now_ms, 'reads': reads}
+
+        if check_status == 'changed':
+            detail = (f'下单器报失败（{raw_detail}），但持仓已变化（{check_detail}），请到 Deepcoin 人工核对，'
+                      f'切勿重复下单')
+            trigger['final'] = {'status': cond_model.NEEDS_CHECK, 'detail': detail}
+            self._transition(order_id, cond_model.NEEDS_CHECK, now_ms, detail, trigger=trigger, reconcile=record)
+            self.store.journal('reconcile', now_ms, id=order_id, status='mismatch', detail=check_detail)
+            jh.debug(f'条件单 {order_id}：{detail}')
+            self._safe_notify(f'条件单需人工核对：{action_text(order)}，下单器报失败但持仓已变化（{check_detail}），'
+                              f'请立刻到 Deepcoin 确认')
+            return
+
+        if check_status == 'ok':
+            detail = f'下单器执行失败：{raw_detail}'
+            trigger['final'] = {'status': cond_model.FAILED, 'detail': detail}
+            self._transition(order_id, cond_model.FAILED, now_ms, detail, trigger=trigger, reconcile=record)
+            self.store.journal('reconcile', now_ms, id=order_id, status='ok', detail=check_detail)
+            if from_dispatch:
+                self._safe_notify(f'条件单已触发：{action_text(order)}，实盘，{detail}')
+            return
+
+        detail = f'下单器执行失败：{raw_detail}（{check_detail}）'
+        trigger['final'] = {'status': cond_model.FAILED, 'detail': detail}
+        self._transition(order_id, cond_model.FAILED, now_ms, detail, trigger=trigger, reconcile=record)
+        self.store.journal('reconcile', now_ms, id=order_id, status='unavailable', detail=check_detail)
+        self._safe_notify(f'{RECONCILE_ALERT}：{action_text(order)}，下单器报失败且{check_detail}')
 
     def reconcile(self, order_id: str) -> None:
         try:

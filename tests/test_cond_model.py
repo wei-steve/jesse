@@ -279,11 +279,15 @@ def test_state_machine_edges():
     assert trig['status'] == 'triggering' and trig['updated_ms'] == NOW + 1 and order['status'] == 'active'
     assert m.transition(trig, 'sent', NOW + 2)['status'] == 'sent'
     assert m.transition(trig, 'unknown', NOW + 2)['status'] == 'unknown'  # crash recovery
-    for terminal in ('done', 'failed', 'unknown', 'cancelled', 'expired', 'missed'):
+    assert m.transition(trig, 'needs_check', NOW + 2)['status'] == 'needs_check'  # a reported failure that filled
+    assert m.transition(m.transition(trig, 'sent', NOW + 2), 'needs_check', NOW + 3)['status'] == 'needs_check'
+    assert m.NEEDS_CHECK in m.TERMINAL_STATUSES and m.STATUS_LABELS[m.NEEDS_CHECK] == '需人工核对'
+    for terminal in ('done', 'failed', 'needs_check', 'unknown', 'cancelled', 'expired', 'missed'):
         assert m.is_terminal(terminal)
         for target in m.STATUS_LABELS:
             assert not m.can_transition(terminal, target)  # no re-enable
     assert not m.can_transition('active', 'sent') and not m.can_transition('active', 'done')
+    assert not m.can_transition('active', 'needs_check')
     assert not m.can_transition('sent', 'triggering') and not m.can_transition('triggering', 'cancelled')
     with pytest.raises(ValueError):
         m.transition(order, 'done', NOW)

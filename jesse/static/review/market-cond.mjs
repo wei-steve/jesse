@@ -2,9 +2,9 @@
 // No DOM, no fetch: tests/review-market-cond.test.mjs runs every function here directly with node.
 // The server (jesse/services/cond_model.py) owns every rule and answers with Chinese messages; the checks here only
 // catch typos before a request goes out, so a rule changed on the server never needs a matching change here to stay safe.
-import { validateTradeQty } from './market-trade.mjs?v=20261124l';
-import { tailBars } from './indicators.mjs?v=20261124l';
-import { validateIndicator } from './settings.mjs?v=20261124l';
+import { validateTradeQty } from './market-trade.mjs?v=20261124m';
+import { tailBars } from './indicators.mjs?v=20261124m';
+import { validateIndicator } from './settings.mjs?v=20261124m';
 
 export const COND_ENDPOINTS = {
   list: '/review/market/cond/list',
@@ -82,8 +82,8 @@ const REASON_FALLBACKS = {
   not_configured: '条件单还没有配置',
 };
 
-const TERMINAL = new Set(['done', 'failed', 'unknown', 'cancelled', 'expired', 'missed']);
-const BAD = new Set(['failed', 'unknown', 'missed']);
+const TERMINAL = new Set(['done', 'failed', 'needs_check', 'unknown', 'cancelled', 'expired', 'missed']);
+const BAD = new Set(['failed', 'needs_check', 'unknown', 'missed']);
 
 /** Where an order triggers: a price order's price, an indicator order's latest line target (NaN while paused / unknown). */
 const condTargetOf = order => Number(order?.condition?.kind === 'indicator' ? order?.runtime?.target : order?.condition?.price);
@@ -267,7 +267,7 @@ export const condIsActive = order => order?.status === 'active';
 export const condIsOpen = order => order?.status === 'active' || order?.status === 'triggering' || order?.status === 'sent';
 export const condModeLabel = order => (order?.dry_run === false ? '实盘' : '演练');
 
-/** Badge colour class for a status: ok (done), bad (failed / unknown / missed), wait (waiting), neutral (the rest). */
+/** Badge colour class for a status: ok (done), bad (failed / needs_check / unknown / missed), wait (waiting), neutral (the rest). */
 export function condStatusTone(status) {
   if (status === 'active' || status === 'triggering' || status === 'sent') return 'wait';
   if (status === 'done') return 'ok';
@@ -443,11 +443,14 @@ export function condEventNotice(event, order = null) {
     return { text: `条件单${what}：${roundCondPrices(String(event?.text ?? '').trim())}`, tone: event.reconcile === 'ok' ? 'ok' : 'warn' };
   }
   const status = event?.status ?? order?.status;
-  const label = order?.status_label || { triggering: '触发中', sent: '已发出', done: '已完成', failed: '失败', unknown: '状态未知',
-    cancelled: '已撤销', expired: '已过期', missed: '已错过' }[status] || status || '';
+  const label = order?.status_label || { triggering: '触发中', sent: '已发出', done: '已完成', failed: '失败', needs_check: '需人工核对',
+    unknown: '状态未知', cancelled: '已撤销', expired: '已过期', missed: '已错过' }[status] || status || '';
   const what = order ? `（${order.summary || describeCondOrder(order)}）` : '';
   const detail = roundCondPrices(String(event?.text ?? '').trim());
-  const text = `条件单${what}：${label}${detail ? `，${detail}` : ''}${status === 'unknown' ? '。请到 Deepcoin 确认' : ''}`;
+  // A `needs_check` reminder usually says 「请到 Deepcoin 人工核对」 already; only add the pointer when it does not.
+  const confirm = status === 'unknown' || (status === 'needs_check' && !detail.includes('Deepcoin'))
+    ? '。请到 Deepcoin 确认' : '';
+  const text = `条件单${what}：${label}${detail ? `，${detail}` : ''}${confirm}`;
   return { text, tone: condStatusTone(status) === 'neutral' ? '' : condStatusTone(status) };
 }
 

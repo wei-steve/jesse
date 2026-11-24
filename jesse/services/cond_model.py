@@ -51,18 +51,21 @@ TRIGGERING = 'triggering'
 SENT = 'sent'
 DONE = 'done'
 FAILED = 'failed'
+# The receiver said it failed, but the positions moved: only the owner can tell whether it filled (H2). Terminal - the
+# engine never sends, retries or repairs such an order.
+NEEDS_CHECK = 'needs_check'
 UNKNOWN = 'unknown'
 CANCELLED = 'cancelled'
 EXPIRED = 'expired'
 MISSED = 'missed'
 
-TERMINAL_STATUSES = frozenset({DONE, FAILED, UNKNOWN, CANCELLED, EXPIRED, MISSED})
+TERMINAL_STATUSES = frozenset({DONE, FAILED, NEEDS_CHECK, UNKNOWN, CANCELLED, EXPIRED, MISSED})
 # `triggering` may jump straight to done/unknown: after a crash the restart only queries `/signal/status` and records
 # whatever it finds, it never passes through `sent`. Terminal states have no outgoing edge, so there is no "re-enable".
 TRANSITIONS = {
     ACTIVE: frozenset({TRIGGERING, CANCELLED, EXPIRED, MISSED}),
-    TRIGGERING: frozenset({SENT, DONE, FAILED, UNKNOWN}),
-    SENT: frozenset({DONE, FAILED, UNKNOWN}),
+    TRIGGERING: frozenset({SENT, DONE, FAILED, NEEDS_CHECK, UNKNOWN}),
+    SENT: frozenset({DONE, FAILED, NEEDS_CHECK, UNKNOWN}),
 }
 
 STATUS_LABELS = {
@@ -71,6 +74,7 @@ STATUS_LABELS = {
     SENT: '已发出',
     DONE: '已完成',
     FAILED: '失败',
+    NEEDS_CHECK: '需人工核对',
     UNKNOWN: '状态未知',
     CANCELLED: '已撤销',
     EXPIRED: '已过期',
