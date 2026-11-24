@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   COND_ENDPOINTS, buildCondCreateBody, condDirectionFor, condEngineNotice, condEventNotice, condOrderView,
-  condPreviewText, condRefusalText, condRemaining, condStatusTone, countActiveCondOrders, describeCondOrder,
-  mergeCondEvents, parseCondPrice, sortCondOrders, stepCondPrice, validateCondForm,
+  condPrefillFromOrder, condPrefillFromPosition, condPreviewText, condRefusalText, condRemaining, condStatusTone,
+  countActiveCondOrders, describeCondOrder, mergeCondEvents, parseCondPrice, sortCondOrders, stepCondPrice, validateCondForm,
 } from '../jesse/static/review/market-cond.mjs?v=20261121u';
 
 const form = (over = {}) => ({ direction: 'up', price: '93500.5', action: 'long', qtyMode: 'fixed', qty: '0.05', hours: 24, note: '', position: null, ...over });
@@ -215,4 +215,91 @@ test('condPreviewText shows distance, the crossed warning and refusals', () => {
   assert.match(condPreviewText({ ok: true, price: 93000, distance: 5, distance_pct: 0.01, crossed: true }), /已越过/);
   assert.equal(condPreviewText({ ok: false, reason: 'feed_down', message: '行情中断，暂时拿不到现价' }), '行情中断，暂时拿不到现价');
   assert.equal(condPreviewText(null), '');
+});
+
+// ---- 复制为新单 / 条件平: the prefill objects openCondDialog takes (T-h4b) ----
+const HOUR = 3600000;
+const copyOrder = (over = {}) => ({
+  id: 'copy-order01', status: 'active', created_ms: 1_000 * HOUR, expires_ms: 1_025 * HOUR, note: '',
+  condition: { kind: 'price', direction: 'up', price: '93500.5' },
+  action: { type: 'open', side: 'long', qty_mode: 'fixed', qty: '0.05' },
+  ...over,
+});
+
+test('condPrefillFromOrder copies a fixed-price open long', () => {
+  assert.deepEqual(condPrefillFromOrder(copyOrder()), {
+    kind: 'price', direction: 'up', price: '93500.5', action: 'long', qtyMode: 'fixed', qty: '0.05', hours: 25, note: '',
+  });
+  // Half / full sizes carry no qty of their own; the dialog keeps the mode and falls back to the page's 数量 box.
+  const half = condPrefillFromOrder(copyOrder({ action: { type: 'open', side: 'short', qty_mode: 'half', qty: null } }));
+  assert.equal(half.action, 'short');
+  assert.equal(half.qtyMode, 'half');
+  assert.equal(half.qty, '');
+});
+
+test('condPrefillFromOrder copies an indicator line with its offset and timeframe', () => {
+  const prefill = condPrefillFromOrder(copyOrder({
+    note: ' 跌破就反向 ',
+    condition: { kind: 'indicator', direction: 'down', timeframe: '15m', indicator: { type: 'BOLL', period: 20, deviation: 2, band: 'upper' },
+      offset: { mode: 'below', unit: 'pct', value: '0.35' } },
+    action: { type: 'open', side: 'short', qty_mode: 'fixed', qty: '0.01' },
+  }));
+  assert.deepEqual(prefill, {
+    kind: 'indicator', direction: 'down', line: 'BOLL:20:2:upper', timeframe: '15m', offsetMode: 'below', offsetUnit: 'pct',
+    offsetValue: '0.35', action: 'short', qtyMode: 'fixed', qty: '0.01', hours: 25, note: ' 跌破就反向 ',
+  });
+  // An absolute gap and a 触碰 order without an offset still prefill the three offset fields.
+  const abs = condPrefillFromOrder(copyOrder({ condition: { kind: 'indicator', direction: 'up', timeframe: '1h', indicator: { type: 'MA', period: 200 },
+    offset: { mode: 'above', unit: 'abs', value: '120.5' } } }));
+  assert.equal(abs.line, 'MA:200');
+  assert.equal(abs.offsetUnit, 'abs');
+  assert.equal(abs.offsetValue, '120.5');
+  const touch = condPrefillFromOrder(copyOrder({ condition: { kind: 'indicator', direction: 'up', timeframe: '4h', indicator: { type: 'EMA', period: 50 } } }));
+  assert.equal(touch.offsetMode, 'touch');
+  assert.equal(touch.offsetUnit, 'pct');
+  assert.equal(touch.offsetValue, '');
+});
+
+test('condPrefillFromOrder copies 全平 and 平指定持仓 without inventing a quantity', () => {
+  const all = condPrefillFromOrder(copyOrder({ action: { type: 'close_all' } }));
+  assert.equal(all.action, 'close_all');
+  assert.equal('qtyMode' in all, false);
+  assert.equal('position' in all, false);
+  const one = condPrefillFromOrder(copyOrder({ action: { type: 'close_position', side: 'long', qty: '0.05', avg_px: '60196.4' } }));
+  assert.equal(one.action, 'close_position');
+  assert.deepEqual(one.position, { side: 'long', qty: '0.05', avgPx: '60196.4' });
+  assert.equal('qty' in one, false);
+});
+
+test('condPrefillFromOrder back-calculates the 有效期 and drops a span the form would refuse', () => {
+  assert.equal(condPrefillFromOrder(copyOrder({ created_ms: 10 * HOUR, expires_ms: 82 * HOUR })).hours, 72);
+  // Rounded to whole hours, and only 1..72 h survives: a 30 h order keeps 30, a 90 h or 0.4 h one keeps nothing.
+  assert.equal(condPrefillFromOrder(copyOrder({ created_ms: 0, expires_ms: 30 * HOUR + 20 * 60000 })).hours, 30);
+  assert.equal('hours' in condPrefillFromOrder(copyOrder({ created_ms: 0, expires_ms: 90 * HOUR })), false);
+  assert.equal('hours' in condPrefillFromOrder(copyOrder({ created_ms: 0, expires_ms: 0.4 * HOUR })), false);
+  assert.equal('hours' in condPrefillFromOrder(copyOrder({ created_ms: undefined, expires_ms: undefined })), false);
+  assert.equal('hours' in condPrefillFromOrder(copyOrder({ created_ms: 0, expires_ms: 'soon' })), false);
+});
+
+test('condPrefillFromOrder survives a half-filled order without throwing', () => {
+  // Nothing to copy but the kind: the dialog then keeps its own defaults (blank price, its own 数量 / 有效期).
+  const blank = { kind: 'price', direction: undefined, price: undefined, note: '' };
+  assert.deepEqual(condPrefillFromOrder(null), blank);
+  assert.deepEqual(condPrefillFromOrder({}), blank);
+  assert.deepEqual(condPrefillFromOrder({ condition: null, action: null }), blank);
+});
+
+test('condPrefillFromPosition targets one Deepcoin BTC perpetual position only', () => {
+  // from the row
+  const btc = { inst_id: 'BTC-USDT-SWAP', side: 'long', qty: '0.05', avg_px_str: '60196.4', avg_px: 60196.43 };
+  assert.deepEqual(condPrefillFromPosition(btc), {
+    kind: 'price', action: 'close_position', position: { side: 'long', qty: '0.05', avgPx: '60196.4' },
+  });
+  // avg_px_str missing: the number is used, as a string, because the form compares text.
+  assert.deepEqual(condPrefillFromPosition({ inst_id: 'BTC-USDT-SWAP', side: 'short', qty: 0.01, avg_px: 61234.5 }).position,
+    { side: 'short', qty: '0.01', avgPx: '61234.5' });
+  // Another coin, another market, or nothing at all: no button is drawn for those rows.
+  assert.equal(condPrefillFromPosition({ inst_id: 'ETH-USDT-SWAP', side: 'long', qty: '1.5', avg_px_str: '3000.1' }), null);
+  assert.equal(condPrefillFromPosition({ inst_id: 'BTC-USDT', side: 'long', qty: '0.05', avg_px_str: '60196.4' }), null);
+  assert.equal(condPrefillFromPosition(null), null);
 });

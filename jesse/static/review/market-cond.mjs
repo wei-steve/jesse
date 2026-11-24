@@ -2,9 +2,9 @@
 // No DOM, no fetch: tests/review-market-cond.test.mjs runs every function here directly with node.
 // The server (jesse/services/cond_model.py) owns every rule and answers with Chinese messages; the checks here only
 // catch typos before a request goes out, so a rule changed on the server never needs a matching change here to stay safe.
-import { validateTradeQty } from './market-trade.mjs?v=20261124m';
-import { tailBars } from './indicators.mjs?v=20261124m';
-import { validateIndicator } from './settings.mjs?v=20261124m';
+import { validateTradeQty } from './market-trade.mjs?v=20261124n';
+import { tailBars } from './indicators.mjs?v=20261124n';
+import { validateIndicator } from './settings.mjs?v=20261124n';
 
 export const COND_ENDPOINTS = {
   list: '/review/market/cond/list',
@@ -1089,5 +1089,61 @@ export function createLineDrag({ panel, host, canArm, getTarget, getLivePrice, o
       } catch { finish(false); return false; }
       return true;
     },
+  };
+}
+
+// ---- Phase 4: prefill an order from an old one (「复制」) or from a position (「条件平」) ---------------------------
+/**
+ * The `openCondDialog` prefill of an existing order, so 复制 can re-place it with a few edits: the same kind (fixed price
+ * or indicator line), the same direction / offset / action, and how long it was meant to live. Nothing is submitted here;
+ * the dialog only fills its fields and the owner still has to confirm.
+ */
+export function condPrefillFromOrder(order) {
+  const condition = order?.condition ?? {};
+  const action = order?.action ?? {};
+  const indicator = condition.kind === 'indicator';
+  const prefill = { kind: indicator ? 'indicator' : 'price', direction: condition.direction, note: order?.note ?? '' };
+  if (indicator) {
+    // `line` must be the id indicatorLineChoices hands out, or the dialog would fall back to the first line on the page.
+    prefill.line = condIndicatorLineId(condition.indicator);
+    prefill.timeframe = condition.timeframe;
+    prefill.offsetMode = condition.offset?.mode ?? 'touch';
+    prefill.offsetUnit = condition.offset?.unit ?? 'pct';
+    prefill.offsetValue = condition.offset?.value ?? '';
+  } else {
+    prefill.price = condition.price;
+  }
+  if (action.type === 'open') {
+    prefill.action = action.side === 'short' ? 'short' : 'long';
+    prefill.qtyMode = action.qty_mode ?? 'fixed';
+    prefill.qty = action.qty ?? '';
+  } else if (action.type === 'close_position') {
+    prefill.action = 'close_position';
+    prefill.position = { side: action.side, qty: action.qty, avgPx: action.avg_px };
+  } else if (action.type === 'close_all') {
+    prefill.action = 'close_all';
+  }
+  // 有效期: the form only takes whole hours in COND_MIN_HOURS..COND_MAX_HOURS, so a stored span outside that range is dropped
+  // (the dialog then keeps its own default) instead of handing the form a value validateCondForm would refuse.
+  const created = Number(order?.created_ms);
+  const expires = Number(order?.expires_ms);
+  if (Number.isFinite(created) && Number.isFinite(expires)) {
+    const hours = Math.round((expires - created) / 3600000);
+    if (hours >= COND_MIN_HOURS && hours <= COND_MAX_HOURS) prefill.hours = hours;
+  }
+  return prefill;
+}
+
+/**
+ * The `openCondDialog` prefill for a position row's 条件平 button: 平指定持仓 with that exact position. Only Deepcoin's
+ * BTC perpetual can be a conditional order's target (the backend rebuilds it from that chart), so every other row gets
+ * null and the button is not drawn at all.
+ */
+export function condPrefillFromPosition(row) {
+  if (!row || row.inst_id !== COND_INDICATOR_SYMBOL) return null;
+  return {
+    kind: 'price',
+    action: 'close_position',
+    position: { side: row.side, qty: String(row.qty ?? ''), avgPx: String(row.avg_px_str ?? row.avg_px ?? '') },
   };
 }

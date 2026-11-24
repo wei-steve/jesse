@@ -7,51 +7,51 @@
 // yields have no push at all: CNBC's one-minute series and its quote are polled every 15 seconds.
 // The chart behaviour (range linking, price zoom, snapshots) and the overlays (the review page's display settings)
 // are reused from the review/finder modules instead of being reimplemented.
-import { t as createChart } from './lightweight-charts.mjs?v=20261124m';
-import { linkTimeRanges } from './data.mjs?v=20261124m';
-import { enablePriceZoom } from './pricezoom.mjs?v=20261124m';
-import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261124m';
-import { calculateIndicator, formingTail } from './indicators.mjs?v=20261124m';
-import { mountIndicatorEditor } from './controls.mjs?v=20261124m';
-import { legendItems } from './market-legend.mjs?v=20261124m';
+import { t as createChart } from './lightweight-charts.mjs?v=20261124n';
+import { linkTimeRanges } from './data.mjs?v=20261124n';
+import { enablePriceZoom } from './pricezoom.mjs?v=20261124n';
+import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261124n';
+import { calculateIndicator, formingTail } from './indicators.mjs?v=20261124n';
+import { mountIndicatorEditor } from './controls.mjs?v=20261124n';
+import { legendItems } from './market-legend.mjs?v=20261124n';
 import { klineStreamUrl, streamUrl, openTicker, openKlines, openMessages, okxCandleChannels, openOkxKlines,
-  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261124m';
-import { addSnapshotButton, addMaximizeButton, captureCard, openAnnotator, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261124m';
-import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261124m';
+  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261124n';
+import { addSnapshotButton, addMaximizeButton, captureCard, openAnnotator, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261124n';
+import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261124n';
 import { BINANCE_SOURCE, DAY_BOUNDARY_KEY, DAY_BOUNDARY_UTC8, DEEPCOIN_SOURCE, MARKETS, MARKET_SOURCES, OKX_SOURCE,
   YIELD_SOURCE, YIELD_INSTRUMENTS, DEFAULT_YIELD_SYMBOL, YIELD_POLL_RANGE, aggregateCandles, barOpen, candleRequest,
   cnbcSymbolOf, dayOffsetSeconds, exchangeOf, instrumentName, isYieldSource, marketLabel, marketsOf, mergeYieldBars,
   mergeYieldDailyClose, normalizeDayBoundary, normalizeMarket, normalizeYieldSymbol, parseCnbcBars, parseCnbcQuote,
   parseMarketCandles, restoreDayBoundary, restoreSource, sessionIndicator, sessionTail, signedPoints, sourceLabel,
-  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261124m';
+  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261124n';
 import { BINANCE_FAPI_MAX_LIMIT, BREAKOUT_DAYS, MARKET_KEYS, MARKET_TIMEFRAMES, MAX_BARS, MAX_WATCHLIST, PRODUCT_PAGE, PROXY_CANDLES,
   PROXY_TICKERS, aggregateAnswer, addToWatchlist, breakoutStatus, cnbcChartUrl, cnbcQuoteUrl, closedCorrection, defaultSymbolFor, endTimeBefore,
   filterProducts, hoverTimeInWhitespace, isBreakoutWatched, klinesUrlFor, linkedBarTime, mergeCandles, miniTickerStreamUrl, minutesOf, nextTheme, pageSizeOf, parseKlines,
   parseMiniTicker, parseOkxCandles, proxyTickerRows, removeFromWatchlist, moveWatchItem, orderTimeframes,
   resolveTheme, restoreAsideCollapsed, restoreAsideTab, restoreListMarket, restoreSelection, restoreTheme,
   restoreTimeframes, restoreWatchlist, sameWatchItem, shiftLogical, synthesizeBeijingDailyFrom8h, tickerRows,
-  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261124m';
+  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261124n';
 // Candle notes (double-click a bar): the same box, key, 「注」 markers and stored file as the factor finder; the shared
 // module is why a note written on one page shows up on the other.
 import { barLabel, barsFor, createBarNoteBox, createBookPicker, barNoteBody, barNoteKey, barNoteOf, filterNoteRows,
   noteDigest, noteIdentity, noteMarkers, noteRowsFrom, noteSummary, noteTimeText, noteWhere, rememberNote, snapshotOf
-  } from './bar-notes.mjs?v=20261124m';
+  } from './bar-notes.mjs?v=20261124n';
 // The open 备注本 (`storage/labels/<book>.jsonl`): the same notebook as the factor finder, kept in one localStorage key.
-import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261124m';
+import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261124n';
 // The owner's own Deepcoin fills (T-59): 「我的成交」 marks his 开多 / 平多 / 开空 / 平空 on the candles of any crypto
 // source. The instrument mapping, the per-candle buckets, the markers and their line under the chart are pure functions
 // in market-fills.mjs; this page owns the request and the polling.
 import { FILLS_ENDPOINT, FILLS_KEY, FILLS_NOT_CONFIGURED, FILLS_POLL_MS, FILLS_WAIT_ENDPOINT, applyFillsWait,
   bucketFills, configuredOf, fillGroupsText, fillLabelsFit, fillsHave, fillsProgressText, fillsRequest, fillsStatusLine,
   fillsStreamText, fillsWaitBackoff, fillsWaitBody, mergeFillRows, mergeMarkers, parseFills }
-  from './market-fills.mjs?v=20261124m';
+  from './market-fills.mjs?v=20261124n';
 // The 价位 marks (T-62): one small triangle / circle per order at its own average price, drawn as a series primitive so
 // a mark sits on the price instead of under the candle. Each timeframe keeps one of three states (2026-11-17): 无 (clean
 // candles), 箭头 (only the fill arrows) or 点位 (only the price marks; 1h / 4h / 1D start on the arrows).
 import { FILL_PRICES_KEY, FILL_PRICE_MODE_LABELS, FillPricesPrimitive, cycleFillPrices, fillArrowMarkers, fillPriceMarksOn,
-  fillPriceMode, nextFillPriceMode, orderMarks, orderMarksText, readFillPrices } from './fill-prices.mjs?v=20261124m';
+  fillPriceMode, nextFillPriceMode, orderMarks, orderMarksText, readFillPrices } from './fill-prices.mjs?v=20261124n';
 // Current-candle close countdown (T-64): sits on the price axis right below the 「实时」 label.
-import { CountdownPrimitive } from './bar-countdown.mjs?v=20261124m';
+import { CountdownPrimitive } from './bar-countdown.mjs?v=20261124n';
 // Deepcoin swap positions panel (T-70, T-72): live floating PnL in the bottom-left of the sidebar.
 import {
   PNL_MODE_KEY, readPnlMode, formatSignedPrice, POSITIONS_ENDPOINT, POSITIONS_POLL_MS, POSITIONS_TICKER_MS, aggregatePositions, createFillRefreshCoalescer, formatPositionsUpdatedText,
@@ -59,17 +59,18 @@ import {
   formatQty, formatSignedPct, formatSignedUsdt, mergeDeepcoinSubscriptionSymbols, positionBase,
   positionsNeedingTickerFallback, summarizePositions, newestPosition, closeNewestConfirmText, closeNewestReason,
   POSITIONS_WAIT_ENDPOINT, isNewerPositions, positionsWaitBackoff, positionsWaitBody, readPositionsWait,
-} from './market-positions.mjs?v=20261124m';
+} from './market-positions.mjs?v=20261124n';
 // Trade signal panel (T-73): right-column card below positions; relays intents via Jesse backend.
 import {
   TRADE_CLOCK_SYNC_MS, TRADE_DEBOUNCE_MS, TRADE_DEFAULT_MAX_QTY, TRADE_DEFAULT_QTY, TRADE_ENDPOINTS,
   TRADE_HEALTH_POLL_MS, TRADE_KEYS, TRADE_LOCK_MS, TRADE_SYMBOL, TRADE_TTL_MS,
   buildIntentBody, calcClockOffset, computeTradeButtonStates, tradeShortcutAction, ratioQty, restoreTradePanel, TRADE_BALANCE_ENDPOINT, TRADE_BALANCE_POLL_MS, TRADE_PANEL_KEY, createDebouncer, describeHealthState, effectiveReceiptState, evaluateTradeGate,
   formatTradeStatusText, parseMaxPositions, positionQtyString, loadPendingSignals, removePendingSignal, savePendingSignal, stepQty, validateTradeQty,
-} from './market-trade.mjs?v=20261124m';
+} from './market-trade.mjs?v=20261124n';
 // 条件单 (C5, phase 1: fixed-price orders, rehearsal only): pure helpers; the server owns every rule and engine.
 import {
-  COND_ACTIONS, COND_CANCEL_CONFIRM_MS, COND_DEFAULT_HOURS, COND_ENDPOINTS, COND_LOCKED_NOTE, COND_PREVIEW_MS, COND_PRICE_STEPS,
+  COND_ACTIONS, COND_CANCEL_CONFIRM_MS, COND_DEFAULT_HOURS, COND_ENDPOINTS, COND_LOCKED_NOTE, COND_MAX_HOURS,
+  COND_MIN_HOURS, COND_PREVIEW_MS, COND_PRICE_STEPS,
   COND_INDICATOR_NOTE, COND_RETRY_MS, COND_WAIT_SECONDS, defaultIndicatorTimeframe, indicatorLineChoices, indicatorSourceCheck,
   condIndicatorTimeframes, buildCondCondition, buildCondCreateBody, condDirectionFor, condEngineNotice, condEventNotice, condCreateMode,
   condOrderView, condPreviewText, condRefusalText, countActiveCondOrders, mergeCondEvents, parseCondPrice, sortCondOrders,
@@ -77,7 +78,8 @@ import {
   COND_DRAG_MIN_PX, dragOffset, dragTarget, dragDirection, dragLabel, formToDragPreview, sheetScrollDelta, SelectedDotPrimitive, createLineDrag,
   condDialogIntent, runCondIntent, condPopoverAction, condPopoverChrome, condPopoverPlacement, condPopoverState,
   condQuickShortcut, condQuickPlan, condQuickRoute, condQuickPlacement, formToPricePreview,
-} from './market-cond.mjs?v=20261124m';
+  condPrefillFromOrder, condPrefillFromPosition,
+} from './market-cond.mjs?v=20261124n';
 
 // The bottom bar's four action buttons confirm with one click; hovering 指标线 in the compact sheet explains what it needs
 // (the visible hint line is hidden there).
@@ -2787,6 +2789,18 @@ function paintPositions() {
       const item = document.createElement('div');
       item.className = 'pos-item';
       item.append(btn, closeBtn);
+      // 条件平 sets a conditional close for this very position. Only Deepcoin's BTC perpetual can carry such a stop
+      // (condPrefillFromPosition returns null elsewhere), so the other rows keep their single 平仓 button.
+      const condPrefill = condPrefillFromPosition(row);
+      if (condPrefill) {
+        const condBtn = document.createElement('button');
+        condBtn.type = 'button';
+        condBtn.className = 'pos-cond-close';
+        condBtn.textContent = '条件平';
+        condBtn.setAttribute('aria-label', '为这张持仓设平仓条件单');
+        condBtn.onclick = () => openCondDialog(condPrefill);
+        item.append(condBtn);
+      }
       return item;
     }));
     paintPositionCloseButtons();
@@ -3181,6 +3195,18 @@ function paintCondList() {
     mode.className = `trade-badge ${view.live ? 'live' : 'dry'}`;
     mode.textContent = view.modeLabel;
     top.append(badge, mode);
+    // 复制 re-places this order: the same kind / direction / offset / action go back into the 新建 form (never submitted here),
+    // so a stopped order with a good setup is one edit away instead of a full retype. The popover would cover the dialog.
+    const copyBtn = document.createElement('button');
+    copyBtn.type = 'button';
+    copyBtn.className = 'cond-order-copy';
+    copyBtn.textContent = '复制';
+    copyBtn.setAttribute('aria-label', '复制为新条件单');
+    copyBtn.onclick = () => {
+      if (condListOpen) setCondListOpen(false);
+      openCondDialog(condPrefillFromOrder(order));
+    };
+    top.append(copyBtn);
     if (view.active) {
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -3370,7 +3396,7 @@ function paintCondDialog() {
   $('cond-confirm').hidden = condForm.action !== 'close_position';
 }
 
-function paintCondPositionOptions() {
+function paintCondPositionOptions(wantPosition = null) {
   const select = $('cond-position');
   const choices = condPositionChoices();
   select.textContent = '';
@@ -3387,6 +3413,15 @@ function paintCondPositionOptions() {
     opt.textContent = `${item.side === 'long' ? '多' : '空'} ${item.qty} BTC @ ${item.avgPx}`;
     select.append(opt);
   });
+  // A 「条件平」 prefill names one position: select the row it came from, so the confirmation button cannot land on a
+  // different one. The strings usually match exactly (both sides come from the same row); the numeric fallback covers a
+  // qty the server wrote as 0.050 where positionQtyString gives 0.05.
+  if (!wantPosition) return;
+  const sameQty = (a, b) => (a === b || (Number(a) > 0 && Number(a) === Number(b)));
+  const at = choices.findIndex(item => item.side === wantPosition.side
+    && sameQty(String(item.qty), String(wantPosition.qty))
+    && String(item.avgPx) === String(wantPosition.avgPx));
+  if (at >= 0) select.value = String(at);
 }
 
 /** Fill the line and timeframe drop-downs: lines from the page's current indicator settings, timeframes 1m to 1D. */
@@ -3642,6 +3677,9 @@ function bindCondQuickShortcut() {
  * opens as a non-modal bottom/corner sheet so the chart stays visible and draggable; other callers keep the modal dialog.
  * `prefill.pointer` (only the C press sets it) opens that sheet beside the mouse instead of in the bottom-right corner —
  * nothing scrolls to uncover a chart then, the panel is already next to the point the owner is looking at.
+ * A 列表 card's 复制 and a 持仓 row's 条件平 pass a fuller prefill (condPrefillFromOrder / condPrefillFromPosition):
+ * {offsetMode, offsetUnit, offsetValue}, {qtyMode, qty}, {hours, note} and {position}. Filling the fields is all it does —
+ * the owner still presses the action button, so nothing is ever created (or closed) by opening the dialog.
  */
 async function openCondDialog(prefill = {}) {
   if (!tokenOf()) return;
@@ -3665,22 +3703,28 @@ async function openCondDialog(prefill = {}) {
     ? choices.find(item => item.id === prefill.line && !item.disabled) : null;
   // A fixed price from the crosshair: only what the price box itself would keep (never a raw float from the scale).
   const wantPrice = prefill.kind === 'price' ? parseCondPrice(prefill.price) : null;
-  condForm = { kind: wantLine ? 'indicator' : 'price', direction: prefill.direction ?? null, directionPinned: Boolean(wantLine && prefill.direction), action: prefill.action ?? 'long', qtyMode: 'fixed', clientId: '',
+  const wantQtyMode = ['fixed', 'half', 'full'].includes(prefill.qtyMode) ? prefill.qtyMode : 'fixed';
+  condForm = { kind: wantLine ? 'indicator' : 'price', direction: prefill.direction ?? null, directionPinned: Boolean(wantLine && prefill.direction), action: prefill.action ?? 'long', qtyMode: wantQtyMode, clientId: '',
     choices, line: wantLine?.id ?? choices.find(item => !item.disabled)?.id ?? '', offsetMode: 'touch', offsetUnit: 'pct' };
-  // A dragged line brings its own offset (absolute price gap); the fields stay editable in the dialog.
-  const dragged = wantLine && (prefill.offsetMode === 'above' || prefill.offsetMode === 'below' || prefill.offsetMode === 'touch') && prefill.offsetUnit === 'abs';
-  if (dragged) { condForm.offsetMode = prefill.offsetMode; condForm.offsetUnit = 'abs'; }
+  // A dragged line (and 复制) brings its own offset — an absolute price gap or a percentage of the line value; the fields
+  // stay editable in the dialog.
+  const wantOffset = wantLine && ['touch', 'above', 'below'].includes(prefill.offsetMode);
+  if (wantOffset) { condForm.offsetMode = prefill.offsetMode; condForm.offsetUnit = prefill.offsetUnit === 'abs' ? 'abs' : 'pct'; }
   const wantTf = wantLine && condIndicatorTimeframes(null).includes(prefill.timeframe) ? prefill.timeframe : null;
   paintCondIndicatorOptions(choices, wantTf ?? defaultIndicatorTimeframe((pointerPanel ?? panels.find(panel => !panel.empty))?.tf, shownTfs));
-  $('cond-offset').value = dragged && prefill.offsetValue ? String(prefill.offsetValue) : '';
+  $('cond-offset').value = wantOffset && condForm.offsetMode !== 'touch' && prefill.offsetValue != null && prefill.offsetValue !== ''
+    ? String(prefill.offsetValue) : '';
   $('cond-price').value = wantPrice ?? '';
-  $('cond-qty').value = tradeQty || TRADE_DEFAULT_QTY;
-  $('cond-hours').value = String(COND_DEFAULT_HOURS);
-  $('cond-note').value = '';
+  // 数量 / 有效期 / 备注 only arrive from 复制; a value the form itself would refuse falls back to the page's defaults.
+  $('cond-qty').value = prefill.qty != null && String(prefill.qty) !== '' ? String(prefill.qty) : (tradeQty || TRADE_DEFAULT_QTY);
+  const wantHours = Number(prefill.hours);
+  $('cond-hours').value = String(Number.isInteger(wantHours) && wantHours >= COND_MIN_HOURS && wantHours <= COND_MAX_HOURS ? wantHours : COND_DEFAULT_HOURS);
+  $('cond-note').value = prefill.note != null ? String(prefill.note) : '';
   condMessage('cond-error', '');
   condPreviewMessage('正在读取现价…');
   paintCondMode();
-  paintCondPositionOptions();
+  // 条件平 names the exact position it came from; the picker only selects it, the confirm button still decides.
+  paintCondPositionOptions(prefill.position ?? null);
   paintCondDialog();
   condDialogMode = wantSheet ? 'sheet' : 'modal';
   condSheetPanel = wantSheet ? (prefill.panel ?? condSelectedLine?.panel ?? null) : null;
