@@ -669,6 +669,8 @@ class CondEngine:
 
         text = price_text(price)
         fired = []
+        # Orders written off in this round, notified once at its end (a restart can write off many at once).
+        missed = []
         try:
             for order in orders:
                 if order.get('status') != cond_model.ACTIVE:
@@ -678,13 +680,15 @@ class CondEngine:
                     continue
                 if condition.get('kind') == 'indicator':
                     try:
-                        trigger = self._judge_indicator(order, float(price), text, source, now_ms)
+                        trigger, written_off = self._judge_indicator(order, float(price), text, source, now_ms)
                     except CondStoreError:
                         raise
                     except Exception as error:  # one bad row must not stop the others; logged once, not per price
                         self._note_pause(order.get('id'), {'reason': 'error', 'message':
                                          f'指标线判定出错（{type(error).__name__}: {error}），此单暂停判定'}, now_ms)
                         continue
+                    if written_off is not None:
+                        missed.append(written_off)
                     if trigger is not None and self._transition(order['id'], cond_model.TRIGGERING, now_ms,
                                                                 '已触发，正在下单', trigger=trigger):
                         fired.append(order)
@@ -702,7 +706,9 @@ class CondEngine:
                     if crossed:
                         detail = ('重启期间价格已越过触发价，此单未执行' if restart
                                   else f'行情中断超过 {LONG_GAP_SECONDS} 秒，期间价格已越过触发价，此单未执行')
-                        self._transition(order['id'], cond_model.MISSED, now_ms, detail)
+                        written_off = self._transition(order['id'], cond_model.MISSED, now_ms, detail)
+                        if written_off is not None:
+                            missed.append(written_off)
                     elif not order.get('armed'):
                         self.store.patch(order['id'], now_ms, armed=True)
                     continue
@@ -727,6 +733,9 @@ class CondEngine:
             # dispatched now, not left until the next restart. Closes before opens (design §4.2).
             for order in sorted(fired, key=lambda o: 0 if (o.get('action') or {}).get('type') in CLOSE_TYPES else 1):
                 self._enqueue_dispatch(order)
+            # Also on the error path: an order already written off is forgotten by the next start, so it must be
+            # announced now (counting only transitions that really happened keeps it to one reminder per order).
+            self._notify_missed(missed)
         return [order['id'] for order in fired]
 
     # --- indicator orders (C8) -----------------------------------------------------------------------------------
@@ -747,8 +756,9 @@ class CondEngine:
             answer['target'] = cond_model.indicator_target(condition['offset'], answer['line_value'])
         return answer
 
-    def _judge_indicator(self, order: dict, price: float, text: str, source: str, now_ms: int) -> Optional[dict]:
-        """One price against one active indicator order; the trigger record when it fires, else None.
+    def _judge_indicator(self, order: dict, price: float, text: str, source: str, now_ms: int) -> tuple:
+        """One price against one active indicator order as `(trigger, written_off)`: the trigger record when it fires
+        and the updated order when the restart rule writes it off; both None otherwise.
 
         Same rules as a price order (design §5.1, §5.5), with the blind period measured per order: since its last
         judged price, or since its creation when it has never been judged (an order created before this engine
@@ -760,7 +770,7 @@ class CondEngine:
         answer = self.evaluate_condition(condition, price, now_ms)
         if not answer['ok']:
             self._note_pause(order_id, answer, now_ms)
-            return None
+            return None, None
         self._note_pause(order_id, None, now_ms)
         target = answer['target']
         crossed = cond_model.is_crossed_float(direction, price, target)
@@ -780,16 +790,16 @@ class CondEngine:
             if crossed:
                 detail = ('重启期间价格已越过触发价，此单未执行' if restart
                           else f'行情或 K 线中断超过 {LONG_GAP_SECONDS} 秒，期间价格已越过触发价，此单未执行')
-                self._transition(order_id, cond_model.MISSED, now_ms, detail)
-            elif not order.get('armed'):
+                return None, self._transition(order_id, cond_model.MISSED, now_ms, detail)
+            if not order.get('armed'):
                 self.store.patch(order_id, now_ms, armed=True)
-            return None
+            return None, None
         if not order.get('armed'):
             if not crossed:
                 self.store.patch(order_id, now_ms, armed=True)
-            return None
+            return None, None
         if not crossed:
-            return None
+            return None, None
         # bar_roll: a new bar moved the line across the price - the previous price is already past the *new*
         # target (design §5.4). Otherwise the price itself crossed the line.
         rolled = (previous is not None and previous['forming_time'] != answer['forming_time']
@@ -802,7 +812,7 @@ class CondEngine:
                    'intent_type': (order.get('action') or {}).get('type')}
         if gap_ms > LATE_SECONDS * 1000:
             trigger['late_ms'] = gap_ms
-        return trigger
+        return trigger, None
 
     def _note_pause(self, order_id: str, answer: Optional[dict], now_ms: int) -> None:
         """Remember (and journal on change) why an indicator order is not judged; None = judged again."""
@@ -879,10 +889,13 @@ class CondEngine:
         """Every second: expire orders, reload the file, keep the Mac awake, note feed outages, decide idling."""
         now_ms = self._now_ms()
         try:
-            for order in self.store.expire_due(now_ms):
+            expired = self.store.expire_due(now_ms)
+            for order in expired:
                 self._event(order, cond_model.EXPIRED, order.get('status_detail', ''))
         except CondStoreError as error:
             self._store_failed(error)
+        else:
+            self._notify_expired(expired)
         orders = self._unfinished(fresh=True)
         if orders is not None:
             self._keep_awake.set(bool(orders))
@@ -1335,6 +1348,26 @@ class CondEngine:
             self._safe_notify(f'{RECONCILE_ALERT}：{action_text(order)}，{detail}')
 
     # --- notifications and page events -------------------------------------------------------------------------
+    def _notify_expired(self, expired: list) -> None:
+        """One voice reminder per housekeeping round: a batch (e.g. after a long stop) is merged into one line so a
+        mass expiry cannot flood the voice channel."""
+        if not expired:
+            return
+        if len(expired) == 1:
+            self._safe_notify(f'条件单已过期：{action_text(expired[0])}')
+        else:
+            self._safe_notify(f'有 {len(expired)} 张条件单已过期，请查看列表')
+
+    def _notify_missed(self, missed: list) -> None:
+        """Same merging rule for orders written off because their price was crossed while we were not watching: the
+        owner would otherwise never learn that an order silently stopped waiting."""
+        if not missed:
+            return
+        if len(missed) == 1:
+            self._safe_notify(f"条件单已错过：{action_text(missed[0])}，{missed[0].get('status_detail', '')}")
+        else:
+            self._safe_notify(f'有 {len(missed)} 张条件单已错过，请查看列表')
+
     def _safe_notify(self, text: str) -> None:
         try:
             self._notify(text)

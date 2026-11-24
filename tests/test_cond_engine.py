@@ -321,6 +321,36 @@ def test_restart_with_price_already_past_marks_missed(h):
     assert h.signal.sent == []
 
 
+def test_long_outage_missed_order_is_announced_once(h):
+    order_id = started(h)
+    h.price(93520.0, after=61)
+    assert h.status(order_id) == m.MISSED
+    assert h.notes == [f'条件单已错过：做多 0.05 BTC，行情中断超过 {ce.LONG_GAP_SECONDS} 秒，'
+                       '期间价格已越过触发价，此单未执行']
+    h.price(93530.0)  # already written off: no second reminder
+    assert len(h.notes) == 1
+
+
+def test_restart_missed_order_is_announced_once(h):
+    order_id = h.create()
+    h.clock.advance(3600)
+    h.start()
+    h.price(93600.0)
+    assert h.status(order_id) == m.MISSED
+    assert h.notes == ['条件单已错过：做多 0.05 BTC，重启期间价格已越过触发价，此单未执行']
+
+
+def test_several_missed_orders_are_merged_into_one_reminder(h):
+    first = h.create(price='93500', n=1)
+    second = h.create(price='93400', n=2)
+    h.clock.advance(1)
+    h.start()
+    h.price(93300.0)  # on the before side of both
+    h.price(93600.0, after=61)  # a long outage past both triggers: written off in the same round
+    assert h.status(first) == m.MISSED and h.status(second) == m.MISSED
+    assert h.notes == ['有 2 张条件单已错过，请查看列表']
+
+
 def test_feed_down_pauses_judging(h):
     order_id = started(h)
     h.ticker.feed_state = 'feed_down'
@@ -348,6 +378,28 @@ def test_expiry_wins_over_a_crossing_at_the_same_instant(h):
     assert h.status(order_id) == m.EXPIRED
     h.price(93600.0)
     assert h.signal.sent == []
+
+
+def test_single_expiry_is_announced_once(h):
+    order_id = started(h)
+    h.clock.ms = h.order(order_id)['expires_ms']
+    h.engine.housekeeping()
+    assert h.status(order_id) == m.EXPIRED
+    assert h.notes == ['条件单已过期：做多 0.05 BTC']
+    h.engine.housekeeping()  # already expired: no reminder per housekeeping round
+    assert len(h.notes) == 1
+
+
+def test_several_expiries_are_merged_into_one_reminder(h):
+    first = h.create(n=1)
+    second = h.create(n=2)
+    h.clock.advance(1)
+    h.start()
+    h.price(93000.0)
+    h.clock.ms = max(h.order(first)['expires_ms'], h.order(second)['expires_ms'])
+    h.engine.housekeeping()
+    assert h.status(first) == m.EXPIRED and h.status(second) == m.EXPIRED
+    assert h.notes == ['有 2 张条件单已过期，请查看列表']
 
 
 def test_cancel_race_with_a_stale_order_list(h):
@@ -1001,6 +1053,7 @@ def test_restart_with_the_line_already_crossed_is_missed(hi):
     order = hi.order(order_id)
     assert order['status'] == m.MISSED and order['status_detail'] == '重启期间价格已越过触发价，此单未执行'
     assert hi.signal.sent == []
+    assert hi.notes == ['条件单已错过：做多 0.05 BTC，重启期间价格已越过触发价，此单未执行']
 
 
 def test_restart_on_the_before_side_keeps_watching(hi):
