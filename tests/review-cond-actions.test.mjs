@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { condDialogIntent, runCondIntent, validateCondForm } from '../jesse/static/review/market-cond.mjs?v=20261124f';
+import { condDialogIntent, runCondIntent, validateCondForm } from '../jesse/static/review/market-cond.mjs?v=20261124g';
 
 const click = (action, state = {}) => condDialogIntent({ type: 'action', action }, state);
 const enter = (state = {}) => condDialogIntent({ type: 'enter' }, state);

@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import {
   COND_POPOVER_MAX_RATIO, COND_POPOVER_MIN_HEIGHT, COND_POPOVER_WIDTH,
   condPopoverAction, condPopoverChrome, condPopoverPlacement, condPopoverState,
-} from '../jesse/static/review/market-cond.mjs?v=20261124f';
+} from '../jesse/static/review/market-cond.mjs?v=20261124g';
 
 // Every action the page sends, so a new one cannot quietly fall through the state machine.
 const ACTIONS = ['toggle', 'open', 'close', 'outside', 'escape'];
