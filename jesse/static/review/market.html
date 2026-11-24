@@ -19,35 +19,42 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="./review.css?v=20261124j">
+  <link rel="stylesheet" href="./review.css?v=20261124k">
 </head>
 <body class="market">
-  <header>
-    <div><span class="brand">J</span><div><h1>看行情</h1><p id="m-clock">正在读取…</p></div></div>
+  <!-- One narrow sticky bar: brand + clock, every control, the 指标 / 说明 switches and the two page links in one row. It never
+       wraps: when the window is too narrow the bar scrolls sideways instead of growing taller and pushing the charts down. -->
+  <header class="market-topbar">
+    <div class="mt-brand"><span class="brand">J</span><h1>看行情</h1><p id="m-clock">正在读取…</p></div>
+    <!-- novalidate: the symbol box takes btc / BTCUSDT / BTC-USDT / BTC-USDT-SWAP and the page normalizes it itself. -->
+    <form id="m-form" class="toolbar market-controls" aria-label="行情设置" autocomplete="off" novalidate>
+      <!-- 数据源 switches the whole page (Binance / OKX / Deepcoin / 美债收益率); 合约 | 现货 is a sub-tab of the
+           product list on the left, not a source of its own. -->
+      <label>数据源 <select id="m-source" aria-label="数据源"></select></label>
+      <label>币种 <input id="m-symbol" size="14" placeholder="btc / BTCUSDT / BTC-USDT" aria-label="币种" spellcheck="false"></label>
+      <label id="m-yield-label">品种 <select id="m-yield" aria-label="美债品种" hidden></select></label>
+      <button id="m-open" type="submit">查看</button>
+      <button id="m-add" type="button">加入自选</button>
+      <span id="m-last" class="market-last"></span>
+      <span id="m-timeframes" class="market-timeframes" aria-label="周期"></span>
+      <label>日线换线 <select id="m-day-boundary" aria-label="日线换线">
+        <option value="utc8">北京 0 点</option>
+        <option value="utc">UTC 0 点</option>
+      </select></label>
+      <label>图高 <select id="m-height" aria-label="K 线图高度"></select></label>
+      <!-- 我的成交 (T-59): the owner's own Deepcoin fills, marked on every crypto chart (contract <-> SWAP, spot <-> SPOT). -->
+      <label class="market-fills" title="在 K 线上标出你在 Deepcoin 的成交（需要项目的 .env.deepcoin）"><input id="m-fills" type="checkbox"> 我的成交</label>
+      <button id="open-settings" type="button" aria-controls="display-settings" aria-expanded="false" title="指标设置：主图均线、布林带">指标</button>
+      <!-- 说明: the long usage text used to be a paragraph above the charts; it is a drawer under the bar now (T-narrow-topbar). -->
+      <button id="notice-toggle" type="button" aria-controls="market-notice" aria-expanded="false" title="使用说明">说明</button>
+      <span id="m-live-note" class="live-note" hidden></span>
+      <button id="m-theme" type="button" class="theme-toggle toggle" aria-label="主题：浅色" title="主题：浅色（点击切换：浅色 → 深色 → 跟随系统）">☀ 浅色</button>
+    </form>
+    <div id="status" role="status" hidden></div>
     <nav class="header-links"><a id="finder-link" href="./finder.html">因子查找器</a><a id="back" href="./index.html">复盘页</a></nav>
   </header>
-  <!-- novalidate: the symbol box takes btc / BTCUSDT / BTC-USDT / BTC-USDT-SWAP and the page normalizes it itself. -->
-  <form id="m-form" class="toolbar market-controls" aria-label="行情设置" autocomplete="off" novalidate>
-    <!-- 数据源 switches the whole page (Binance / OKX / Deepcoin / 美债收益率); 合约 | 现货 is a sub-tab of the
-         product list on the left, not a source of its own. -->
-    <label>数据源 <select id="m-source" aria-label="数据源"></select></label>
-    <label>币种 <input id="m-symbol" size="14" placeholder="btc / BTCUSDT / BTC-USDT" aria-label="币种" spellcheck="false"></label>
-    <label id="m-yield-label">品种 <select id="m-yield" aria-label="美债品种" hidden></select></label>
-    <button id="m-open" type="submit">查看</button>
-    <button id="m-add" type="button">加入自选</button>
-    <span id="m-last" class="market-last"></span>
-    <span id="m-timeframes" class="market-timeframes" aria-label="周期"></span>
-    <label>日线换线 <select id="m-day-boundary" aria-label="日线换线">
-      <option value="utc8">北京 0 点</option>
-      <option value="utc">UTC 0 点</option>
-    </select></label>
-    <label>图高 <select id="m-height" aria-label="K 线图高度"></select></label>
-    <!-- 我的成交 (T-59): the owner's own Deepcoin fills, marked on every crypto chart (contract <-> SWAP, spot <-> SPOT). -->
-    <label class="market-fills" title="在 K 线上标出你在 Deepcoin 的成交（需要项目的 .env.deepcoin）"><input id="m-fills" type="checkbox"> 我的成交</label>
-    <button id="open-settings" type="button" aria-controls="display-settings" aria-expanded="false">指标</button>
-    <span id="m-live-note" class="live-note" hidden></span>
-    <button id="m-theme" type="button" class="theme-toggle toggle" aria-label="主题：浅色" title="主题：浅色（点击切换：浅色 → 深色 → 跟随系统）">☀ 浅色</button>
-  </form>
+  <!-- 指标设置 (the bar's 指标 button) and 使用说明 (说明) hang under the bar as drawers: closed they take no layout space
+       at all, so the four charts get the ~250 px the old toolbar, summary row and notice paragraph used to hold. -->
   <details id="display-settings" class="display-settings">
     <summary>指标设置 <span>看盘页只显示主图指标（均线、布林带），独立保存</span></summary>
     <section aria-label="指标设置">
@@ -64,7 +71,9 @@
     </section>
     <p id="settings-message" role="status"></p>
   </details>
-  <div id="status" role="status" hidden></div>
+  <section id="market-notice" class="notice-drawer" aria-label="看行情页使用说明" hidden>
+    <div class="notice">顶部「数据源」可切换：<b>Binance</b>、<b>OKX</b>、<b>Deepcoin</b>「合约 / 现货」、<b>美债收益率</b>（US03M / US02Y / US05Y / US10Y / US20Y / US30Y，按 TradingView 习惯命名，数值就是收益率本身，例如 4.02 表示 4.02%）。左栏两个标签：「自选」和当前数据源的名字，后者列出该数据源全部 USDT 产品（按 24 小时成交额排序、可搜索、每行 ☆ 一键加入自选、每 10 秒刷新一次报价），点一行切换图表。Binance / OKX 由浏览器直连交易所（不经过 Jesse、不导入数据库），浅红虚线是最近成交价，最右边随成交跳动的那根是正在形成的 K 线；Deepcoin 不开放跨域，K 线和产品列表经 Jesse 代理，图表每 3 秒轮询一次（价格走它的公开推送），产品列表每 10 秒一次；<b>美债收益率</b>六种期限全部由浏览器直连 CNBC（Tradeweb），1 分钟级、约 10 天盘中历史（1D 图是约 3 年的日线），每 15 秒轮询一次，浅红虚线是「实时」值，自选和产品列表的美债报价也是一次拉齐。时间统一为 UTC；上方同时显示本地时间。主图上的均线、布林带等沿用复盘页「周期与指标」里的显示设置（副图指标不画）。Binance / OKX / Deepcoin 来源往左拖到最早一根附近会自动往前加载，每个周期最多 5000 根；美债由 CNBC 一次给出一整段，没有更早的盘中数据，不翻页。<b>双击任意 K 线可以写备注</b>（紫色「注」标记，悬停看全文，回车保存、空着回车删除、Esc 取消），<b>鼠标停在某张 K 线上（出现虚线十字线）时按 C</b> 立刻打开「新建条件单」（面板开在鼠标旁边，靠近窗口边缘时自动翻到鼠标另一侧，并且总在窗口内）：类型固定价格、触发价 = 横线那一格的价格（按 0.1 取整）、方向按现价自动判定（价格高于现价 = 上穿），其它字段不变，图上用橙色虚线标出这个触发价，改价格虚线跟着走；它只预填，开多 / 开空 / 全平 仍然要自己按，也要先登录并且在 Deepcoin BTC 永续的图上（其它数据源给一行提示），焦点在输入框 / 下拉框里或别的面板开着时按 C 不响应；左栏第三个标签「备注」列出全部来源和品种的备注（最新的在上，可搜索，点一行跳到那根 K 线并高亮）；备注和因子查找器共用同一本「备注本」（左栏「备注」标签顶部下拉切换，顶部时钟旁也写着当前本名，默认 <code>storage/labels/finder-labels.jsonl</code>），Claude 可以直接读 <code>storage/labels/</code> 下的文件。<b>「我的成交」</b>（工具栏勾选，默认勾上，存 localStorage <code>jesse.market.fills.v1</code>）：把你在 Deepcoin 的成交标到 K 线上——开多 / 平空在 K 线下方绿色向上箭头，平多 / 开空在上方红色向下箭头，同一根 K 线同方向的成交合成一个标记，十字线移到那根时下方信息行写「开多 2 笔 均价 … 数量 … 手续费 …」；Binance / OKX 的图也按同一个币种标（合约↔SWAP，现货↔SPOT），美债不请求。成交由 Jesse 后端签名读取（需要项目目录下的 <code>.env.deepcoin</code>，密钥不进浏览器），进入页面 / 切换品种时拉一次、之后每 30 秒一次（页面隐藏时停）。每张图卡片头的「<b>价位</b>」按钮按周期切换三种状态：<b>无</b>（这根 K 线上既不画方向箭头也不画成交记号，K 线更干净）、<b>箭头</b>（只画上面说的方向箭头）、<b>点位</b>（只画每个订单在成交价上的小记号：开仓实心三角、平仓空心圆；这张图就不画方向箭头了），点一下按「无 → 箭头 → 点位 → 无」循环，按钮上写着当前状态；所有周期默认「无」，每个周期单独记住（<code>jesse.market.fillPrices.v2</code>）。</div>
+  </section>
   <main id="market-main">
     <div class="side-col">
     <aside>
@@ -205,7 +214,6 @@
     </section>
     </div>
     <section class="review">
-      <div class="notice">顶部「数据源」可切换：<b>Binance</b>、<b>OKX</b>、<b>Deepcoin</b>「合约 / 现货」、<b>美债收益率</b>（US03M / US02Y / US05Y / US10Y / US20Y / US30Y，按 TradingView 习惯命名，数值就是收益率本身，例如 4.02 表示 4.02%）。左栏两个标签：「自选」和当前数据源的名字，后者列出该数据源全部 USDT 产品（按 24 小时成交额排序、可搜索、每行 ☆ 一键加入自选、每 10 秒刷新一次报价），点一行切换图表。Binance / OKX 由浏览器直连交易所（不经过 Jesse、不导入数据库），浅红虚线是最近成交价，最右边随成交跳动的那根是正在形成的 K 线；Deepcoin 不开放跨域，K 线和产品列表经 Jesse 代理，图表每 3 秒轮询一次（价格走它的公开推送），产品列表每 10 秒一次；<b>美债收益率</b>六种期限全部由浏览器直连 CNBC（Tradeweb），1 分钟级、约 10 天盘中历史（1D 图是约 3 年的日线），每 15 秒轮询一次，浅红虚线是「实时」值，自选和产品列表的美债报价也是一次拉齐。时间统一为 UTC；上方同时显示本地时间。主图上的均线、布林带等沿用复盘页「周期与指标」里的显示设置（副图指标不画）。Binance / OKX / Deepcoin 来源往左拖到最早一根附近会自动往前加载，每个周期最多 5000 根；美债由 CNBC 一次给出一整段，没有更早的盘中数据，不翻页。<b>双击任意 K 线可以写备注</b>（紫色「注」标记，悬停看全文，回车保存、空着回车删除、Esc 取消），<b>鼠标停在某张 K 线上（出现虚线十字线）时按 C</b> 立刻打开「新建条件单」（面板开在鼠标旁边，靠近窗口边缘时自动翻到鼠标另一侧，并且总在窗口内）：类型固定价格、触发价 = 横线那一格的价格（按 0.1 取整）、方向按现价自动判定（价格高于现价 = 上穿），其它字段不变，图上用橙色虚线标出这个触发价，改价格虚线跟着走；它只预填，开多 / 开空 / 全平 仍然要自己按，也要先登录并且在 Deepcoin BTC 永续的图上（其它数据源给一行提示），焦点在输入框 / 下拉框里或别的面板开着时按 C 不响应；左栏第三个标签「备注」列出全部来源和品种的备注（最新的在上，可搜索，点一行跳到那根 K 线并高亮）；备注和因子查找器共用同一本「备注本」（左栏「备注」标签顶部下拉切换，顶部时钟旁也写着当前本名，默认 <code>storage/labels/finder-labels.jsonl</code>），Claude 可以直接读 <code>storage/labels/</code> 下的文件。<b>「我的成交」</b>（工具栏勾选，默认勾上，存 localStorage <code>jesse.market.fills.v1</code>）：把你在 Deepcoin 的成交标到 K 线上——开多 / 平空在 K 线下方绿色向上箭头，平多 / 开空在上方红色向下箭头，同一根 K 线同方向的成交合成一个标记，十字线移到那根时下方信息行写「开多 2 笔 均价 … 数量 … 手续费 …」；Binance / OKX 的图也按同一个币种标（合约↔SWAP，现货↔SPOT），美债不请求。成交由 Jesse 后端签名读取（需要项目目录下的 <code>.env.deepcoin</code>，密钥不进浏览器），进入页面 / 切换品种时拉一次、之后每 30 秒一次（页面隐藏时停）。每张图卡片头的「<b>价位</b>」按钮按周期切换三种状态：<b>无</b>（这根 K 线上既不画方向箭头也不画成交记号，K 线更干净）、<b>箭头</b>（只画上面说的方向箭头）、<b>点位</b>（只画每个订单在成交价上的小记号：开仓实心三角、平仓空心圆；这张图就不画方向箭头了），点一下按「无 → 箭头 → 点位 → 无」循环，按钮上写着当前状态；所有周期默认「无」，每个周期单独记住（<code>jesse.market.fillPrices.v2</code>）。</div>
       <div id="charts" class="chart-grid"></div>
     </section>
   </main>
@@ -309,7 +317,7 @@
   <script type="module">
     // REVIEW_VERSION: change it (and every "?v=" in the .mjs imports and the stylesheet link) whenever
     // any file in this folder changes. tests/review-version.test.mjs checks that they all match.
-    const REVIEW_VERSION = '20261124j';
+    const REVIEW_VERSION = '20261124k';
     // 本页自带登录：没有登录凭证时，页头出现密码框，填一次（和 Jesse 登录是同一个密码、同一个凭证），不必去 Jesse 主页登录。
     // 凭证和主页共用 localStorage 的 `main` 键，所以这里登录后主页也是已登录。
     const hasToken = () => { try { return !!JSON.parse(localStorage.getItem('main') ?? '{}').authToken; } catch { return false; } };
