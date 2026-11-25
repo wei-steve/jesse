@@ -7,51 +7,51 @@
 // yields have no push at all: CNBC's one-minute series and its quote are polled every 15 seconds.
 // The chart behaviour (range linking, price zoom, snapshots) and the overlays (the review page's display settings)
 // are reused from the review/finder modules instead of being reimplemented.
-import { t as createChart } from './lightweight-charts.mjs?v=20261124o';
-import { linkTimeRanges } from './data.mjs?v=20261124o';
-import { enablePriceZoom } from './pricezoom.mjs?v=20261124o';
-import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261124o';
-import { calculateIndicator, formingTail } from './indicators.mjs?v=20261124o';
-import { mountIndicatorEditor } from './controls.mjs?v=20261124o';
-import { legendItems } from './market-legend.mjs?v=20261124o';
+import { t as createChart } from './lightweight-charts.mjs?v=20261124p';
+import { linkTimeRanges } from './data.mjs?v=20261124p';
+import { enablePriceZoom } from './pricezoom.mjs?v=20261124p';
+import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261124p';
+import { calculateIndicator, formingTail } from './indicators.mjs?v=20261124p';
+import { mountIndicatorEditor } from './controls.mjs?v=20261124p';
+import { legendItems } from './market-legend.mjs?v=20261124p';
 import { klineStreamUrl, streamUrl, openTicker, openKlines, openMessages, okxCandleChannels, openOkxKlines,
-  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261124o';
-import { addSnapshotButton, addMaximizeButton, captureCard, openAnnotator, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261124o';
-import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261124o';
+  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261124p';
+import { addSnapshotButton, addMaximizeButton, captureCard, openAnnotator, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261124p';
+import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261124p';
 import { BINANCE_SOURCE, DAY_BOUNDARY_KEY, DAY_BOUNDARY_UTC8, DEEPCOIN_SOURCE, MARKETS, MARKET_SOURCES, OKX_SOURCE,
   YIELD_SOURCE, YIELD_INSTRUMENTS, DEFAULT_YIELD_SYMBOL, YIELD_POLL_RANGE, aggregateCandles, barOpen, candleRequest,
   cnbcSymbolOf, dayOffsetSeconds, exchangeOf, instrumentName, isYieldSource, marketLabel, marketsOf, mergeYieldBars,
   mergeYieldDailyClose, normalizeDayBoundary, normalizeMarket, normalizeYieldSymbol, parseCnbcBars, parseCnbcQuote,
   parseMarketCandles, restoreDayBoundary, restoreSource, sessionIndicator, sessionTail, signedPoints, sourceLabel,
-  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261124o';
+  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261124p';
 import { BINANCE_FAPI_MAX_LIMIT, BREAKOUT_DAYS, MARKET_KEYS, MARKET_TIMEFRAMES, MAX_BARS, MAX_WATCHLIST, PRODUCT_PAGE, PROXY_CANDLES,
   PROXY_TICKERS, aggregateAnswer, addToWatchlist, breakoutStatus, cnbcChartUrl, cnbcQuoteUrl, closedCorrection, defaultSymbolFor, endTimeBefore,
   filterProducts, hoverTimeInWhitespace, isBreakoutWatched, klinesUrlFor, linkedBarTime, mergeCandles, miniTickerStreamUrl, minutesOf, nextTheme, pageSizeOf, parseKlines,
   parseMiniTicker, parseOkxCandles, proxyTickerRows, removeFromWatchlist, moveWatchItem, orderTimeframes,
   resolveTheme, restoreAsideCollapsed, restoreAsideTab, restoreListMarket, restoreSelection, restoreTheme,
   restoreTimeframes, restoreWatchlist, sameWatchItem, shiftLogical, synthesizeBeijingDailyFrom8h, tickerRows,
-  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261124o';
+  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261124p';
 // Candle notes (double-click a bar): the same box, key, 「注」 markers and stored file as the factor finder; the shared
 // module is why a note written on one page shows up on the other.
 import { barLabel, barsFor, createBarNoteBox, createBookPicker, barNoteBody, barNoteKey, barNoteOf, filterNoteRows,
   noteDigest, noteIdentity, noteMarkers, noteRowsFrom, noteSummary, noteTimeText, noteWhere, rememberNote, snapshotOf
-  } from './bar-notes.mjs?v=20261124o';
+  } from './bar-notes.mjs?v=20261124p';
 // The open 备注本 (`storage/labels/<book>.jsonl`): the same notebook as the factor finder, kept in one localStorage key.
-import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261124o';
+import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261124p';
 // The owner's own Deepcoin fills (T-59): 「我的成交」 marks his 开多 / 平多 / 开空 / 平空 on the candles of any crypto
 // source. The instrument mapping, the per-candle buckets, the markers and their line under the chart are pure functions
 // in market-fills.mjs; this page owns the request and the polling.
 import { FILLS_ENDPOINT, FILLS_KEY, FILLS_NOT_CONFIGURED, FILLS_POLL_MS, FILLS_WAIT_ENDPOINT, applyFillsWait,
   bucketFills, configuredOf, fillGroupsText, fillLabelsFit, fillsHave, fillsProgressText, fillsRequest, fillsStatusLine,
   fillsStreamText, fillsWaitBackoff, fillsWaitBody, mergeFillRows, mergeMarkers, parseFills }
-  from './market-fills.mjs?v=20261124o';
+  from './market-fills.mjs?v=20261124p';
 // The 价位 marks (T-62): one small triangle / circle per order at its own average price, drawn as a series primitive so
 // a mark sits on the price instead of under the candle. Each timeframe keeps one of three states (2026-11-17): 无 (clean
 // candles), 箭头 (only the fill arrows) or 点位 (only the price marks; 1h / 4h / 1D start on the arrows).
 import { FILL_PRICES_KEY, FILL_PRICE_MODE_LABELS, FillPricesPrimitive, cycleFillPrices, fillArrowMarkers, fillPriceMarksOn,
-  fillPriceMode, nextFillPriceMode, orderMarks, orderMarksText, readFillPrices } from './fill-prices.mjs?v=20261124o';
+  fillPriceMode, nextFillPriceMode, orderMarks, orderMarksText, readFillPrices } from './fill-prices.mjs?v=20261124p';
 // Current-candle close countdown (T-64): sits on the price axis right below the 「实时」 label.
-import { CountdownPrimitive } from './bar-countdown.mjs?v=20261124o';
+import { CountdownPrimitive } from './bar-countdown.mjs?v=20261124p';
 // Deepcoin swap positions panel (T-70, T-72): live floating PnL in the bottom-left of the sidebar.
 import {
   PNL_MODE_KEY, readPnlMode, formatSignedPrice, POSITIONS_ENDPOINT, POSITIONS_POLL_MS, POSITIONS_TICKER_MS, aggregatePositions, createFillRefreshCoalescer, formatPositionsUpdatedText,
@@ -59,14 +59,14 @@ import {
   formatQty, formatSignedPct, formatSignedUsdt, mergeDeepcoinSubscriptionSymbols, positionBase,
   positionsNeedingTickerFallback, summarizePositions, newestPosition, closeNewestConfirmText, closeNewestReason,
   POSITIONS_WAIT_ENDPOINT, isNewerPositions, positionsWaitBackoff, positionsWaitBody, readPositionsWait,
-} from './market-positions.mjs?v=20261124o';
+} from './market-positions.mjs?v=20261124p';
 // Trade signal panel (T-73): right-column card below positions; relays intents via Jesse backend.
 import {
   TRADE_CLOCK_SYNC_MS, TRADE_DEBOUNCE_MS, TRADE_DEFAULT_MAX_QTY, TRADE_DEFAULT_QTY, TRADE_ENDPOINTS,
   TRADE_HEALTH_POLL_MS, TRADE_KEYS, TRADE_LOCK_MS, TRADE_SYMBOL, TRADE_TTL_MS,
   buildIntentBody, calcClockOffset, computeTradeButtonStates, tradeShortcutAction, ratioQty, restoreTradePanel, TRADE_BALANCE_ENDPOINT, TRADE_BALANCE_POLL_MS, TRADE_PANEL_KEY, createDebouncer, describeHealthState, effectiveReceiptState, evaluateTradeGate,
   formatTradeStatusText, parseMaxPositions, positionQtyString, loadPendingSignals, removePendingSignal, savePendingSignal, stepQty, validateTradeQty,
-} from './market-trade.mjs?v=20261124o';
+} from './market-trade.mjs?v=20261124p';
 // 条件单 (C5, phase 1: fixed-price orders, rehearsal only): pure helpers; the server owns every rule and engine.
 import {
   COND_ACTIONS, COND_CANCEL_CONFIRM_MS, COND_DEFAULT_HOURS, COND_ENDPOINTS, COND_LOCKED_NOTE, COND_MAX_HOURS,
@@ -76,10 +76,12 @@ import {
   condOrderView, condPreviewText, condRefusalText, countActiveCondOrders, mergeCondEvents, parseCondPrice, sortCondOrders,
   stepCondPrice, validateCondForm, hitTestLine, isTap, condIndicatorLineId, condLineSpecs, condLocalTarget, COND_HIT_RADIUS_DESKTOP, COND_HIT_RADIUS_TOUCH,
   COND_DRAG_MIN_PX, dragOffset, dragTarget, dragDirection, dragLabel, formToDragPreview, sheetScrollDelta, SelectedDotPrimitive, createLineDrag,
+  COND_ORDER_DRAG_MIN_PX, buildCondDragUpdate, allSwitchesOff,
   condDialogIntent, runCondIntent, condPopoverAction, condPopoverChrome, condPopoverPlacement, condPopoverState,
   condQuickShortcut, condQuickPlan, condQuickRoute, condQuickPlacement, formToPricePreview,
   condPrefillFromOrder, condPrefillFromPosition, pickHoveredCondLine, condLineHoverPlacement,
-} from './market-cond.mjs?v=20261124o';
+  CHART_INTERACTION,
+} from './market-cond.mjs?v=20261124p';
 
 // The bottom bar's four action buttons confirm with one click; hovering 指标线 in the compact sheet explains what it needs
 // (the visible hint line is hidden there).
@@ -667,7 +669,11 @@ function makePanel(tf, answer) {
   panel.condHover = createCondLineHover(panel);
   host.append(panel.condHover.el);
   host.addEventListener('mousemove', event => trackCondLineHover(panel, event), { passive: true });
-  host.addEventListener('mouseleave', () => hideCondLineHover(panel));
+  host.addEventListener('mouseleave', () => {
+    if (panel.condOrderDrag?.active?.()) return; // the drag label follows the pointer out of the box too
+    hideCondLineHover(panel);
+    setCondLineDraggable(panel, false);
+  });
   drawOverlay(panel);
   if (panel.forming) { try { panel.series.update(candleOf(panel.forming)); } catch { /* chart not ready */ } paintIndicatorTail(panel, panel.forming); }
   paintMarkers(panel);
@@ -744,6 +750,7 @@ function destroyPanels() {
   closeCondLineMenu();
   for (const panel of panels) {
     clearTimeout(panel.tailTimer);
+    panel.condOrderDrag?.cancel?.();
     clearCondLines(panel);
     panel.observer?.disconnect();
     try { if (panel.fillPrimitive) panel.series?.detachPrimitive(panel.fillPrimitive); } catch { /* already gone */ }
@@ -3872,8 +3879,8 @@ async function postCondOrder(form) {
 // `panel.condLines` maps order id -> {line, key}; each paint reconciles it with the wanted set (create what is new,
 // update what changed, remove what is gone) so nothing is re-created per tick. Other instruments draw none.
 
-/** An indicator order's trigger price from the matching line on a chart of its timeframe (the line the owner sees). */
-function condFollowPrice(order) {
+/** The on-screen value of the indicator line an order follows, or null (a fixed-price order, or no chart shows that line). */
+function condFollowLineValue(order) {
   const condition = order?.condition;
   if (condition?.kind !== 'indicator') return null;
   const id = condIndicatorLineId(condition.indicator);
@@ -3883,10 +3890,16 @@ function condFollowPrice(order) {
       const choices = indicatorLineChoices([group.config]);
       if (choices.length !== group.lines.length) continue;
       const at = choices.findIndex(choice => choice.id === id);
-      if (at >= 0) return condLocalTarget(order, group.lines[at].latest);
+      if (at >= 0 && Number.isFinite(group.lines[at].latest)) return Number(group.lines[at].latest);
     }
   }
   return null;
+}
+
+/** An indicator order's trigger price from the matching line on a chart of its timeframe (the line the owner sees). */
+function condFollowPrice(order) {
+  const value = condFollowLineValue(order);
+  return value === null ? null : condLocalTarget(order, value);
 }
 
 // ---- 条件单: hover a trigger line for a × that cancels it (T-chart-cond-cancel) ------------------------------------
@@ -3936,6 +3949,12 @@ function createCondLineHover(panel) {
   return hover;
 }
 
+/** 「this line can be dragged up / down」: the ns-resize cursor over a trigger line and its hover label. */
+function setCondLineDraggable(panel, on) {
+  if (!panel.host) return;
+  panel.host.classList.toggle('cond-line-draggable', Boolean(on));
+}
+
 function hideCondLineHover(panel) {
   const hover = panel.condHover;
   if (!hover) return;
@@ -3964,13 +3983,19 @@ function paintCondLineHover(panel, spec, y) {
 function trackCondLineHover(panel, event) {
   const hover = panel.condHover;
   if (!hover) return;
-  if (panel.lineDrag?.active?.() || !panel.condLines?.size) { hideCondLineHover(panel); return; }
-  if (hover.el === event.target || hover.el.contains?.(event.target)) return;
+  // While a 改价 drag is running the overlay shows the drag label; the pointer's own movement must not move it away.
+  if (panel.condOrderDrag?.active?.()) return;
+  if (panel.lineDrag?.active?.() || !panel.condLines?.size) { hideCondLineHover(panel); setCondLineDraggable(panel, false); return; }
+  if (hover.el === event.target || hover.el.contains?.(event.target)) {
+    setCondLineDraggable(panel, Boolean(hover.id));
+    return;
+  }
   const localY = event.clientY - panel.host.getBoundingClientRect().top;
   const hit = pickHoveredCondLine(panel.condSpecs ?? [], price => panel.series?.priceToCoordinate(price), localY,
     { minY: 0, maxY: panel.host.clientHeight });
-  if (!hit) { hideCondLineHover(panel); return; }
+  if (!hit) { hideCondLineHover(panel); setCondLineDraggable(panel, false); return; }
   paintCondLineHover(panel, hit.spec, hit.y);
+  setCondLineDraggable(panel, true);
 }
 
 function clearCondLines(panel) {
@@ -3978,10 +4003,14 @@ function clearCondLines(panel) {
   panel.condLines = new Map();
   panel.condSpecs = [];
   hideCondLineHover(panel);
+  setCondLineDraggable(panel, false);
 }
 
 function paintCondLines(panel, specs = null) {
   if (panel.empty || !panel.series) return;
+  // A drag owns this chart's lines and its hover label until the pointer is released: painting from a stale list here
+  // would snap the line back under the owner's cursor. The release repaints from loadCondOrders / paintAllCondLines.
+  if (panel.condOrderDrag?.active?.()) return;
   panel.condLines ??= new Map();
   const wanted = specs ?? condWantedLines();
   // The hover hit test runs on every mousemove, so it reads the specs of the last paint instead of rebuilding them.
@@ -4023,6 +4052,169 @@ function condWantedLines() {
 function paintAllCondLines() {
   const specs = condWantedLines();
   for (const panel of panels) paintCondLines(panel, specs);
+}
+
+// ---- 条件单: drag a trigger line to change its price (T-cond-drag-price-fe) ----------------------------------------
+// A left press on the hover label or within the hit radius of a dashed trigger line starts a possible 改价 drag. Once the
+// pointer has moved COND_ORDER_DRAG_MIN_PX vertically the chart's scroll / scale and priceZoom are suspended (the same
+// guard createLineDrag uses, so the gesture never pans the chart instead) and the dashed line follows the pointer at
+// lineWidth 2 with the hover label promising 「松手改到 <价>」. A release posts the snapped price to /cond/update;
+// Escape, a right press or pointercancel puts everything back and sends nothing. Only `active` orders can be dragged:
+// the server would refuse a finished one anyway, and a line that is about to trigger must not look editable.
+function createCondOrderDrag(panel, host, { onDragEnd = null } = {}) {
+  let st = null;
+  const rowY = event => event.clientY - host.getBoundingClientRect().top;
+  const orderOf = id => condOrders.find(order => order.id === id && order.status === 'active') ?? null;
+
+  /** The order a press would drag: the hover label's own order, else the trigger line nearest the pointer. */
+  function targetOrder(event) {
+    if (event.target?.closest?.('.cond-line-hover-label')) return orderOf(panel.condHover?.id);
+    const hit = pickHoveredCondLine(panel.condSpecs ?? [], price => panel.series?.priceToCoordinate(price), rowY(event),
+      { minY: 0, maxY: host.clientHeight });
+    return hit ? orderOf(hit.spec.id) : null;
+  }
+
+  /** Stop the chart from panning / scaling and the price scale from stretching under the drag; `finish` restores both. */
+  function lockChart(s) {
+    try {
+      const current = panel.chart.options();
+      // A COPY: options() hands out the library's live object and applyOptions rewrites it in place (see createLineDrag),
+      // so a shared reference would come back as `false` and the chart would never scroll again.
+      s.saved = structuredClone({ handleScroll: current.handleScroll, handleScale: current.handleScale });
+      // Already switched off by an earlier press that never finished: start from the page's own defaults instead.
+      if (allSwitchesOff(s.saved.handleScroll) || allSwitchesOff(s.saved.handleScale)) s.saved = structuredClone(CHART_INTERACTION);
+      panel.chart.applyOptions({ handleScroll: false, handleScale: false });
+      panel.priceZoom?.suspend?.();
+      host.style.touchAction = 'none'; // a vertical touch drag must not scroll the page instead
+    } catch { /* chart rebuilt */ }
+  }
+
+  function unlockChart(s) {
+    try { if (s.saved) panel.chart.applyOptions(s.saved); } catch { /* chart rebuilt */ }
+    host.style.touchAction = s.savedTouchAction;
+    panel.priceZoom?.resume?.();
+  }
+
+  function paintDragLabel(plan, y) {
+    const hover = panel.condHover;
+    if (!hover) return;
+    const place = condLineHoverPlacement(y, host.clientHeight, condHoverAxisWidth(panel));
+    hover.el.style.top = `${place.top}px`;
+    hover.el.style.right = `${place.right}px`;
+    hover.label.textContent = plan.label;
+    hover.el.classList.add('dragging'); // CSS hides the × so a wobble at the end cannot cancel the order instead
+    hover.el.hidden = false;
+  }
+
+  /** Put the overlay back on the order's own line (its old price: the list is only reloaded after a successful update). */
+  function repaintHover() {
+    const hover = panel.condHover;
+    if (!hover) return;
+    hover.el.classList.remove('dragging');
+    const spec = (panel.condSpecs ?? []).find(item => item.id === hover.id);
+    let y = null;
+    try { y = spec ? panel.series?.priceToCoordinate(spec.price) : null; } catch { y = null; }
+    if (spec && typeof y === 'number' && Number.isFinite(y) && y >= 0 && y <= host.clientHeight) paintCondLineHover(panel, spec, y);
+    else hideCondLineHover(panel);
+  }
+
+  /** Send the drag as an update, or put the order's line back exactly as it was and say why. */
+  async function submit(plan) {
+    let res;
+    try {
+      res = await post(COND_ENDPOINTS.update, plan.body);
+    } catch (error) {
+      condMessage('cond-notice', `改价失败：${error.message}`, 'bad');
+      paintAllCondLines();
+      return;
+    }
+    if (res?.ok === false) {
+      // already_crossed / not_active and friends: the backend's Chinese reason, and the line goes back to its old price.
+      condMessage('cond-notice', condRefusalText(res), 'bad');
+      paintAllCondLines();
+      return;
+    }
+    condMessage('cond-notice', `已改价：${res?.order?.summary ?? ''}${res?.warning ? `（${res.warning}）` : ''}`, 'ok');
+    await loadCondOrders();
+  }
+
+  function finish(commit) {
+    const s = st;
+    if (!s) return;
+    st = null;
+    try {
+      for (const [type, fn, opts] of s.listeners) window.removeEventListener(type, fn, opts);
+      host.removeEventListener('touchmove', preventTouchScroll);
+      try { host.releasePointerCapture?.(s.pointerId); } catch { /* not captured */ }
+    } finally {
+      try { s.line?.applyOptions({ price: s.origPrice, lineWidth: 1 }); } catch { /* chart rebuilt */ }
+      if (s.dragging) unlockChart(s); // nothing was locked for a press that never became a drag
+    }
+    if (s.dragging) onDragEnd?.();
+    repaintHover();
+    // A press that never moved, or a line dropped back onto its own price (0.1-snapped), is a look, not a change.
+    if (!commit || !s.dragging || !s.plan || s.plan.targetPrice === s.origSnapped) return;
+    submit(s.plan);
+  }
+
+  const preventTouchScroll = event => { if (event.cancelable) event.preventDefault(); };
+
+  function onMove(event) {
+    const s = st;
+    if (!s || event.pointerId !== s.pointerId) return;
+    if (event.buttons === 0) { finish(false); return; } // released outside the window: nothing to commit
+    const y = rowY(event);
+    if (!s.dragging) {
+      if (Math.abs(y - s.startY) < COND_ORDER_DRAG_MIN_PX) return;
+      s.dragging = true;
+      // The pointer stays with the host even outside the chart, so a release anywhere still ends the drag.
+      try { host.setPointerCapture?.(s.pointerId); } catch { /* not captureable */ }
+      lockChart(s);
+      host.addEventListener('touchmove', preventTouchScroll, { passive: false });
+    }
+    if (event.cancelable) event.preventDefault();
+    let plan = null;
+    try {
+      plan = buildCondDragUpdate(s.order, panel.series.coordinateToPrice(y), { livePrice, lineValue: condFollowLineValue(s.order) });
+    } catch { plan = null; }
+    if (!plan) return;
+    s.plan = plan;
+    try { s.line?.applyOptions({ price: plan.targetPrice, lineWidth: 2 }); } catch { /* chart rebuilt */ }
+    paintDragLabel(plan, y);
+  }
+
+  const onUp = event => { if (st && event.pointerId === st.pointerId) finish(true); };
+  const onCancel = event => { if (st && event.pointerId === st.pointerId) finish(false); };
+  const onKey = event => { if (event.key === 'Escape' && st) { event.preventDefault?.(); event.stopPropagation?.(); finish(false); } };
+  const onContext = event => { if (!st) return; event.preventDefault?.(); finish(false); };
+  const onBlur = () => finish(false);
+
+  return {
+    active: () => Boolean(st),
+    cancel: () => finish(false),
+    tryStart(event) {
+      if (st || event.button !== 0 || event.isPrimary === false) return false;
+      if (event.target?.closest?.('.cond-line-hover-cancel, .cond-line-menu')) return false;
+      // The bold indicator line's own drag keeps priority: pressing it while it is selected drags the offset instead.
+      if (panel.lineDrag?.active?.()) return false;
+      const order = targetOrder(event);
+      if (!order) return false;
+      const spec = (panel.condSpecs ?? []).find(item => item.id === order.id)
+        ?? condLineSpecs([order], { priceOf: condFollowPrice })[0] ?? null;
+      const origPrice = Number(spec?.price);
+      if (!Number.isFinite(origPrice) || origPrice <= 0) return false;
+      const line = panel.condLines?.get(order.id)?.line ?? null;
+      st = { pointerId: event.pointerId, startY: rowY(event), order, line, origPrice,
+        origSnapped: Math.round(origPrice * 10) / 10, dragging: false, saved: null, savedTouchAction: host.style.touchAction,
+        plan: null, listeners: [] };
+      const listeners = [['pointermove', onMove, { capture: true, passive: false }], ['pointerup', onUp, { capture: true }],
+        ['pointercancel', onCancel, { capture: true }], ['keydown', onKey, { capture: true }],
+        ['contextmenu', onContext, { capture: true }], ['blur', onBlur, {}]];
+      for (const [type, fn, opts] of listeners) window.addEventListener(type, fn, opts);
+      st.listeners = listeners;
+      return true;
+    },
+  };
 }
 
 // ---- 条件单: click a chart line (C11) -------------------------------------------------------------------------------
@@ -4124,14 +4316,27 @@ function bindCondLineClick(panel, host) {
     },
   });
   panel.lineDrag = drag;
+  // 改价 (T-cond-drag-price-fe): pressing a dashed trigger line or its hover label drags that order's price. Its release
+  // also suppresses the chart's follow-up click, which would otherwise offer the 「设条件单」 menu on the line underneath.
+  const condDrag = createCondOrderDrag(panel, host, { onDragEnd: () => { suppressClickUntil = performance.now() + 400; } });
+  panel.condOrderDrag = condDrag;
+  const recordPress = event => Object.assign(gesture,
+    { type: event.pointerType, downMs: performance.now(), x: event.clientX, y: event.clientY, dx: 0, dy: 0, maxPointers: 1, pointers: 1 });
   host.addEventListener('pointerdown', event => {
     // The menu and the hover × are not part of the chart: a press on either must not arm a drag or close them.
-    if (event.target.closest?.('.cond-line-menu, .cond-line-hover')) return;
-    if (drag.active()) { drag.cancel(); return; } // a second finger / button while dragging: abandon the drag
-    if (gesture.pointers === 0 && drag.tryArm(event)) { // pressed on the selected, bold line: a possible drag, the menu stays
-      Object.assign(gesture, { type: event.pointerType, downMs: performance.now(), x: event.clientX, y: event.clientY, dx: 0, dy: 0, maxPointers: 1, pointers: 1 });
+    if (event.target.closest?.('.cond-line-menu, .cond-line-hover-cancel')) return;
+    if (condDrag.active()) { condDrag.cancel(); return; } // a second finger / button while dragging: abandon the drag
+    if (event.target.closest?.('.cond-line-hover')) { // the label: a possible 改价 drag, never a chart gesture
+      if (condDrag.tryStart(event)) recordPress(event);
       return;
     }
+    if (drag.active()) { drag.cancel(); return; } // a second finger / button while dragging: abandon the drag
+    if (gesture.pointers === 0 && drag.tryArm(event)) { // pressed on the selected, bold line: a possible drag, the menu stays
+      recordPress(event);
+      return;
+    }
+    // A press on a trigger line: the bold indicator line above has already had its chance, so the order line wins here.
+    if (gesture.pointers === 0 && condDrag.tryStart(event)) { recordPress(event); return; }
     if (gesture.pointers === 0)Object.assign(gesture, { type: event.pointerType, downMs: performance.now(), x: event.clientX, y: event.clientY, dx: 0, dy: 0, maxPointers: 0 });
     gesture.pointers += 1;
     gesture.maxPointers = Math.max(gesture.maxPointers, gesture.pointers);

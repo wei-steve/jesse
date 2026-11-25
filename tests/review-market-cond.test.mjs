@@ -5,12 +5,14 @@ import {
   condPrefillFromOrder, condPrefillFromPosition, condPreviewText, condRefusalText, condRemaining, condStatusTone,
   countActiveCondOrders, describeCondOrder, mergeCondEvents, parseCondPrice, sortCondOrders, stepCondPrice, validateCondForm,
   COND_LINE_HOVER_TOLERANCE_PX, condLineHoverPlacement, pickHoveredCondLine,
+  COND_ORDER_DRAG_MIN_PX, buildCondDragUpdate,
 } from '../jesse/static/review/market-cond.mjs?v=20261121u';
 
 const form = (over = {}) => ({ direction: 'up', price: '93500.5', action: 'long', qtyMode: 'fixed', qty: '0.05', hours: 24, note: '', position: null, ...over });
 
-test('endpoints are the five POST routes', () => {
-  assert.deepEqual(Object.keys(COND_ENDPOINTS), ['list', 'create', 'cancel', 'preview', 'wait']);
+test('endpoints are the six POST routes of the conditional-order API', () => {
+  assert.deepEqual(Object.keys(COND_ENDPOINTS), ['list', 'create', 'cancel', 'preview', 'wait', 'update']);
+  assert.equal(COND_ENDPOINTS.update, '/review/market/cond/update');
   for (const path of Object.values(COND_ENDPOINTS)) assert.match(path, /^\/review\/market\/cond\//);
 });
 
@@ -378,4 +380,81 @@ test('condLineHoverPlacement falls back to a bare pad when the axis width is unr
   }
   assert.equal(condLineHoverPlacement(120, 245, 0).right, 4);
   assert.equal(condLineHoverPlacement(120, 245).right, 4);
+});
+
+// ---- 拖动已有条件单线改价 (T-cond-drag-price-fe): the pure buildCondDragUpdate ----
+const priceOrder = (over = {}) => ({ id: 'o1', status: 'active', dry_run: true,
+  condition: { kind: 'price', direction: 'down', price: '59000' }, action: { type: 'open', side: 'long', qty_mode: 'fixed', qty: '0.05' }, ...over });
+const lineOrder = (over = {}) => ({ id: 'o2', status: 'active', dry_run: true,
+  condition: { kind: 'indicator', direction: 'up', timeframe: '15m', offset: { mode: 'above', unit: 'abs', value: '50' },
+    indicator: { type: 'SMA', period: 7 } }, action: { type: 'open', side: 'long', qty_mode: 'fixed', qty: '0.05' }, ...over });
+
+test('COND_ORDER_DRAG_MIN_PX is the 3 px a press must move to become a drag', () => {
+  assert.equal(COND_ORDER_DRAG_MIN_PX, 3);
+});
+
+test('buildCondDragUpdate re-prices a fixed-price order, snapping to 0.1 and following the live price', () => {
+  // Above the live price → 上穿, price formatted without a pointless '.0'.
+  const up = buildCondDragUpdate(priceOrder(), 59200.04, { livePrice: 59100 });
+  assert.deepEqual(up, {
+    body: { id: 'o1', price: '59200', direction: 'up' },
+    targetPrice: 59200, direction: 'up', label: '松手改到 59200（上穿）',
+  });
+  // Below the live price → 下穿, and the 0.1 tick is kept when the price is not whole.
+  const down = buildCondDragUpdate(priceOrder(), 58999.46, { livePrice: 59100 });
+  assert.deepEqual(down.body, { id: 'o1', price: '58999.5', direction: 'down' });
+  assert.equal(down.targetPrice, 58999.5);
+  assert.equal(down.label, '松手改到 58999.5（下穿）');
+  // 0.1 snapping: 59200.06 is nearer 59200.1 than 59200.
+  assert.equal(buildCondDragUpdate(priceOrder(), 59200.06, { livePrice: 59100 }).targetPrice, 59200.1);
+  assert.equal(buildCondDragUpdate(priceOrder(), 59200.04, { livePrice: 59100 }).targetPrice, 59200);
+});
+
+test('buildCondDragUpdate flips the direction when the dragged line crosses the live price', () => {
+  const order = priceOrder(); // the order itself is 下穿 at 59000, live price 59100
+  assert.equal(buildCondDragUpdate(order, 59000, { livePrice: 59100 }).direction, 'down');
+  assert.equal(buildCondDragUpdate(order, 59200, { livePrice: 59100 }).direction, 'up');
+  // Exactly on the live price: no side can be derived from it, so the order keeps its own.
+  const onIt = buildCondDragUpdate(order, 59100, { livePrice: 59100 });
+  assert.equal(onIt.direction, 'down');
+  assert.equal(onIt.body.price, '59100');
+  // No live price at all: the order's own direction stands.
+  assert.equal(buildCondDragUpdate(priceOrder({ condition: { kind: 'price', direction: 'up', price: '59000' } }), 58800).direction, 'up');
+  // Neither a live price nor a stored direction: nothing safe to send.
+  assert.equal(buildCondDragUpdate(priceOrder({ condition: { kind: 'price', price: '59000' } }), 58800), null);
+  assert.equal(buildCondDragUpdate(priceOrder({ condition: { kind: 'price', direction: 'sideways', price: '59000' } }), 58800), null);
+});
+
+test('buildCondDragUpdate turns an indicator line drag into an absolute offset', () => {
+  // Above the line → 上浮 (above), below → 下浮 (below), the same price always → 触碰.
+  const above = buildCondDragUpdate(lineOrder(), 60125.04, { livePrice: 60000, lineValue: 60000 });
+  assert.deepEqual(above, {
+    body: { id: 'o2', offset: { mode: 'above', unit: 'abs', value: '125.0' }, direction: 'up' },
+    targetPrice: 60125, direction: 'up', label: '松手改到 60125.0（上穿）',
+  });
+  const below = buildCondDragUpdate(lineOrder(), 59874.97, { livePrice: 60100, lineValue: 60000 });
+  assert.deepEqual(below.body, { id: 'o2', offset: { mode: 'below', unit: 'abs', value: '125.0' }, direction: 'down' });
+  const touch = buildCondDragUpdate(lineOrder(), 60000.04, { livePrice: 60100, lineValue: 60000 });
+  assert.deepEqual(touch.body.offset, { mode: 'touch', unit: 'abs', value: '' });
+  // An indicator order cannot be re-priced without the line value the server measures the offset against.
+  assert.equal(buildCondDragUpdate(lineOrder(), 60125, { livePrice: 60000 }), null);
+  assert.equal(buildCondDragUpdate(lineOrder(), 60125, { livePrice: 60000, lineValue: 0 }), null);
+  assert.equal(buildCondDragUpdate(lineOrder(), 60125, { livePrice: 60000, lineValue: 'nope' }), null);
+});
+
+test('buildCondDragUpdate refuses prices that cannot be a trigger price', () => {
+  for (const bad of [NaN, 0, -1, -0.04, Infinity, -Infinity, undefined, null, 'abc', '']) {
+    assert.equal(buildCondDragUpdate(priceOrder(), bad, { livePrice: 59100 }), null, String(bad));
+  }
+  // A price that rounds to 0 must not become '0.0' either.
+  assert.equal(buildCondDragUpdate(priceOrder(), 0.04, { livePrice: 59100 }), null);
+  // Only the two known condition kinds can be dragged.
+  assert.equal(buildCondDragUpdate({ id: 'x', condition: { kind: 'time', direction: 'up' } }, 59000, { livePrice: 59100 }), null);
+  assert.equal(buildCondDragUpdate(null, 59000, { livePrice: 59100 }), null);
+});
+
+test('buildCondDragUpdate keeps the price a plain decimal the server accepts', () => {
+  const body = buildCondDragUpdate(priceOrder(), 123456.789, { livePrice: 120000 }).body;
+  assert.match(body.price, /^\d+(\.\d)?$/);
+  assert.equal(body.price, '123456.8');
 });

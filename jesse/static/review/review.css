@@ -625,6 +625,11 @@ body.legend-off .market-legend{display:none}
 .cond-line-hover-label{padding:3px 6px;color:var(--text);white-space:nowrap;font-variant-numeric:tabular-nums}
 .cond-line-hover-cancel{border:0;border-left:1px solid var(--cond-color,var(--border));border-radius:0;background:transparent;color:var(--text-secondary);padding:0 6px;min-width:20px;font-size:13px;line-height:1;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
 .cond-line-hover-cancel:hover:not(:disabled){background:var(--down);color:var(--text-on-accent)}
+/* 条件单改价 (T-cond-drag-price-fe): the label / line is draggable, so say so with the up-down cursor and never select text
+   while dragging. The × is hidden mid-drag so a wobble at the end cannot cancel the order instead of re-pricing it. */
+.chart-host.cond-line-draggable{cursor:ns-resize;-webkit-user-select:none;user-select:none}
+.cond-line-hover-label{cursor:ns-resize;-webkit-user-select:none;user-select:none}
+.cond-line-hover.dragging .cond-line-hover-cancel{display:none}
 @media(max-width:700px){.cond-line-menu-btn{min-height:44px;font-size:14px;padding:0 14px}}
 /* 条件单 (C13): the phone layer's tabs and quick-create page. Desktop never shows them. */
 .cond-order-tabs,.cond-order-quick{display:none}

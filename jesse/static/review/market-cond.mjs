@@ -2,9 +2,9 @@
 // No DOM, no fetch: tests/review-market-cond.test.mjs runs every function here directly with node.
 // The server (jesse/services/cond_model.py) owns every rule and answers with Chinese messages; the checks here only
 // catch typos before a request goes out, so a rule changed on the server never needs a matching change here to stay safe.
-import { validateTradeQty } from './market-trade.mjs?v=20261124o';
-import { tailBars } from './indicators.mjs?v=20261124o';
-import { validateIndicator } from './settings.mjs?v=20261124o';
+import { validateTradeQty } from './market-trade.mjs?v=20261124p';
+import { tailBars } from './indicators.mjs?v=20261124p';
+import { validateIndicator } from './settings.mjs?v=20261124p';
 
 export const COND_ENDPOINTS = {
   list: '/review/market/cond/list',
@@ -12,6 +12,7 @@ export const COND_ENDPOINTS = {
   cancel: '/review/market/cond/cancel',
   preview: '/review/market/cond/preview',
   wait: '/review/market/cond/wait',
+  update: '/review/market/cond/update',
 };
 
 export const COND_DEFAULT_HOURS = 24;
@@ -653,6 +654,7 @@ export function isTap({ downMs, upMs, dx = 0, dy = 0, pointers = 1 }) {
 
 // ---- Phase 3: dragging the selected line to set the offset -----------------------------------------------------------
 export const COND_DRAG_MIN_PX = 4; // a press that moves less than this is a plain click, not a drag
+export const COND_ORDER_DRAG_MIN_PX = 3; // same idea for a drawn order line: a shorter vertical move is a click, not a 改价
 
 /**
  * The 上浮 / 下浮 offset a drag implies: dragging above the line's value = above, below = below, as an absolute price gap
@@ -1028,7 +1030,7 @@ export class SelectedDotPrimitive {
 }
 
 /** Whether every switch inside an options value is off: the library never reports a plain `false`, it expands it. */
-const allSwitchesOff = value => value === false
+export const allSwitchesOff = value => value === false
   || (Boolean(value) && typeof value === 'object' && Object.values(value).every(allSwitchesOff));
 
 /** The chart's scroll / scale switches as the page builds it (market.mjs makePanel): what a line drag restores to. */
@@ -1137,6 +1139,44 @@ export function createLineDrag({ panel, host, canArm, getTarget, getLivePrice, o
       return true;
     },
   };
+}
+
+/**
+ * What dragging an existing order's trigger line to `dragPrice` should send: {body, targetPrice, direction, label}, or
+ * null when the drag cannot become an update (no usable price, no side to cross from, no line value to measure against).
+ * The price is snapped to 0.1 (BTC's tick) so the dragged line, the API body and the label all read the same number.
+ * The direction follows the live price — an order always crosses towards it — so dragging a line across the current price
+ * flips 上穿 / 下穿 instead of submitting a trigger the market has already met. Without a live price, or exactly on it, the
+ * order keeps its own direction.
+ * `lineValue` is the on-screen value of the line an indicator order follows: the server rebuilds the target from it, so an
+ * indicator order cannot be re-priced without it. `body` is the POST /review/market/cond/update payload.
+ */
+export function buildCondDragUpdate(order, dragPrice, { livePrice = null, lineValue = null } = {}) {
+  const raw = Number(dragPrice);
+  if (!Number.isFinite(raw) || raw <= 0) return null;
+  const snapped = Math.round(raw * 10) / 10;
+  if (!(snapped > 0)) return null;
+  const own = order?.condition?.direction;
+  const direction = condDirectionFor(livePrice, snapped) ?? (own === 'up' || own === 'down' ? own : null);
+  if (!direction) return null;
+  const crossing = direction === 'up' ? '上穿' : '下穿';
+  if (order?.condition?.kind === 'price') {
+    // toFixed(1) keeps one decimal, the strip drops a pointless '.0' — the price box takes 2 decimals and the server
+    // needs a plain positive decimal, both of which this satisfies.
+    const price = snapped.toFixed(1).replace(/\.0$/, '');
+    return { body: { id: order.id, price, direction }, targetPrice: snapped, direction, label: `松手改到 ${price}（${crossing}）` };
+  }
+  if (order?.condition?.kind === 'indicator') {
+    const line = Number(lineValue);
+    if (!Number.isFinite(line) || line <= 0) return null;
+    // The gap is sent as an absolute price offset (价差), the same unit the line drag writes into the dialog.
+    const { mode, value } = dragOffset({ lineValue: line, dragPrice: snapped });
+    return {
+      body: { id: order.id, offset: { mode, unit: 'abs', value }, direction },
+      targetPrice: snapped, direction, label: `松手改到 ${snapped.toFixed(1)}（${crossing}）`,
+    };
+  }
+  return null;
 }
 
 // ---- Phase 4: prefill an order from an old one (「复制」) or from a position (「条件平」) ---------------------------
