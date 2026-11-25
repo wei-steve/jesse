@@ -116,6 +116,49 @@ def test_patch_fields_only(store):
         store.patch(order['id'], NOW, status='done')
 
 
+def test_update_condition_moves_the_trigger_and_journals(store):
+    order = store.create(request(), NOW)['order']
+    new_condition = {'kind': 'price', 'direction': 'down', 'price': '93600'}
+    answer = store.update_condition(order['id'], new_condition, NOW + 5000)
+    assert answer['ok'] is True
+    updated = answer['order']
+    assert updated['condition'] == new_condition and updated['armed'] is True
+    assert updated['status'] == 'active' and updated['updated_ms'] == NOW + 5000
+    assert updated['action'] == order['action'] and updated['client_id'] == order['client_id']
+    assert store.get(order['id'])['condition']['price'] == '93600'  # persisted, not just returned
+    assert not tmp_files(store)
+    entry = store.read_journal()[-1]
+    assert entry['event'] == 'updated' and entry['id'] == order['id'] and entry['ts_ms'] == NOW + 5000
+    assert entry['old'] == {'kind': 'price', 'direction': 'up', 'price': '93500'}  # the pre-update snapshot
+    assert entry['new'] == new_condition
+
+
+def test_update_condition_re_arms_a_disarmed_order(store):
+    order = store.create(request(), NOW)['order']
+    store.patch(order['id'], NOW + 1, armed=False)
+    updated = store.update_condition(order['id'], {'kind': 'price', 'direction': 'up', 'price': '94000'}, NOW + 2)
+    assert updated['ok'] is True and updated['order']['armed'] is True
+    assert store.get(order['id'])['armed'] is True
+
+
+def test_update_condition_only_touches_an_active_order(store):
+    missing = store.update_condition('nosuchid0000', {'kind': 'price', 'direction': 'up', 'price': '93600'}, NOW)
+    assert missing == {'ok': False, 'reason': 'not_found', 'message': '没有这张条件单'}
+
+    cancelled = store.create(request(1), NOW)['order']
+    store.cancel(cancelled['id'], NOW + 1)
+    refused = store.update_condition(cancelled['id'], {'kind': 'price', 'direction': 'up', 'price': '93600'}, NOW + 2)
+    assert refused == {'ok': False, 'reason': 'not_active', 'message': '这张条件单已经不是等待触发状态，不能修改'}
+    assert store.get(cancelled['id'])['condition']['price'] == '93500'  # untouched
+
+    triggering = store.create(request(2), NOW)['order']
+    store.transition(triggering['id'], 'triggering', NOW + 3, '穿越')
+    running = store.update_condition(triggering['id'], {'kind': 'price', 'direction': 'up', 'price': '93600'}, NOW + 4)
+    assert running['reason'] == 'not_active'
+    assert store.get(triggering['id'])['condition']['price'] == '93500'
+    assert [e['event'] for e in store.read_journal()].count('updated') == 0
+
+
 def test_expire_due(store):
     fresh = store.create(request(1, expires_hours=2), NOW)['order']
     short = store.create(request(2, expires_hours=1), NOW)['order']

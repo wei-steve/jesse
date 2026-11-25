@@ -86,7 +86,7 @@ def create_body(client_id='cid-0001', price='93500', direction='up', **extra):
 
 
 # --- auth ---------------------------------------------------------------------------------------------------------
-@pytest.mark.parametrize('path', ['list', 'create', 'cancel', 'preview', 'wait'])
+@pytest.mark.parametrize('path', ['list', 'create', 'cancel', 'update', 'preview', 'wait'])
 def test_every_route_needs_the_login_token(client, path):
     assert client.post(f'{BASE}/{path}', json={}).status_code == 401
     assert client.post(f'{BASE}/{path}', json={}, headers={'Authorization': 'wrong'}).status_code == 401
@@ -216,7 +216,8 @@ def test_create_refuses_when_another_process_runs_the_engine(client, engine, mon
 
 def test_a_damaged_orders_file_is_an_error_response_not_a_500(client, engine, tmp_path):
     (tmp_path / 'conditional-orders.json').write_text('{ not json', encoding='utf-8')
-    for path, body in (('list', {}), ('create', create_body()), ('cancel', {'id': 'abcdefghijkl'})):
+    for path, body in (('list', {}), ('create', create_body()), ('cancel', {'id': 'abcdefghijkl'}),
+                       ('update', {'id': 'abcdefghijkl', 'price': '94000'})):
         response = post(client, path, body)
         assert response.status_code == 200
         assert response.json()['ok'] is False and response.json()['reason'] == 'store_error'
@@ -263,6 +264,110 @@ def test_cancel_refuses_an_order_that_already_triggered(client, engine):
     data = post(client, 'cancel', {'id': order['id']}).json()
     assert data['ok'] is False and data['reason'] == 'not_active'
     assert engine.store.get(order['id'])['status'] == 'triggering'
+
+
+# --- update: moving a waiting order's trigger (dragging its line) ---------------------------------------------------
+def test_update_moves_a_price_order_and_saves_it(client, engine):
+    order = post(client, 'create', create_body(price='95000')).json()['order']
+    data = post(client, 'update', {'id': order['id'], 'price': '94000'}).json()
+    assert data['ok'] is True
+    saved = engine.store.get(order['id'])
+    assert saved['condition'] == {'kind': 'price', 'direction': 'up', 'price': '94000'}
+    assert saved['armed'] is True and saved['status'] == 'active'  # re-armed against the fresh trigger
+    assert data['order']['summary'].startswith('价格上穿 94000')
+    assert data['order']['status_label'] == '等待触发'
+    assert data['price']['price'] == 93000.0 and data['engine']['state'] == 'running'
+    assert 'warning' not in data
+    assert len(engine.store.list_orders()) == 1  # moved, not re-created
+
+
+def test_update_flips_the_direction_across_the_current_price(client, engine):
+    order = post(client, 'create', create_body(price='95000')).json()['order']
+    # 'up' with the trigger below 93000 would already be crossed; 'down' with it below is a fresh wait.
+    data = post(client, 'update', {'id': order['id'], 'price': '91000', 'direction': 'down'}).json()
+    assert data['ok'] is True and data['order']['condition']['direction'] == 'down'
+    assert data['order']['summary'].startswith('价格下穿 91000')
+    assert engine.store.get(order['id'])['condition'] == {'kind': 'price', 'direction': 'down', 'price': '91000'}
+
+
+def test_update_refuses_a_trigger_the_price_has_already_crossed(client, engine):
+    order = post(client, 'create', create_body(price='95000')).json()['order']
+    for body in ({'price': '92000'}, {'price': '92000', 'direction': 'up'}, {'price': '94000', 'direction': 'down'}):
+        data = post(client, 'update', {'id': order['id'], **body}).json()
+        assert data['ok'] is False and data['reason'] == 'already_crossed'
+        assert data['message'] and data['price'] == 93000.0
+        assert data['engine']['state'] == 'running'
+    # Nothing was written: the order still waits for its original trigger (no instant misfire on release).
+    assert engine.store.get(order['id'])['condition'] == {'kind': 'price', 'direction': 'up', 'price': '95000'}
+
+
+def test_update_warns_when_the_new_trigger_is_very_close(client, engine):
+    order = post(client, 'create', create_body(price='95000')).json()['order']
+    near = post(client, 'update', {'id': order['id'], 'price': '93010'}).json()
+    assert near['ok'] is True and near['warning'] == '离现价很近，可能马上触发'
+    assert 'warning' not in post(client, 'update', {'id': order['id'], 'price': '95000'}).json()
+
+
+def test_update_only_works_on_a_waiting_order(client, engine):
+    order = post(client, 'create', create_body(price='95000')).json()['order']
+    missing = post(client, 'update', {'id': 'zzzzzzzzzzzz', 'price': '94000'}).json()
+    assert missing['ok'] is False and missing['reason'] == 'not_found'
+    post(client, 'cancel', {'id': order['id']})
+    cancelled = post(client, 'update', {'id': order['id'], 'price': '94000'}).json()
+    assert cancelled['ok'] is False and cancelled['reason'] == 'not_active'
+    assert engine.store.get(order['id'])['condition']['price'] == '95000'
+
+
+def test_update_uses_the_model_validation(client, engine):
+    order = post(client, 'create', create_body(price='95000')).json()['order']
+    cases = [({}, 'invalid_price'), ({'price': '0'}, 'invalid_price'), ({'price': '94000.555'}, 'invalid_price'),
+             ({'price': '94000', 'direction': 'sideways'}, 'invalid_direction'),
+             ({'offset': {'mode': 'touch'}}, 'invalid_price')]
+    for body, reason in cases:
+        data = post(client, 'update', {'id': order['id'], **body}).json()
+        assert data['ok'] is False and data['reason'] == reason and data['message']
+    assert engine.store.get(order['id'])['condition']['price'] == '95000'
+
+
+def test_update_without_a_price_is_feed_down(client, engine):
+    order = post(client, 'create', create_body(price='95000')).json()['order']
+    FakeTicker.feed = 'feed_down'
+    data = post(client, 'update', {'id': order['id'], 'price': '94000'}).json()
+    assert data['ok'] is False and data['reason'] == 'feed_down'
+    assert engine.store.get(order['id'])['condition']['price'] == '95000'
+
+
+def test_update_moves_an_indicator_orders_offset(client, engine, venue):
+    line = sma20_at(93000.0)
+    order = post(client, 'create', indicator_body()).json()['order']
+    moved = post(client, 'update', {'id': order['id'],
+                                    'offset': {'mode': 'below', 'unit': 'abs', 'value': '100'}}).json()
+    assert moved['ok'] is True
+    # Armed against the engine's own line, like create: the trigger is the line minus 100, not the page's number.
+    assert moved['line_value'] == line and moved['target'] == line - 100 and moved['bars_used'] == 110
+    assert moved['order']['condition']['offset'] == {'mode': 'below', 'unit': 'abs', 'value': '100'}
+    assert moved['order']['condition']['line'] == 'SMA:20'
+    assert moved['order']['summary'].startswith('SMA(20) · 15m 下浮 100 下穿')
+    assert engine.store.get(order['id'])['condition']['offset']['value'] == '100'
+
+
+def test_update_refuses_an_indicator_trigger_already_crossed(client, engine, venue):
+    order = post(client, 'create', indicator_body()).json()['order']
+    data = post(client, 'update', {'id': order['id'], 'direction': 'up',
+                                   'offset': {'mode': 'above', 'unit': 'abs', 'value': '100'}}).json()
+    assert data['ok'] is False and data['reason'] == 'already_crossed'
+    assert 'SMA(20) · 15m 的触发价' in data['message']
+    assert engine.store.get(order['id'])['condition'] == order['condition']
+
+
+def test_update_indicator_refused_without_usable_candles(client, engine, venue):
+    order = post(client, 'create', indicator_body()).json()['order']
+    engine.candles = CondCandles(fetch=venue.fetch)  # a fresh cache, so this update has to read the chart again
+    venue.fail = RuntimeError('从 Deepcoin 取数据失败（HTTP 502）')
+    data = post(client, 'update', {'id': order['id'],
+                                   'offset': {'mode': 'below', 'unit': 'abs', 'value': '100'}}).json()
+    assert data['ok'] is False and data['reason'] == 'candles_failed'
+    assert engine.store.get(order['id'])['condition'] == order['condition']
 
 
 # --- preview ------------------------------------------------------------------------------------------------------

@@ -615,6 +615,16 @@ class CondCancelJson(BaseModel):
     id: str
 
 
+class CondUpdateJson(BaseModel):
+    """Dragging a waiting order's line: the new `price` (price orders) or `offset` (indicator orders), and/or the
+    direction. Loosely typed on purpose - `cond_model.build_updated_condition` owns the rules and answers in Chinese."""
+
+    id: str
+    price: Optional[Any] = None
+    direction: Optional[str] = None
+    offset: Optional[dict] = None
+
+
 class CondPreviewJson(BaseModel):
     condition: Any = None
 
@@ -788,6 +798,76 @@ async def market_cond_create(request_json: CondCreateJson) -> JSONResponse:
     response = {'ok': True, 'existing': bool(answer.get('existing')),
                 'order': _cond_decorate(answer['order'], now_ms, engine), 'dry_run': answer['order'].get('dry_run', True),
                 'forced_dry_run': not live_allowed, 'price': snapshot, 'engine': engine.status()}
+    if line_answer is not None:
+        response.update({'line_value': line_answer['line_value'], 'target': line_answer['target'],
+                         'bars_used': line_answer['bars_used']})
+    if abs(price - target) / target < COND_NEAR_FRACTION:
+        response['warning'] = '离现价很近，可能马上触发'
+    return JSONResponse(response)
+
+
+@router.post('/market/cond/update')
+async def market_cond_update(request_json: CondUpdateJson) -> JSONResponse:
+    """Move the trigger of a still-waiting order (the person dragged its line on the chart) and save it atomically.
+
+    Judged against the engine's own current price, exactly like create: a new trigger already on the crossed side would
+    fire the instant the finger lifts, so it is refused with `already_crossed` and **nothing is written**. The order
+    keeps its chart, line, `tail_bars`, action, expiry and dry-run flag; only the trigger (and optionally the
+    direction) changes, and `armed` returns to true because the new line is freshly verified uncrossed.
+    """
+    now_ms = _cond_now_ms()
+    engine = cond_engine.get_engine()
+    order_id = request_json.id.strip()
+    try:
+        order = engine.store.get(order_id)
+    except CondStoreError as error:
+        return _cond_store_refusal(error)
+    if order is None:
+        return _cond_refuse('not_found', '没有这张条件单')
+    if order.get('status') != cond_model.ACTIVE:
+        return _cond_refuse('not_active', '这张条件单已经不是等待触发状态，不能修改')
+
+    try:
+        new_condition = cond_model.build_updated_condition(
+            order, price=request_json.price, direction=request_json.direction, offset=request_json.offset)
+    except cond_model.CondValidationError as error:
+        return _cond_refuse(error.reason, error.message)
+
+    snapshot = await _cond_current_price(engine, 0)
+    if snapshot is None:
+        return _cond_refuse('feed_down', '行情中断，暂时拿不到现价', engine=engine.status())
+
+    direction = new_condition['direction']
+    price = Decimal(str(snapshot['price']))
+    line_answer = None
+    if new_condition['kind'] == 'indicator':
+        line_answer = await _cond_indicator_answer(engine, new_condition, float(snapshot['price']))
+        if not line_answer['ok']:
+            return _cond_refuse(line_answer['reason'], line_answer['message'], price=snapshot['price'],
+                                engine=engine.status())
+        target = Decimal(repr(line_answer['target']))
+        crossed = cond_model.is_crossed_float(direction, float(snapshot['price']), line_answer['target'])
+        what = f"{new_condition['label']} 的触发价"
+    else:
+        target = Decimal(new_condition['price'])
+        crossed = cond_model.is_crossed(direction, price, target)
+        what = '触发价'
+    if crossed:
+        return _cond_refuse(
+            'already_crossed',
+            f'{_cond_side_text(direction, price, target, what)}会立刻触发，所以没有保存。'
+            '请把线拖到现价的另一侧，或改成上穿/下穿',
+            price=snapshot['price'], engine=engine.status())
+
+    try:
+        answer = await asyncio.to_thread(engine.store.update_condition, order_id, new_condition, now_ms)
+    except CondStoreError as error:
+        return _cond_store_refusal(error)
+    if not answer.get('ok'):
+        return _cond_refuse(answer['reason'], answer['message'])
+
+    response = {'ok': True, 'order': _cond_decorate(answer['order'], now_ms, engine),
+                'price': snapshot, 'engine': engine.status()}
     if line_answer is not None:
         response.update({'line_value': line_answer['line_value'], 'target': line_answer['target'],
                          'bars_used': line_answer['bars_used']})

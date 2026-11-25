@@ -212,6 +212,73 @@ def test_float_crossing_counts_equal_as_touched():
     assert not m.is_crossed_float('up', 89999.99, 90000.0) and not m.is_crossed_float('down', 90000.01, 90000.0)
 
 
+# --- moving a waiting order's trigger (dragging its line) ----------------------------------------------------------
+def test_build_updated_condition_moves_a_price_order():
+    order = m.validate_create(request(), NOW, 'abcdefgh1234')
+    assert order['condition'] == {'kind': 'price', 'direction': 'up', 'price': '93500.5'}
+    moved = m.build_updated_condition(order, price='93600.25')
+    assert moved == {'kind': 'price', 'direction': 'up', 'price': '93600.25'}
+    flipped = m.build_updated_condition(order, price=91400, direction='down')
+    assert flipped['price'] == '91400' and flipped['direction'] == 'down'
+    assert order['condition']['price'] == '93500.5'  # the stored condition is never mutated
+
+
+def test_build_updated_condition_moves_an_indicator_order():
+    order = m.validate_create(indicator(), NOW, 'abcdefgh1234')
+    before = dict(order['condition'])
+    moved = m.build_updated_condition(order, offset={'mode': 'below', 'unit': 'abs', 'value': '50.50'})
+    assert moved['offset'] == {'mode': 'below', 'unit': 'abs', 'value': '50.5'}
+    assert moved['direction'] == 'up' and moved['line'] == 'MAGROUP:EMA:20' and moved['label'] == 'EMA20 · 15m'
+    # Only the trigger moves; the chart, the followed line and the window are carried over untouched.
+    assert {k: v for k, v in moved.items() if k != 'offset'} == {k: v for k, v in before.items() if k != 'offset'}
+    touch = m.build_updated_condition(order, offset={'mode': 'touch'}, direction='down')
+    assert touch['offset'] == {'mode': 'touch', 'unit': 'abs', 'value': '0'} and touch['direction'] == 'down'
+    assert order['condition'] == before
+
+
+@pytest.mark.parametrize('kwargs, reason', [
+    ({}, 'invalid_price'),  # a price order must send its new price, direction alone is not enough
+    ({'price': None}, 'invalid_price'),
+    ({'price': '-1'}, 'invalid_price'),
+    ({'price': '93500.555'}, 'invalid_price'),
+    ({'price': 'price'}, 'invalid_price'),
+    ({'price': '93600', 'direction': 'sideways'}, 'invalid_direction'),
+    ({'direction': 'UP'}, 'invalid_direction'),
+])
+def test_build_updated_condition_rejects_bad_price_changes(kwargs, reason):
+    order = m.validate_create(request(), NOW, 'abcdefgh1234')
+    with pytest.raises(m.CondValidationError) as info:
+        m.build_updated_condition(order, **kwargs)
+    assert info.value.reason == reason and info.value.message
+
+
+@pytest.mark.parametrize('kwargs, reason', [
+    ({}, 'invalid_offset'),  # a missing offset must not silently turn an offset line into a touch
+    ({'offset': None}, 'invalid_offset'),
+    ({'offset': {'mode': 'sideways'}}, 'invalid_offset'),
+    ({'offset': {'mode': 'above', 'unit': 'abs', 'value': '-5'}}, 'invalid_offset'),
+    ({'offset': {'mode': 'below', 'unit': 'pct', 'value': '51'}}, 'invalid_offset'),
+    ({'offset': {'mode': 'touch'}, 'direction': 'sideways'}, 'invalid_direction'),
+])
+def test_build_updated_condition_rejects_bad_offset_changes(kwargs, reason):
+    order = m.validate_create(indicator(), NOW, 'abcdefgh1234')
+    with pytest.raises(m.CondValidationError) as info:
+        m.build_updated_condition(order, **kwargs)
+    assert info.value.reason == reason and info.value.message
+
+
+@pytest.mark.parametrize('order', [
+    {'condition': {'kind': 'weird', 'direction': 'up'}},
+    {'condition': None},
+    {},
+    'nonsense',
+])
+def test_build_updated_condition_refuses_a_condition_it_cannot_move(order):
+    with pytest.raises(m.CondValidationError) as info:
+        m.build_updated_condition(order, price='93500')
+    assert info.value.reason == 'invalid_condition' and info.value.message == '不支持修改此类型的条件单'
+
+
 def test_half_full_modes_need_no_qty():
     for mode in ('half', 'full'):
         body = request()

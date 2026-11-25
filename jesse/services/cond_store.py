@@ -264,6 +264,35 @@ class CondStore:
             updated = self.transition(order_id, cond_model.CANCELLED, now_ms, '主人撤销')
         return {'ok': True, 'order': updated}
 
+    def update_condition(self, order_id: str, new_condition: dict, now_ms: Optional[int] = None) -> dict:
+        """Replace the trigger of a still-waiting order (the person dragged its line) and re-arm it.
+
+        Read, check and write all happen under the lock, so no cancel or trigger can slip between them: either the
+        order was `active` when the new trigger was saved, or nothing changed. `armed` goes back to true because the
+        caller has just verified the new trigger is still uncrossed (a fresh line must not stay disarmed by a blind
+        period that belonged to the old one). Returns `{ok: True, order}` or `{ok: False, reason, message}`.
+        """
+        now_ms = _now_ms() if now_ms is None else now_ms
+        with self._lock:
+            orders = self._load()
+            index = next((i for i, o in enumerate(orders) if o.get('id') == order_id), None)
+            if index is None:
+                return {'ok': False, 'reason': 'not_found', 'message': '没有这张条件单'}
+            order = orders[index]
+            if order.get('status') != cond_model.ACTIVE:
+                return {'ok': False, 'reason': 'not_active',
+                        'message': '这张条件单已经不是等待触发状态，不能修改'}
+            old_condition = dict(order.get('condition') or {})
+            updated = dict(order)
+            updated['condition'] = dict(new_condition)
+            updated['armed'] = True
+            updated['updated_ms'] = now_ms
+            orders[index] = updated
+            self._save(orders)
+        # `old` is the pre-update snapshot: the journal keeps what the trigger was, not a reference the caller mutates.
+        self.journal('updated', now_ms, id=order_id, old=old_condition, new=dict(new_condition))
+        return {'ok': True, 'order': updated}
+
     def expire_due(self, now_ms: Optional[int] = None) -> list:
         """Mark every `active` order whose `expires_ms` has passed as `expired`; returns the changed orders.
 

@@ -438,6 +438,38 @@ def _validate_condition(raw) -> dict:
     return {'kind': 'price', 'direction': direction, 'price': price}
 
 
+# --- updating a waiting order's trigger (dragging its line) --------------------------------------------------------
+def build_updated_condition(order: dict, *, price=None, direction=None, offset=None) -> dict:
+    """The new `condition` of a waiting order after its line was dragged, or `CondValidationError`.
+
+    Only the trigger moves: the rest of the stored condition (chart, followed line, `tail_bars`, label) is carried over
+    untouched, so an update can never silently change what the order follows. `direction` alone may be flipped for
+    either kind; `price` is required for a price order and `offset` for an indicator order. Whether the new trigger is
+    already crossed is a market question and belongs to the caller (nothing here reads the clock or a price).
+    """
+    old = order.get('condition') if isinstance(order, dict) else None
+    if not isinstance(old, dict):
+        _fail('invalid_condition', '不支持修改此类型的条件单')
+    new_direction = old.get('direction')
+    if direction is not None:
+        if direction not in DIRECTIONS:
+            _fail('invalid_direction', '触发方向只能是上穿或下穿')
+        new_direction = direction
+    kind = old.get('kind')
+    if kind == 'price':
+        new_price = normalize_price(price)
+        if new_price is None:
+            _fail('invalid_price', '触发价必须是正数（最多两位小数）')
+        return {**old, 'price': new_price, 'direction': new_direction}
+    if kind == 'indicator':
+        if offset is None:
+            # `_validate_offset(None)` spells "no offset" (touch); an update has to say what it wants rather than
+            # silently dropping an offset the order was created with.
+            _fail('invalid_offset', '指标线条件单要带上偏移设置 offset')
+        return {**old, 'offset': _validate_offset(offset), 'direction': new_direction}
+    _fail('invalid_condition', '不支持修改此类型的条件单')
+
+
 def _validate_action(raw) -> dict:
     if not isinstance(raw, dict):
         _fail('invalid_action', '动作格式不对')
