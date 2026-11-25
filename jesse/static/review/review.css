@@ -198,8 +198,10 @@ main[hidden]{display:none}
 #notes .book-slot{padding:0}
 
 /* Watchlist rows, two lines (2026-11-17): small venue tag on top; name left, price and change right in fixed columns. */
-.watch-main .watch-tag{align-self:flex-end;margin-left:auto;font-size:10px;color:var(--text-muted);background:transparent;padding:0;vertical-align:0}
-.watch-sub{display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%}
+/* nowrap + no shrink: the venue tag must never wrap or squeeze, so the row height is the same with or without it. */
+.watch-main .watch-tag{align-self:flex-end;margin-left:auto;font-size:10px;color:var(--text-muted);background:transparent;padding:0;vertical-align:0;white-space:nowrap;flex-shrink:0}
+/* The 20-day high/low badge comes and goes; reserving the second line's height keeps each row from growing/shrinking. */
+.watch-sub{display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;min-height:15px}
 .watch-badge{display:inline-flex;align-items:center;font-size:10px;line-height:1.25;font-weight:600;padding:1px 4px;border-radius:3px;white-space:nowrap}
 .watch-badge[hidden]{display:none}
 .watch-badge.up{color:var(--up);background:var(--bg-pos-long)}
@@ -274,6 +276,13 @@ main[hidden]{display:none}
 /* The positions card is its own box under the watchlist card, not a section of it (2026-11-18). The column is the sticky part. */
 .market .side-col{display:flex;flex-direction:column;gap:12px;align-self:start;position:sticky;top:12px;max-height:calc(100vh - 24px);min-width:0;overflow-y:auto;z-index:30} /* sticky = its own stacking context: without a z-index the chart column (later in the DOM) painted over the 条件单 popover that lives in it (2026-11-24); 30 stays under the annotator (40) and the sheet (60) */
 .market .side-col aside{position:static;max-height:none;flex:1 1 auto;min-height:min(260px,40vh)} /* the 自选 list keeps room when positions / 下单 are open (2026-11-24); the 条件单 list is a popover since 2026-11-24 (f) and takes no space; the column scrolls instead */
+/* Desktop: lock the 自选 card to a fixed height (2026-11-24). With `flex:1 1 auto` inside the height-capped .side-col, a
+   one-line change below it (positions row, status text, 按资金 balance row, 体检对照) resized this card and dragged
+   做多/做空/全平 up or down while the pointer was already committed — a click meant for 做空 could land on 全平.
+   Fixed height keeps the buttons still; #watchlist/#products/#notes scroll inside as before. Phones stay stacked. */
+@media(min-width:701px){
+  .market .side-col aside{flex:0 0 auto;height:clamp(220px,34vh,340px);min-height:0;max-height:none}
+}
 @media(max-width:700px){.market .side-col{position:static;max-height:none}}
 
 .login-msg{color:var(--error-login)}
@@ -337,7 +346,9 @@ main[hidden]{display:none}
 .trade-panel-switch{display:inline-flex;border:1px solid var(--border-control);border-radius:7px;overflow:hidden}
 .trade-panel-tab{border:0;border-radius:0;padding:2px 8px;font-size:11px;background:var(--bg-subtle);color:var(--text-muted)}
 .trade-panel-tab.active{background:var(--accent,#2962ff);color:#fff}
-.trade-balance-line{font-size:11px;line-height:1.4;color:var(--text-muted);word-break:break-word}
+/* min-height = two lines: the 按资金 balance line renders 0-2 lines and sits right above 做多/做空/全平, so reserving it
+   keeps the buttons from jumping (see the fixed 自选 height comment above). Collapsed phones hide this row entirely. */
+.trade-balance-line{font-size:11px;line-height:1.4;color:var(--text-muted);word-break:break-word;min-height:31px}
 .trade-balance-line.bad{color:var(--warn)}
 .trade-qty-input{flex:1.4 1 0;text-align:center;font-weight:600}
 .trade-qty-input.invalid,.trade-limit-input.invalid{border-color:var(--error);background:var(--bg-error);color:var(--error)}
@@ -349,7 +360,7 @@ main[hidden]{display:none}
 .trade-btn{font-weight:700;padding:8px 6px;border-radius:8px;border:1px solid transparent;display:flex;align-items:center;justify-content:center;gap:4px}
 .trade-btn.long{background:var(--up);color:var(--text-on-accent)}
 .trade-btn.short{background:var(--down);color:var(--text-on-accent)}
-.trade-btn.close-all{grid-column:1 / -1;background:var(--bg-subtle);color:var(--accent);border-color:var(--border-control)}
+.trade-btn.close-all{grid-column:1 / -1;margin-top:4px;background:var(--bg-subtle);color:var(--accent);border-color:var(--border-control)} /* 4px gap so a mis-aimed tap at 做空/做多 lands on the gap instead of 全平 */
 .trade-btn.long small,.trade-btn.short small{font-size:10px;font-weight:400;opacity:.8}
 .trade-btn.close-all small{font-size:10px;font-weight:400;color:var(--text-muted)}
 .trade-btn:not(:disabled):hover{filter:brightness(1.06)}
