@@ -19,7 +19,7 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="./review.css?v=20261124q">
+  <link rel="stylesheet" href="./review.css?v=20261124r">
 </head>
 <body class="market">
   <!-- One narrow sticky bar: brand + clock, every control, the 指标 / 说明 switches and the two page links in one row. It never
@@ -51,11 +51,18 @@
       <button id="m-theme" type="button" class="theme-toggle toggle" aria-label="主题：浅色" title="主题：浅色（点击切换：浅色 → 深色 → 跟随系统）">☀ 浅色</button>
     </form>
     <div id="status" role="status" hidden></div>
-    <!-- 页面导航: one icon instead of the two links, so the ~44 px bar saves the room the links needed and one row still fits
-         a 1920 px window. The menu itself lives outside <header> (below): the bar clips overflow-y. -->
-    <button id="nav-toggle" class="nav-toggle" type="button" aria-label="页面导航" title="页面导航（因子查找器 / 复盘页）" aria-controls="nav-menu" aria-expanded="false" aria-haspopup="menu">
-      <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M2 3.5h12v1.5H2zm0 3.75h12v1.5H2zm0 3.75h12v1.5H2z"/></svg>
-    </button>
+    <!-- 整页截图 + 页面导航: the camera and the menu icon share the far right of the bar. The camera captures the whole tab
+         (top bar, charts, sidebar, overlays) for the annotator; the menu holds the two page links, so the ~44 px bar saves
+         the room the links needed and one row still fits a 1920 px window. The menu itself lives outside <header> (below):
+         the bar clips overflow-y. -->
+    <span class="bar-actions">
+      <button id="page-shot" class="page-shot" type="button" aria-label="整页截图并标注" title="整页截图并标注（保存后直接对 AI 说「看最新截图」）">
+        <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M6.1 2.3h3.8l1 1.4h2.4c.9 0 1.7.8 1.7 1.7v6.9c0 .9-.8 1.7-1.7 1.7H2.7c-.9 0-1.7-.8-1.7-1.7V5.4c0-.9.8-1.7 1.7-1.7h2.4l1-1.4Zm1.9 3.1a3.3 3.3 0 1 1 0 6.6 3.3 3.3 0 0 1 0-6.6Z"/></svg>
+      </button>
+      <button id="nav-toggle" class="nav-toggle" type="button" aria-label="页面导航" title="页面导航（因子查找器 / 复盘页）" aria-controls="nav-menu" aria-expanded="false" aria-haspopup="menu">
+        <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M2 3.5h12v1.5H2zm0 3.75h12v1.5H2zm0 3.75h12v1.5H2z"/></svg>
+      </button>
+    </span>
   </header>
   <!-- Outside the header on purpose: header.market-topbar has overflow-y:hidden, which would clip a popup hanging below it. -->
   <nav id="nav-menu" class="nav-menu" aria-label="页面导航" hidden>
@@ -326,7 +333,7 @@
   <script type="module">
     // REVIEW_VERSION: change it (and every "?v=" in the .mjs imports and the stylesheet link) whenever
     // any file in this folder changes. tests/review-version.test.mjs checks that they all match.
-    const REVIEW_VERSION = '20261124q';
+    const REVIEW_VERSION = '20261124r';
     // 本页自带登录：没有登录凭证时，页头出现密码框，填一次（和 Jesse 登录是同一个密码、同一个凭证），不必去 Jesse 主页登录。
     // 凭证和主页共用 localStorage 的 `main` 键，所以这里登录后主页也是已登录。
     const hasToken = () => { try { return !!JSON.parse(localStorage.getItem('main') ?? '{}').authToken; } catch { return false; } };

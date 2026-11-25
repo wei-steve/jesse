@@ -1,7 +1,10 @@
 // Chart snapshots for the review pages: compose the Lightweight Charts images of a card into one PNG,
 // optionally annotate it, and hand it to Jesse (POST /review/screenshot) so it lands in a fixed folder
-// on the machine running `jesse run`. No dependency is added; only plain canvases and pointer events.
-// gridLayout / snapshotFileName / utcStamp are pure and covered by tests/review-snapshot.test.mjs.
+// on the machine running `jesse run`. The whole browser tab can be captured too, through the browser's own
+// display-capture picker, so the top bar, the sidebar and the overlays are part of the picture.
+// No dependency is added; only plain canvases, a <video> element and pointer events.
+// gridLayout / snapshotFileName / utcStamp / displayMediaRequest / withDisplayFrame are pure and covered by
+// tests/review-snapshot.test.mjs.
 
 const HEADER_HEIGHT = 28;
 const GRID_GAP = 8;
@@ -147,6 +150,82 @@ export function captureGrid(items, columns = 2, header = '') {
   list.forEach((item, i) => ctx.drawImage(item, layout.cells[i].x, layout.cells[i].y));
   drawHeader(ctx, out.width, headerHeight, header, '');
   return out;
+}
+
+// ---- Whole page ------------------------------------------------------------
+// The camera asks the browser for a display-capture stream of this tab: `getDisplayMedia` is the only API that can
+// see the toolbar, the sidebar and the open panels instead of just the chart canvases. One frame is drawn and every
+// track is stopped immediately, so the browser's 「正在共享」 banner and the tab's capture light go away again.
+
+/** Thrown when the browser has no `getDisplayMedia` (phone browsers, some embedded webviews). */
+export class PageCaptureUnsupported extends Error {}
+
+/** The options both capture paths send: one browser-tab frame, no audio, the current tab preselected. */
+export function displayMediaRequest() {
+  return {
+    video: { displaySurface: 'browser' },
+    audio: false,
+    // Chrome reads these two and preselects this tab; other browsers ignore unknown members, as the spec requires.
+    preferCurrentTab: true,
+    selfBrowserSurface: 'include',
+  };
+}
+
+/** Closing the picker (`AbortError`) or refusing the permission is the owner's decision, not a failure to report. */
+export function captureCancelled(error) {
+  return error?.name === 'AbortError' || error?.name === 'NotAllowedError';
+}
+
+/**
+ * Runs `drawFrame(stream)` against one display stream and always stops every track afterwards, so the capture light
+ * goes away even when drawing fails. Resolves null when the owner cancels the picker; throws
+ * PageCaptureUnsupported when the browser cannot capture at all, and any other picker error as-is.
+ */
+export async function withDisplayFrame(mediaDevices, drawFrame) {
+  if (typeof mediaDevices?.getDisplayMedia !== 'function') {
+    throw new PageCaptureUnsupported('这个浏览器不支持整页截图');
+  }
+  let stream;
+  try {
+    stream = await mediaDevices.getDisplayMedia(displayMediaRequest());
+  } catch (error) {
+    if (captureCancelled(error)) return null;
+    throw error;
+  }
+  try {
+    return await drawFrame(stream);
+  } finally {
+    for (const track of stream?.getTracks?.() ?? []) track.stop();
+  }
+}
+
+// The first frame of a fresh display stream: a paused <video> receives it, the canvas copies it at the tab's own
+// resolution. `play()` can resolve before `videoWidth` is known, so one animation frame is allowed to settle it.
+async function drawStreamFrame(stream) {
+  if (typeof document === 'undefined') return null;
+  const video = document.createElement('video');
+  video.muted = true; video.playsInline = true; video.srcObject = stream;
+  try {
+    await video.play();
+    if (!video.videoWidth) await new Promise(resolve => requestAnimationFrame(resolve));
+    const width = video.videoWidth, height = video.videoHeight;
+    if (!width || !height) return null;
+    const out = document.createElement('canvas');
+    out.width = width; out.height = height;
+    out.getContext('2d').drawImage(video, 0, 0);
+    return out;
+  } finally {
+    video.pause();
+    video.srcObject = null;
+  }
+}
+
+/**
+ * One frame of this very tab as a canvas, toolbar and overlays included. Resolves null when the owner closes the
+ * picker; throws PageCaptureUnsupported where the browser has no display capture (see withDisplayFrame).
+ */
+export function captureCurrentTab() {
+  return withDisplayFrame(globalThis.navigator?.mediaDevices, drawStreamFrame);
 }
 
 /** Uploads a snapshot as the base64 body the server expects (no `data:` prefix). */

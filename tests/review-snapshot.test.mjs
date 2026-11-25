@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { gridLayout, snapshotFileName, utcStamp } from '../jesse/static/review/snapshot.mjs';
+import { captureCancelled, captureCurrentTab, displayMediaRequest, PageCaptureUnsupported, withDisplayFrame,
+  gridLayout, snapshotFileName, utcStamp } from '../jesse/static/review/snapshot.mjs';
 
 const size = (width, height) => ({ width, height });
 
@@ -50,4 +51,67 @@ test('snapshot file names are UTC, compact and keep the label readable', () => {
 
 test('the header stamp is UTC minutes without a timezone suffix', () => {
   assert.equal(utcStamp(new Date('2026-10-27T20:21:33Z')), '2026-10-27 20:21');
+});
+
+// ---- Whole-tab capture -----------------------------------------------------
+
+function fakeStream() {
+  const stopped = [];
+  return { stopped, getTracks: () => [{ stop: () => stopped.push('video') }, { stop: () => stopped.push('audio') }] };
+}
+
+const mediaDevicesOf = stream => ({ calls: [], getDisplayMedia(options) { this.calls.push(options); return Promise.resolve(stream); } });
+
+test('displayMediaRequest asks for one browser-tab frame and nothing else', () => {
+  assert.deepEqual(displayMediaRequest(), {
+    video: { displaySurface: 'browser' },
+    audio: false,
+    preferCurrentTab: true,
+    selfBrowserSurface: 'include',
+  });
+});
+
+test('a cancelled or refused picker is silent, other picker errors are not', () => {
+  assert.equal(captureCancelled(Object.assign(new Error('closed'), { name: 'AbortError' })), true);
+  assert.equal(captureCancelled(Object.assign(new Error('denied'), { name: 'NotAllowedError' })), true);
+  assert.equal(captureCancelled(new Error('boom')), false);
+  assert.equal(captureCancelled(null), false);
+});
+
+test('withDisplayFrame draws one frame with the picker options and stops every track', async () => {
+  const stream = fakeStream();
+  const devices = mediaDevicesOf(stream);
+  const result = await withDisplayFrame(devices, received => {
+    assert.equal(received, stream);
+    return { width: 800, height: 600 };
+  });
+  assert.deepEqual(result, { width: 800, height: 600 });
+  assert.deepEqual(devices.calls, [displayMediaRequest()]);
+  assert.deepEqual(stream.stopped, ['video', 'audio']);
+});
+
+test('withDisplayFrame stops the tracks even when drawing fails', async () => {
+  const stream = fakeStream();
+  await assert.rejects(withDisplayFrame(mediaDevicesOf(stream), () => { throw new Error('draw failed'); }), /draw failed/);
+  assert.deepEqual(stream.stopped, ['video', 'audio']);
+});
+
+test('withDisplayFrame returns null when the owner closes the picker', async () => {
+  const devices = { getDisplayMedia: () => Promise.reject(Object.assign(new Error('closed'), { name: 'AbortError' })) };
+  let drawn = false;
+  assert.equal(await withDisplayFrame(devices, () => { drawn = true; }), null);
+  assert.equal(drawn, false);
+});
+
+test('withDisplayFrame surfaces a picker that fails for another reason', async () => {
+  const devices = { getDisplayMedia: () => Promise.reject(new Error('被系统策略禁止')) };
+  await assert.rejects(withDisplayFrame(devices, () => null), /被系统策略禁止/);
+});
+
+test('a browser without getDisplayMedia reports PageCaptureUnsupported', async () => {
+  for (const devices of [undefined, {}, { getDisplayMedia: 'nope' }]) {
+    await assert.rejects(withDisplayFrame(devices, () => null), error => error instanceof PageCaptureUnsupported);
+  }
+  // Node's navigator has no mediaDevices, so the real entry point reports the same thing instead of crashing.
+  await assert.rejects(captureCurrentTab(), error => error instanceof PageCaptureUnsupported);
 });
