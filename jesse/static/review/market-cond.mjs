@@ -2,9 +2,9 @@
 // No DOM, no fetch: tests/review-market-cond.test.mjs runs every function here directly with node.
 // The server (jesse/services/cond_model.py) owns every rule and answers with Chinese messages; the checks here only
 // catch typos before a request goes out, so a rule changed on the server never needs a matching change here to stay safe.
-import { validateTradeQty } from './market-trade.mjs?v=20261124n';
-import { tailBars } from './indicators.mjs?v=20261124n';
-import { validateIndicator } from './settings.mjs?v=20261124n';
+import { validateTradeQty } from './market-trade.mjs?v=20261124o';
+import { tailBars } from './indicators.mjs?v=20261124o';
+import { validateIndicator } from './settings.mjs?v=20261124o';
 
 export const COND_ENDPOINTS = {
   list: '/review/market/cond/list',
@@ -915,6 +915,53 @@ export function condLineSpecs(orders, { now = Date.now(), priceOf = null } = {})
     specs.push({ id: order.id, price, title: condLineTitle(order, price), color: COND_LINE_COLORS[order?.dry_run === false ? 'live' : 'dry'] });
   }
   return specs;
+}
+
+// ---- 条件单线悬停: the × that cancels one order right on the chart (T-chart-cond-cancel) --------------------------
+// Hovering a dashed trigger line pops a small label with a × beside the price axis. Only the hit test and the placement
+// are pure; market.mjs owns the element and the request.
+export const COND_LINE_HOVER_TOLERANCE_PX = 10; // px: a mouse resting on a thin dashed line is within this of its row
+
+/**
+ * The trigger line the mouse rests on, or null. `specs` are condLineSpecs' entries ({id, price, title, color}) and
+ * `yOf(price)` maps a price to its pixel row on the chart (the series' priceToCoordinate).
+ *
+ * A line is pointable only when its row is a finite number inside [minY, maxY]: an order priced outside the visible
+ * price range has no row (the series answers null), and one scrolled out of the pane must not be caught at the edge.
+ * Picking the nearest row within `tolerance` means two nearby orders never fight over the pointer: the closer line wins.
+ * Returns {spec, y} or null.
+ */
+export function pickHoveredCondLine(specs, yOf, mouseY, { tolerance = COND_LINE_HOVER_TOLERANCE_PX, minY = 0, maxY = Infinity } = {}) {
+  const mouse = Number(mouseY);
+  if (!Number.isFinite(mouse) || typeof yOf !== 'function' || !Array.isArray(specs) || specs.length === 0) return null;
+  const limit = Number.isFinite(Number(tolerance)) && Number(tolerance) >= 0 ? Number(tolerance) : COND_LINE_HOVER_TOLERANCE_PX;
+  const low = Number.isFinite(Number(minY)) ? Number(minY) : 0;
+  const high = Number.isFinite(Number(maxY)) ? Number(maxY) : Infinity;
+  let best = null;
+  let bestGap = Infinity;
+  for (const spec of specs) {
+    // A strict number check, not Number(): priceToCoordinate's null (price off the scale) would otherwise read as row 0.
+    const row = yOf(spec?.price);
+    const y = typeof row === 'number' ? row : NaN;
+    if (!Number.isFinite(y) || y < low || y > high) continue;
+    const gap = Math.abs(y - mouse);
+    if (gap <= limit && gap < bestGap) { best = { spec, y }; bestGap = gap; }
+  }
+  return best;
+}
+
+/**
+ * Where the hover label sits inside a chart host: `top` is the line's row clamped a little away from the host's edges
+ * (the CSS shifts it up by half its own height, so it stays centred on the line), `right` hugs the price axis (the
+ * axis' own width plus a small gap) so the × never covers the row of the line it belongs to. Whole pixels: this is
+ * written straight into the inline top / right. `axisWidth` is the right price scale's width, 0 when it cannot be read.
+ */
+export function condLineHoverPlacement(y, hostHeight, axisWidth, { pad = 4, edge = 12 } = {}) {
+  const height = Math.max(0, Number(hostHeight) || 0);
+  const row = Number(y);
+  const top = Math.min(Math.max(Number.isFinite(row) ? row : edge, edge), Math.max(edge, height - edge));
+  const right = Math.max(0, Math.round(Number.isFinite(Number(axisWidth)) ? Number(axisWidth) : 0)) + pad;
+  return { top, right };
 }
 
 export const COND_DOT_COLOR = '#f08c00';

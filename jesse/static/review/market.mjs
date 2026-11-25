@@ -7,51 +7,51 @@
 // yields have no push at all: CNBC's one-minute series and its quote are polled every 15 seconds.
 // The chart behaviour (range linking, price zoom, snapshots) and the overlays (the review page's display settings)
 // are reused from the review/finder modules instead of being reimplemented.
-import { t as createChart } from './lightweight-charts.mjs?v=20261124n';
-import { linkTimeRanges } from './data.mjs?v=20261124n';
-import { enablePriceZoom } from './pricezoom.mjs?v=20261124n';
-import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261124n';
-import { calculateIndicator, formingTail } from './indicators.mjs?v=20261124n';
-import { mountIndicatorEditor } from './controls.mjs?v=20261124n';
-import { legendItems } from './market-legend.mjs?v=20261124n';
+import { t as createChart } from './lightweight-charts.mjs?v=20261124o';
+import { linkTimeRanges } from './data.mjs?v=20261124o';
+import { enablePriceZoom } from './pricezoom.mjs?v=20261124o';
+import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261124o';
+import { calculateIndicator, formingTail } from './indicators.mjs?v=20261124o';
+import { mountIndicatorEditor } from './controls.mjs?v=20261124o';
+import { legendItems } from './market-legend.mjs?v=20261124o';
 import { klineStreamUrl, streamUrl, openTicker, openKlines, openMessages, okxCandleChannels, openOkxKlines,
-  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261124n';
-import { addSnapshotButton, addMaximizeButton, captureCard, openAnnotator, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261124n';
-import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261124n';
+  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261124o';
+import { addSnapshotButton, addMaximizeButton, captureCard, openAnnotator, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261124o';
+import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261124o';
 import { BINANCE_SOURCE, DAY_BOUNDARY_KEY, DAY_BOUNDARY_UTC8, DEEPCOIN_SOURCE, MARKETS, MARKET_SOURCES, OKX_SOURCE,
   YIELD_SOURCE, YIELD_INSTRUMENTS, DEFAULT_YIELD_SYMBOL, YIELD_POLL_RANGE, aggregateCandles, barOpen, candleRequest,
   cnbcSymbolOf, dayOffsetSeconds, exchangeOf, instrumentName, isYieldSource, marketLabel, marketsOf, mergeYieldBars,
   mergeYieldDailyClose, normalizeDayBoundary, normalizeMarket, normalizeYieldSymbol, parseCnbcBars, parseCnbcQuote,
   parseMarketCandles, restoreDayBoundary, restoreSource, sessionIndicator, sessionTail, signedPoints, sourceLabel,
-  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261124n';
+  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261124o';
 import { BINANCE_FAPI_MAX_LIMIT, BREAKOUT_DAYS, MARKET_KEYS, MARKET_TIMEFRAMES, MAX_BARS, MAX_WATCHLIST, PRODUCT_PAGE, PROXY_CANDLES,
   PROXY_TICKERS, aggregateAnswer, addToWatchlist, breakoutStatus, cnbcChartUrl, cnbcQuoteUrl, closedCorrection, defaultSymbolFor, endTimeBefore,
   filterProducts, hoverTimeInWhitespace, isBreakoutWatched, klinesUrlFor, linkedBarTime, mergeCandles, miniTickerStreamUrl, minutesOf, nextTheme, pageSizeOf, parseKlines,
   parseMiniTicker, parseOkxCandles, proxyTickerRows, removeFromWatchlist, moveWatchItem, orderTimeframes,
   resolveTheme, restoreAsideCollapsed, restoreAsideTab, restoreListMarket, restoreSelection, restoreTheme,
   restoreTimeframes, restoreWatchlist, sameWatchItem, shiftLogical, synthesizeBeijingDailyFrom8h, tickerRows,
-  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261124n';
+  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261124o';
 // Candle notes (double-click a bar): the same box, key, 「注」 markers and stored file as the factor finder; the shared
 // module is why a note written on one page shows up on the other.
 import { barLabel, barsFor, createBarNoteBox, createBookPicker, barNoteBody, barNoteKey, barNoteOf, filterNoteRows,
   noteDigest, noteIdentity, noteMarkers, noteRowsFrom, noteSummary, noteTimeText, noteWhere, rememberNote, snapshotOf
-  } from './bar-notes.mjs?v=20261124n';
+  } from './bar-notes.mjs?v=20261124o';
 // The open 备注本 (`storage/labels/<book>.jsonl`): the same notebook as the factor finder, kept in one localStorage key.
-import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261124n';
+import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261124o';
 // The owner's own Deepcoin fills (T-59): 「我的成交」 marks his 开多 / 平多 / 开空 / 平空 on the candles of any crypto
 // source. The instrument mapping, the per-candle buckets, the markers and their line under the chart are pure functions
 // in market-fills.mjs; this page owns the request and the polling.
 import { FILLS_ENDPOINT, FILLS_KEY, FILLS_NOT_CONFIGURED, FILLS_POLL_MS, FILLS_WAIT_ENDPOINT, applyFillsWait,
   bucketFills, configuredOf, fillGroupsText, fillLabelsFit, fillsHave, fillsProgressText, fillsRequest, fillsStatusLine,
   fillsStreamText, fillsWaitBackoff, fillsWaitBody, mergeFillRows, mergeMarkers, parseFills }
-  from './market-fills.mjs?v=20261124n';
+  from './market-fills.mjs?v=20261124o';
 // The 价位 marks (T-62): one small triangle / circle per order at its own average price, drawn as a series primitive so
 // a mark sits on the price instead of under the candle. Each timeframe keeps one of three states (2026-11-17): 无 (clean
 // candles), 箭头 (only the fill arrows) or 点位 (only the price marks; 1h / 4h / 1D start on the arrows).
 import { FILL_PRICES_KEY, FILL_PRICE_MODE_LABELS, FillPricesPrimitive, cycleFillPrices, fillArrowMarkers, fillPriceMarksOn,
-  fillPriceMode, nextFillPriceMode, orderMarks, orderMarksText, readFillPrices } from './fill-prices.mjs?v=20261124n';
+  fillPriceMode, nextFillPriceMode, orderMarks, orderMarksText, readFillPrices } from './fill-prices.mjs?v=20261124o';
 // Current-candle close countdown (T-64): sits on the price axis right below the 「实时」 label.
-import { CountdownPrimitive } from './bar-countdown.mjs?v=20261124n';
+import { CountdownPrimitive } from './bar-countdown.mjs?v=20261124o';
 // Deepcoin swap positions panel (T-70, T-72): live floating PnL in the bottom-left of the sidebar.
 import {
   PNL_MODE_KEY, readPnlMode, formatSignedPrice, POSITIONS_ENDPOINT, POSITIONS_POLL_MS, POSITIONS_TICKER_MS, aggregatePositions, createFillRefreshCoalescer, formatPositionsUpdatedText,
@@ -59,14 +59,14 @@ import {
   formatQty, formatSignedPct, formatSignedUsdt, mergeDeepcoinSubscriptionSymbols, positionBase,
   positionsNeedingTickerFallback, summarizePositions, newestPosition, closeNewestConfirmText, closeNewestReason,
   POSITIONS_WAIT_ENDPOINT, isNewerPositions, positionsWaitBackoff, positionsWaitBody, readPositionsWait,
-} from './market-positions.mjs?v=20261124n';
+} from './market-positions.mjs?v=20261124o';
 // Trade signal panel (T-73): right-column card below positions; relays intents via Jesse backend.
 import {
   TRADE_CLOCK_SYNC_MS, TRADE_DEBOUNCE_MS, TRADE_DEFAULT_MAX_QTY, TRADE_DEFAULT_QTY, TRADE_ENDPOINTS,
   TRADE_HEALTH_POLL_MS, TRADE_KEYS, TRADE_LOCK_MS, TRADE_SYMBOL, TRADE_TTL_MS,
   buildIntentBody, calcClockOffset, computeTradeButtonStates, tradeShortcutAction, ratioQty, restoreTradePanel, TRADE_BALANCE_ENDPOINT, TRADE_BALANCE_POLL_MS, TRADE_PANEL_KEY, createDebouncer, describeHealthState, effectiveReceiptState, evaluateTradeGate,
   formatTradeStatusText, parseMaxPositions, positionQtyString, loadPendingSignals, removePendingSignal, savePendingSignal, stepQty, validateTradeQty,
-} from './market-trade.mjs?v=20261124n';
+} from './market-trade.mjs?v=20261124o';
 // 条件单 (C5, phase 1: fixed-price orders, rehearsal only): pure helpers; the server owns every rule and engine.
 import {
   COND_ACTIONS, COND_CANCEL_CONFIRM_MS, COND_DEFAULT_HOURS, COND_ENDPOINTS, COND_LOCKED_NOTE, COND_MAX_HOURS,
@@ -78,8 +78,8 @@ import {
   COND_DRAG_MIN_PX, dragOffset, dragTarget, dragDirection, dragLabel, formToDragPreview, sheetScrollDelta, SelectedDotPrimitive, createLineDrag,
   condDialogIntent, runCondIntent, condPopoverAction, condPopoverChrome, condPopoverPlacement, condPopoverState,
   condQuickShortcut, condQuickPlan, condQuickRoute, condQuickPlacement, formToPricePreview,
-  condPrefillFromOrder, condPrefillFromPosition,
-} from './market-cond.mjs?v=20261124n';
+  condPrefillFromOrder, condPrefillFromPosition, pickHoveredCondLine, condLineHoverPlacement,
+} from './market-cond.mjs?v=20261124o';
 
 // The bottom bar's four action buttons confirm with one click; hovering 指标线 in the compact sheet explains what it needs
 // (the visible hint line is hidden there).
@@ -663,6 +663,11 @@ function makePanel(tf, answer) {
   panel.priceZoom = enablePriceZoom(panel.chart, panel.series, host);
   host.append(legend);
   host.append(createLegendToggle());
+  // 条件单 (T-chart-cond-cancel): hovering a dashed trigger line shows a × that cancels that order in one click.
+  panel.condHover = createCondLineHover(panel);
+  host.append(panel.condHover.el);
+  host.addEventListener('mousemove', event => trackCondLineHover(panel, event), { passive: true });
+  host.addEventListener('mouseleave', () => hideCondLineHover(panel));
   drawOverlay(panel);
   if (panel.forming) { try { panel.series.update(candleOf(panel.forming)); } catch { /* chart not ready */ } paintIndicatorTail(panel, panel.forming); }
   paintMarkers(panel);
@@ -3310,6 +3315,25 @@ async function syncCondWaitLoop() {
   }
 }
 
+/**
+ * Ask the server to cancel one order and say what happened. Shared by the list's 撤销 (which arms a second click first)
+ * and the chart's hover × (one click, T-chart-cond-cancel). The list is re-read either way, so a refusal and a cancel
+ * both leave the panel and the chart lines telling the truth. Returns true when the cancel went through.
+ */
+async function sendCancelCondOrder(id) {
+  if (!id) return false;
+  let ok = false;
+  try {
+    const res = await post(COND_ENDPOINTS.cancel, { id });
+    if (res?.ok === false) condMessage('cond-notice', condRefusalText(res), 'bad');
+    else { ok = true; condMessage('cond-notice', '已撤销这张条件单。', 'ok'); }
+  } catch (error) {
+    condMessage('cond-notice', `撤销失败：${error.message}`, 'bad');
+  }
+  loadCondOrders();
+  return ok;
+}
+
 // Two clicks within a few seconds: a mistaken cancel of a stop order costs money, so 撤销 asks once.
 async function cancelCondOrder(id) {
   if (condCancelArm?.id !== id) {
@@ -3321,14 +3345,7 @@ async function cancelCondOrder(id) {
   clearTimeout(condCancelArm.timer);
   condCancelArm = null;
   paintCondList();
-  try {
-    const res = await post(COND_ENDPOINTS.cancel, { id });
-    if (res?.ok === false) condMessage('cond-notice', condRefusalText(res), 'bad');
-    else condMessage('cond-notice', '已撤销这张条件单。', 'ok');
-  } catch (error) {
-    condMessage('cond-notice', `撤销失败：${error.message}`, 'bad');
-  }
-  loadCondOrders();
+  await sendCancelCondOrder(id);
 }
 
 // ---- the create dialog ----
@@ -3872,15 +3889,103 @@ function condFollowPrice(order) {
   return null;
 }
 
+// ---- 条件单: hover a trigger line for a × that cancels it (T-chart-cond-cancel) ------------------------------------
+// Every chart carries one overlay: a small label with the order's own title and a ×. It appears while the pointer rests
+// on a dashed trigger line and cancels that order on one click (the list's 撤销 still asks twice). The hit test and the
+// placement are pure (market-cond.mjs); this part owns the element, the pointer and the request.
+const COND_HOVER_AXIS_FALLBACK = 58; // px: the right price scale's width before the chart reports one
+
+/** The right price scale's width in px; the charts hide / resize it, so a missing answer falls back to a known value. */
+function condHoverAxisWidth(panel) {
+  try {
+    const width = Number(panel.chart?.priceScale?.('right')?.width?.());
+    if (Number.isFinite(width) && width > 0) return width;
+  } catch { /* chart rebuilt */ }
+  return COND_HOVER_AXIS_FALLBACK;
+}
+
+function createCondLineHover(panel) {
+  const el = document.createElement('div');
+  el.className = 'cond-line-hover';
+  el.hidden = true;
+  const label = document.createElement('span');
+  label.className = 'cond-line-hover-label';
+  const cancel = document.createElement('button');
+  cancel.type = 'button';
+  cancel.className = 'cond-line-hover-cancel';
+  cancel.textContent = '×';
+  cancel.setAttribute('aria-label', '快捷取消该条件单');
+  cancel.title = '点击取消该条件单';
+  el.append(label, cancel);
+  const hover = { el, label, cancel, id: null };
+  // The overlay sits on top of the chart: a press must not reach it, or it would select the indicator line underneath,
+  // arm a line drag or open the create sheet. All three press events stop here instead of bubbling to the host.
+  for (const type of ['pointerdown', 'mousedown', 'click']) cancel.addEventListener(type, event => event.stopPropagation());
+  cancel.addEventListener('click', async () => {
+    const id = hover.id;
+    if (!id || cancel.disabled) return;
+    cancel.disabled = true; // a double click must not send the cancel twice
+    try {
+      const ok = await sendCancelCondOrder(id);
+      // loadCondOrders repaints every line away on success; hiding here keeps the overlay from outliving its order.
+      if (ok && hover.id === id) hideCondLineHover(panel);
+    } finally {
+      cancel.disabled = false;
+    }
+  });
+  return hover;
+}
+
+function hideCondLineHover(panel) {
+  const hover = panel.condHover;
+  if (!hover) return;
+  hover.id = null;
+  hover.el.hidden = true;
+}
+
+/** Show `spec`'s label on the row `y` of this chart, just left of the price axis, in the order's own colour. */
+function paintCondLineHover(panel, spec, y) {
+  const hover = panel.condHover;
+  if (!hover) return;
+  const place = condLineHoverPlacement(y, panel.host.clientHeight, condHoverAxisWidth(panel));
+  hover.id = spec.id;
+  hover.el.style.setProperty('--cond-color', spec.color);
+  hover.el.style.top = `${place.top}px`;
+  hover.el.style.right = `${place.right}px`;
+  if (hover.label.textContent !== spec.title) hover.label.textContent = spec.title;
+  hover.el.hidden = false;
+}
+
+/**
+ * Follow the pointer over one chart's trigger lines (host `mousemove`). Nothing is shown while a line is being dragged
+ * or while the chart has no order lines at all. A pointer resting on the overlay itself keeps the order it shows, so
+ * moving the mouse onto the × never swaps the label or makes it vanish.
+ */
+function trackCondLineHover(panel, event) {
+  const hover = panel.condHover;
+  if (!hover) return;
+  if (panel.lineDrag?.active?.() || !panel.condLines?.size) { hideCondLineHover(panel); return; }
+  if (hover.el === event.target || hover.el.contains?.(event.target)) return;
+  const localY = event.clientY - panel.host.getBoundingClientRect().top;
+  const hit = pickHoveredCondLine(panel.condSpecs ?? [], price => panel.series?.priceToCoordinate(price), localY,
+    { minY: 0, maxY: panel.host.clientHeight });
+  if (!hit) { hideCondLineHover(panel); return; }
+  paintCondLineHover(panel, hit.spec, hit.y);
+}
+
 function clearCondLines(panel) {
   for (const entry of panel.condLines?.values() ?? []) { try { panel.series?.removePriceLine(entry.line); } catch { /* chart rebuilt */ } }
   panel.condLines = new Map();
+  panel.condSpecs = [];
+  hideCondLineHover(panel);
 }
 
 function paintCondLines(panel, specs = null) {
   if (panel.empty || !panel.series) return;
   panel.condLines ??= new Map();
   const wanted = specs ?? condWantedLines();
+  // The hover hit test runs on every mousemove, so it reads the specs of the last paint instead of rebuilding them.
+  panel.condSpecs = wanted;
   const ids = new Set(wanted.map(spec => spec.id));
   for (const [id, entry] of panel.condLines) {
     if (ids.has(id)) continue;
@@ -3898,6 +4003,16 @@ function paintCondLines(panel, specs = null) {
       if (have) have.key = key;
     } catch { /* chart rebuilt */ }
   }
+  // The order under the pointer may be gone (cancelled / triggered) or its line may have moved with the price: follow
+  // the new spec, and drop the overlay as soon as its order is no longer drawn (or its row left the visible pane).
+  const hover = panel.condHover;
+  if (!hover?.id) return;
+  const spec = wanted.find(item => item.id === hover.id);
+  if (!spec) { hideCondLineHover(panel); return; }
+  let y;
+  try { y = panel.series.priceToCoordinate(spec.price); } catch { y = null; }
+  if (typeof y === 'number' && Number.isFinite(y) && y >= 0 && y <= panel.host.clientHeight) paintCondLineHover(panel, spec, y);
+  else hideCondLineHover(panel);
 }
 
 function condWantedLines() {
@@ -4010,7 +4125,8 @@ function bindCondLineClick(panel, host) {
   });
   panel.lineDrag = drag;
   host.addEventListener('pointerdown', event => {
-    if (event.target.closest?.('.cond-line-menu')) return; // pressing the menu itself must not close it
+    // The menu and the hover × are not part of the chart: a press on either must not arm a drag or close them.
+    if (event.target.closest?.('.cond-line-menu, .cond-line-hover')) return;
     if (drag.active()) { drag.cancel(); return; } // a second finger / button while dragging: abandon the drag
     if (gesture.pointers === 0 && drag.tryArm(event)) { // pressed on the selected, bold line: a possible drag, the menu stays
       Object.assign(gesture, { type: event.pointerType, downMs: performance.now(), x: event.clientX, y: event.clientY, dx: 0, dy: 0, maxPointers: 1, pointers: 1 });

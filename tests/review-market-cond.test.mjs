@@ -4,6 +4,7 @@ import {
   COND_ENDPOINTS, buildCondCreateBody, condDirectionFor, condEngineNotice, condEventNotice, condOrderView,
   condPrefillFromOrder, condPrefillFromPosition, condPreviewText, condRefusalText, condRemaining, condStatusTone,
   countActiveCondOrders, describeCondOrder, mergeCondEvents, parseCondPrice, sortCondOrders, stepCondPrice, validateCondForm,
+  COND_LINE_HOVER_TOLERANCE_PX, condLineHoverPlacement, pickHoveredCondLine,
 } from '../jesse/static/review/market-cond.mjs?v=20261121u';
 
 const form = (over = {}) => ({ direction: 'up', price: '93500.5', action: 'long', qtyMode: 'fixed', qty: '0.05', hours: 24, note: '', position: null, ...over });
@@ -302,4 +303,79 @@ test('condPrefillFromPosition targets one Deepcoin BTC perpetual position only',
   assert.equal(condPrefillFromPosition({ inst_id: 'ETH-USDT-SWAP', side: 'long', qty: '1.5', avg_px_str: '3000.1' }), null);
   assert.equal(condPrefillFromPosition({ inst_id: 'BTC-USDT', side: 'long', qty: '0.05', avg_px_str: '60196.4' }), null);
   assert.equal(condPrefillFromPosition(null), null);
+});
+
+// ---- 条件单线悬停 (T-chart-cond-cancel): the hover hit test and the × placement ----
+const hoverSpec = (id, price) => ({ id, price, title: `条件 多 ${price}`, color: '#f08c00' });
+// A fake chart: every price is its own row, so a test reads the tolerance in plain pixels.
+const rowOf = price => ({ 93000: 100, 93500: 160, 94000: 260 })[price] ?? null;
+
+test('pickHoveredCondLine hits the line under the mouse and misses beyond the tolerance', () => {
+  const specs = [hoverSpec('a', 93000)];
+  assert.deepEqual(pickHoveredCondLine(specs, rowOf, 104), { spec: specs[0], y: 100 });
+  // Exactly on the tolerance still counts (the edge of the target), one pixel past it does not.
+  assert.equal(pickHoveredCondLine(specs, rowOf, 100 + COND_LINE_HOVER_TOLERANCE_PX)?.spec.id, 'a');
+  assert.equal(pickHoveredCondLine(specs, rowOf, 100 + COND_LINE_HOVER_TOLERANCE_PX + 1), null);
+  assert.equal(COND_LINE_HOVER_TOLERANCE_PX, 10);
+  // A caller may tighten the target.
+  assert.equal(pickHoveredCondLine(specs, rowOf, 104, { tolerance: 2 }), null);
+});
+
+test('pickHoveredCondLine picks the nearer of two close lines', () => {
+  // Two rows 10 px apart, both inside the default tolerance.
+  const twoRows = price => ({ 93000: 100, 93500: 110 })[price] ?? null;
+  const specs = [hoverSpec('upper', 93000), hoverSpec('lower', 93500)];
+  assert.deepEqual(pickHoveredCondLine(specs, twoRows, 104), { spec: specs[0], y: 100 });
+  assert.deepEqual(pickHoveredCondLine(specs, twoRows, 106), { spec: specs[1], y: 110 });
+  // An exact tie goes to the earlier line, so a repaint cannot make the overlay jump between two orders.
+  assert.equal(pickHoveredCondLine(specs, twoRows, 105).spec.id, 'upper');
+});
+
+test('pickHoveredCondLine ignores lines with no row or outside the visible range', () => {
+  // 94000 has no row on this chart (off the visible price scale) and 99999 is not a price the fake knows either.
+  const specs = [hoverSpec('offscreen', 94000), hoverSpec('unknown', 99999), hoverSpec('shown', 93500)];
+  assert.equal(pickHoveredCondLine(specs, rowOf, 160).spec.id, 'shown');
+  // Scrolled out of the pane: the same rows, but only 0..200 is visible.
+  assert.equal(pickHoveredCondLine(specs, rowOf, 260, { maxY: 200 }), null);
+  assert.equal(pickHoveredCondLine([hoverSpec('high', 94000)], rowOf, 260, { maxY: 200 }), null);
+  assert.equal(pickHoveredCondLine([hoverSpec('high', 94000)], rowOf, 260, { minY: 0, maxY: 245 }), null);
+});
+
+test('pickHoveredCondLine is safe with a bad mouse position, no specs or a broken yOf', () => {
+  const specs = [hoverSpec('a', 93000)];
+  for (const mouseY of [NaN, Infinity, undefined, null, 'over the chart']) {
+    assert.equal(pickHoveredCondLine(specs, rowOf, mouseY), null, String(mouseY));
+  }
+  assert.equal(pickHoveredCondLine([], rowOf, 100), null);
+  assert.equal(pickHoveredCondLine(null, rowOf, 100), null);
+  assert.equal(pickHoveredCondLine(specs, null, 100), null);
+  assert.equal(pickHoveredCondLine(specs, () => NaN, 100), null);
+  assert.equal(pickHoveredCondLine(specs, () => null, 100), null); // priceToCoordinate's answer off the scale
+  assert.equal(pickHoveredCondLine([hoverSpec('a', undefined)], rowOf, 100), null);
+});
+
+test('condLineHoverPlacement sits on the line, just left of the price axis', () => {
+  assert.deepEqual(condLineHoverPlacement(120, 245, 58), { top: 120, right: 62 });
+  assert.deepEqual(condLineHoverPlacement(120.4, 245, 57.6), { top: 120.4, right: 62 });
+  // pad and edge are the caller's to choose.
+  assert.deepEqual(condLineHoverPlacement(120, 245, 58, { pad: 2, edge: 20 }), { top: 120, right: 60 });
+});
+
+test('condLineHoverPlacement clamps the row away from the top and bottom edges', () => {
+  assert.deepEqual(condLineHoverPlacement(0, 245, 58), { top: 12, right: 62 });
+  assert.deepEqual(condLineHoverPlacement(-40, 245, 58), { top: 12, right: 62 });
+  assert.deepEqual(condLineHoverPlacement(245, 245, 58), { top: 233, right: 62 });
+  assert.deepEqual(condLineHoverPlacement(1000, 245, 58), { top: 233, right: 62 });
+  // A host shorter than two edges cannot honour both: the top edge wins so the label stays on screen.
+  assert.deepEqual(condLineHoverPlacement(10, 16, 58), { top: 12, right: 62 });
+  // A negative/absent height behaves like an unsized host.
+  assert.deepEqual(condLineHoverPlacement(NaN, 0, 58), { top: 12, right: 62 });
+});
+
+test('condLineHoverPlacement falls back to a bare pad when the axis width is unreadable', () => {
+  for (const axisWidth of [undefined, null, NaN, Infinity, -30]) {
+    assert.equal(condLineHoverPlacement(120, 245, axisWidth).right, 4, String(axisWidth));
+  }
+  assert.equal(condLineHoverPlacement(120, 245, 0).right, 4);
+  assert.equal(condLineHoverPlacement(120, 245).right, 4);
 });

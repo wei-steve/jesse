@@ -618,6 +618,13 @@ body.legend-off .market-legend{display:none}
 /* 条件单 (C11): the little menu that appears beside a clicked indicator line. */
 .cond-line-menu{position:absolute;z-index:6;background:var(--bg-card);border:1px solid var(--border);border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.22);padding:3px}
 .cond-line-menu-btn{border:0;background:transparent;font-size:12px;font-weight:600;padding:7px 10px;white-space:nowrap;color:var(--accent)}
+/* 条件单 (T-chart-cond-cancel): hovering a trigger line shows this label + × beside the price axis. The inline top comes
+   from condLineHoverPlacement, and translateY(-50%) centres the row on the line it belongs to. */
+.cond-line-hover{position:absolute;transform:translateY(-50%);z-index:6;display:inline-flex;align-items:stretch;border:1px solid var(--cond-color,var(--accent));border-radius:4px;background:var(--bg-card);box-shadow:0 2px 8px rgba(10,20,40,.22);font-size:11px;line-height:1;overflow:hidden;pointer-events:auto}
+.cond-line-hover[hidden]{display:none}
+.cond-line-hover-label{padding:3px 6px;color:var(--text);white-space:nowrap;font-variant-numeric:tabular-nums}
+.cond-line-hover-cancel{border:0;border-left:1px solid var(--cond-color,var(--border));border-radius:0;background:transparent;color:var(--text-secondary);padding:0 6px;min-width:20px;font-size:13px;line-height:1;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.cond-line-hover-cancel:hover:not(:disabled){background:var(--down);color:var(--text-on-accent)}
 @media(max-width:700px){.cond-line-menu-btn{min-height:44px;font-size:14px;padding:0 14px}}
 /* 条件单 (C13): the phone layer's tabs and quick-create page. Desktop never shows them. */
 .cond-order-tabs,.cond-order-quick{display:none}
