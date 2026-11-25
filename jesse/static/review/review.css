@@ -276,6 +276,10 @@ main[hidden]{display:none}
 /* The positions card is its own box under the watchlist card, not a section of it (2026-11-18). The column is the sticky part. */
 .market .side-col{display:flex;flex-direction:column;gap:12px;align-self:start;position:sticky;top:12px;max-height:calc(100vh - 24px);min-width:0;overflow-y:auto;z-index:30} /* sticky = its own stacking context: without a z-index the chart column (later in the DOM) painted over the 条件单 popover that lives in it (2026-11-24); 30 stays under the annotator (40) and the sheet (60) */
 .market .side-col aside{position:static;max-height:none;flex:1 1 auto;min-height:min(260px,40vh)} /* the 自选 list keeps room when positions / 下单 are open (2026-11-24); the 条件单 list is a popover since 2026-11-24 (f) and takes no space; the column scrolls instead */
+/* Phone (T-mobile-layout): the 自选 card is a drawer under the one-row bar (body.mobile-watch-open), so closed it must
+   take NO room at all — the desktop min-height above kept a ~265 px tall block on the first screen and squeezed the
+   first chart down to ~30 px. min-height:0 / height:auto undo the desktop lock; the open state is styled further down. */
+@media(max-width:700px){.market .side-col aside{display:none;min-height:0;max-height:none;height:auto}}
 /* Desktop: lock the 自选 card to a fixed height (2026-11-24). With `flex:1 1 auto` inside the height-capped .side-col, a
    one-line change below it (positions row, status text, 按资金 balance row, 体检对照) resized this card and dragged
    做多/做空/全平 up or down while the pointer was already committed — a click meant for 做空 could land on 全平.
@@ -385,10 +389,10 @@ main[hidden]{display:none}
 /* Phone: the trade card is a bottom bar that stays on screen while the charts scroll. Collapsed = qty + buttons + status;
    「详情」 opens the live switch, panel tabs, limit and the Deepcoin-page checks. */
 @media(max-width:700px){
-  .market .trade-panel{position:fixed;left:0;right:0;bottom:0;z-index:50;max-width:none;border-radius:12px 12px 0 0;border-bottom:0;max-height:78vh;overflow-y:auto;padding:8px 10px calc(8px + env(safe-area-inset-bottom));box-shadow:0 -4px 18px rgba(0,0,0,.28)}
+  .market .trade-panel{position:fixed;left:0;right:0;bottom:0;z-index:50;max-width:none;border-radius:12px 12px 0 0;border-bottom:0;max-height:78vh;overflow-y:auto;padding:6px 8px calc(6px + env(safe-area-inset-bottom));gap:5px;box-shadow:0 -4px 18px rgba(0,0,0,.28)}
   .market .trade-panel[hidden]{display:none}
   .market main{padding-bottom:calc(var(--trade-bar-h,0px) + 12px)}
-  .trade-expand{display:inline-block;padding:2px 8px;font-size:11px;margin-left:auto}
+  .trade-expand{display:inline-block;padding:2px 7px;font-size:11px;margin-left:auto}
   .trade-panel:not(.expanded) .trade-meta-row,.trade-panel:not(.expanded) .trade-balance-line,.trade-panel:not(.expanded) .trade-limit-row,.trade-panel:not(.expanded) .trade-checks{display:none}
 }
 @media(max-width:700px){
@@ -408,28 +412,39 @@ main[hidden]{display:none}
   .market .review{order:2}
   .market .positions-panel{display:none}
   .market.pos-open .positions-panel:not([hidden]){display:flex;position:fixed;left:0;right:0;bottom:var(--trade-bar-h,150px);z-index:49;max-height:45vh;overflow-y:auto;border-radius:12px 12px 0 0;border-bottom:0;box-shadow:0 -4px 18px rgba(0,0,0,.2)}
-  .market .chart-host{height:max(300px,calc(100svh - var(--trade-bar-h,150px) - 330px))}
-  .trade-expand{display:none}
-  .trade-summary{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;min-height:36px;border:0;background:transparent;padding:4px 2px;font-size:14px;font-weight:600;color:var(--text-secondary);font-variant-numeric:tabular-nums}
+  .market .chart-host{height:max(320px,calc(100svh - var(--trade-bar-h,190px) - 96px))}
+  .trade-summary{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;min-height:26px;border:0;background:transparent;padding:1px 2px;font-size:12px;font-weight:600;color:var(--text-secondary);font-variant-numeric:tabular-nums}
   .trade-summary:hover{background:transparent}
   .trade-summary.up .trade-summary-amt{color:var(--up)}
   .trade-summary.down .trade-summary-amt{color:var(--down)}
   .trade-summary-amt::after{content:' ▴';color:var(--text-meta)}
   .trade-summary[aria-expanded=true] .trade-summary-amt::after{content:' ▾'}
-  .trade-handle{display:flex;justify-content:center;align-items:center;min-height:22px;margin:-2px 0;touch-action:none;cursor:grab}
-  .trade-handle span{width:44px;height:5px;border-radius:3px;background:var(--border-control)}
+  .trade-handle{display:none} /* #trade-expand is the open/close button, so the drag handle's ~22 px are not needed */
   .trade-panel:not(.expanded) .trade-rtt{display:none}
-  .trade-panel:not(.expanded) .trade-body{display:grid;grid-template-columns:minmax(0,1fr) 30% minmax(0,1fr);gap:8px}
+  .trade-panel:not(.expanded) .trade-body{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px}
   .trade-panel:not(.expanded) .trade-qty-row,.trade-panel:not(.expanded) .trade-actions{display:contents}
   .trade-panel:not(.expanded) .trade-step-btn{display:none}
-  .trade-panel:not(.expanded) .trade-btn.long{grid-column:1;grid-row:1}
-  .trade-panel:not(.expanded) .trade-qty-input{grid-column:2;grid-row:1;flex:none;width:100%;min-height:52px;font-size:17px}
-  .trade-panel:not(.expanded) .trade-btn.short{grid-column:3;grid-row:1}
-  .trade-panel:not(.expanded) .trade-ratio-row{grid-column:1 / -1}
-  .trade-panel:not(.expanded) .trade-btn.close-all{grid-column:1 / -1;min-height:38px}
+  .trade-panel:not(.expanded) .trade-btn.long{grid-column:1 / span 2;grid-row:1;min-height:44px;font-size:15px}
+  .trade-panel:not(.expanded) .trade-qty-input{grid-column:3 / span 2;grid-row:1;flex:none;width:100%;min-height:44px;font-size:16px}
+  .trade-panel:not(.expanded) .trade-btn.short{grid-column:5 / span 2;grid-row:1;min-height:44px;font-size:15px}
+  .trade-panel:not(.expanded) .trade-ratio-row{grid-column:1 / -1;gap:5px}
+  .trade-panel:not(.expanded) .trade-ratio-btn{min-height:32px;font-size:13px;padding:3px 4px}
+  /* 全平 and 条件单 share the third row: the phone has no ⇧Q shortcut, so the keyboard hint is dropped. */
+  .trade-panel:not(.expanded) .trade-btn.close-all{grid-column:1 / span 3;margin-top:0;min-height:34px;font-size:13px}
+  .trade-panel:not(.expanded) .trade-btn.close-all small{display:none}
+  .trade-panel:not(.expanded) .cond-entry-row{grid-column:4 / span 3;grid-template-columns:1fr}
+  .trade-panel:not(.expanded) .cond-entry-btn{min-height:34px;font-size:13px;padding:4px 6px}
   .trade-panel:not(.expanded) .trade-gate,.trade-panel:not(.expanded) .trade-status{grid-column:1 / -1}
-  .trade-btn.long,.trade-btn.short{min-height:52px;font-size:16px}
+  .market .trade-status:empty{display:none;min-height:0} /* an empty status line would reserve a whole row of the bar */
+  .trade-btn.long,.trade-btn.short{min-height:44px;font-size:15px}
   .trade-btn.long small,.trade-btn.short small{display:none}
+}
+/* Phone: the trade head is one compact line — the 下单 label and the ⇧Q hint are gone, the mode badge, the 实盘 switch,
+   the 健康 dot and 详情 stay. */
+@media(max-width:700px){
+  .market .trade-head{flex-wrap:nowrap;gap:4px;padding:0}
+  .market .trade-title{display:none}
+  .market .trade-health-group{flex:none;min-width:0;overflow:hidden}
 }
 /* Phone: the settings strip must not push the chart off the first screen (Deepcoin app: chart right under the price). */
 @media(max-width:700px){
@@ -437,15 +452,15 @@ main[hidden]{display:none}
   .market header p{display:none}
   .market .toolbar{padding:6px 10px;gap:6px}
   .market .toolbar label:has(#m-day-boundary),.market .toolbar label:has(#m-height){display:none}
-  .market .market-timeframes{order:-1;flex:1 0 100%;display:flex;flex-wrap:nowrap;overflow-x:auto;gap:6px;padding-bottom:2px}
+  .market .market-timeframes{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:6px;padding-bottom:0}
   .market .market-timeframes>*{flex:none}
 }
 /* 实盘下单 sits in the card's header row, right after 「下单 [实盘/演练]」, so it is always visible. */
 .trade-head .trade-live-toggle{margin-right:auto;margin-left:8px;font-size:12px}
 .market.aside-collapsed .trade-head .trade-live-toggle{display:none}
 @media(max-width:700px){
-  .trade-head .trade-live-toggle{font-size:14px;gap:6px}
-  .trade-head .trade-live-toggle input{width:20px;height:20px}
+  .trade-head .trade-live-toggle{font-size:12px;gap:4px}
+  .trade-head .trade-live-toggle input{width:16px;height:16px}
 }
 .pnl-mode{padding:1px 8px;font-size:11px;border-radius:10px;margin-right:auto;margin-left:6px}
 @media(max-width:700px){.pnl-mode{padding:5px 12px;font-size:13px}}
@@ -611,7 +626,7 @@ body.legend-off .market-legend{display:none}
   .cond-order-closed{min-height:44px;font-size:13px}
   .cond-order-closed input{width:20px;height:20px}
   /* The bottom bar always carries 「条件单」 (opens the layer); 「+ 新建」 shows once the bar is expanded, since the layer has its own 新建 tab. */
-  .trade-panel:not(.expanded) .cond-entry-row{grid-column:1 / -1;grid-template-columns:1fr}
+  .trade-panel:not(.expanded) .cond-entry-row{grid-column:4 / span 3;grid-template-columns:1fr}
   .trade-panel:not(.expanded) #cond-new{display:none}
   .cond-entry-btn{min-height:44px;font-size:14px}
   .cond-order-dialog{width:100vw;max-width:100vw;margin:auto 0 0;border-radius:14px 14px 0 0;max-height:92vh;overflow-y:auto;padding:14px 14px calc(14px + env(safe-area-inset-bottom))}
@@ -662,6 +677,9 @@ body.legend-off .market-legend{display:none}
    date), so the sticky right column and the two drawers below the bar stay clear of it on a phone or with a login form
    in the row. */
 :root{--market-topbar-h:44px}
+/* 手机端专用按钮 (T-mobile-layout): the 自选 pill and the ⚙ control toggle are in market.html for the phone's one-row bar
+   only; a desktop bar keeps its full toolbar, so both stay hidden from 701 px up (the phone block below shows them). */
+#m-mobile-sym,#m-mobile-tools{display:none}
 .market header.market-topbar{height:var(--market-topbar-h);min-height:var(--market-topbar-h);padding:0 10px;scrollbar-width:thin;gap:5px;align-items:center;justify-content:flex-start;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;position:sticky;top:0;z-index:26} /* above the cards and their legends (4-5), under .side-col (30) and the two drawers (32) */
 .market header.market-topbar .mt-brand{display:flex;align-items:center;gap:6px;flex:none}
 .market header.market-topbar .brand{font-size:14px;font-weight:800;border-radius:6px;padding:2px 7px}
@@ -717,18 +735,40 @@ body.legend-off .market-legend{display:none}
 .market aside{max-height:calc(100vh - var(--market-topbar-h) - 8px)}
 .market .chart-grid.has-maximized>.chart-card.maximized .chart-host{height:max(280px,calc(100svh - var(--market-topbar-h) - 96px))}
 @media(max-width:700px){
-  /* Phone: the bar wraps into a few short rows (brand + nav icon, the scrolling controls, the status chip, the login box). */
-  .market header.market-topbar{height:auto;min-height:0;max-height:none;flex-wrap:wrap;row-gap:4px;padding:6px 10px;overflow:visible}
-  .market header.market-topbar .mt-brand{order:0}
-  .market header.market-topbar .bar-actions{order:0;margin-left:auto}
+  /* ONE 44 px row (T-mobile-layout): 自选 pill · the sideways-scrolling 周期 strip · ⚙ / 截图 / 菜单 icons. Everything else
+     (数据源, 币种, 查看, 加入自选, 我的成交, 指标, 说明, 主题) folds into the ⚙ drawer below the bar, and 自选 is its own
+     drawer too — both are overlays, so the first chart starts right under the bar instead of below ~350 px of chrome. */
+  .market header.market-topbar{height:44px;min-height:44px;max-height:44px;flex-wrap:nowrap;row-gap:0;padding:0 8px;gap:6px;overflow:hidden}
+  /* A logged-out page appends the login box to the same row; it needs a second line, so only then may the bar grow. */
+  .market header.market-topbar:has(.login-form){height:auto;min-height:44px;max-height:none;flex-wrap:wrap;row-gap:4px;padding:6px 8px}
+  .market header.market-topbar .mt-brand{order:0;flex:none}
+  .market header.market-topbar .mt-brand h1,.market header.market-topbar .mt-brand p{display:none}
+  .market header.market-topbar .brand{font-size:13px;padding:2px 6px;border-radius:6px}
+  /* 自选 pill: 当前品种 + 最新价 + ▾ (market.mjs keeps the text up to date). */
+  #m-mobile-sym{order:1;display:inline-flex;align-items:center;justify-content:center;flex:0 1 auto;min-width:0;max-width:46vw;height:30px;padding:0 8px;font-size:13px;font-weight:600;line-height:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-radius:8px;background:var(--bg-subtle);color:var(--text);font-variant-numeric:tabular-nums}
+  #m-mobile-sym[aria-expanded=true]{border-color:var(--accent);background:var(--bg-hover);color:var(--accent)}
+  .market header.market-topbar .bar-actions{order:4;margin-left:auto}
   .market header.market-topbar .nav-toggle{order:0;margin-left:auto}
-  .market header.market-topbar .toolbar{order:1;flex:1 1 auto;min-width:0;overflow-x:auto;overflow-y:hidden}
-  .market header.market-topbar #status{order:2}
-  .market header.market-topbar .login-form{order:3;flex:1 1 100%;flex-wrap:wrap;white-space:normal}
-  /* Phone: drop the 登录后可用… sentence so the login box stays one row in the bar. */
-  .market header.market-topbar .login-form>span:first-child{display:none}
+  /* ⚙ matches the camera and the menu icon next to it. */
+  #m-mobile-tools{order:0;flex:none;display:inline-flex;align-items:center;justify-content:center;width:28px;height:26px;padding:0;font-size:14px;line-height:1;border-radius:6px}
+  #m-mobile-tools[aria-expanded=true]{border-color:var(--accent);background:var(--bg-hover);color:var(--accent)}
+  /* Closed: the toolbar is the 周期 strip only, filling the middle of the row and scrolling sideways. */
+  .market:not(.mobile-controls-open) #m-form{order:2;flex:1 1 auto;min-width:0;flex-wrap:nowrap;align-items:center;gap:0;padding:0;border:0;background:transparent;overflow-x:auto;overflow-y:hidden}
+  .market:not(.mobile-controls-open) #m-form>:not(#m-timeframes){display:none}
+  /* Open: 数据源 / 币种 / 查看 / 加入自选 / 我的成交 / 指标 / 说明 / 主题 drop out of the bar as a drawer under it. */
+  .market.mobile-controls-open #m-form{order:2;position:fixed;top:44px;left:0;right:0;z-index:46;max-height:65vh;overflow-y:auto;flex-wrap:wrap;align-items:center;gap:7px;padding:10px 12px;background:var(--bg-card);border-bottom:1px solid var(--border);box-shadow:0 10px 26px rgba(10,20,40,.26)}
+  .market header.market-topbar #status{order:3}
   /* The old phone rule broke 周期 onto its own full-width row; the scrolling bar keeps it inline. */
   .market header.market-topbar .market-timeframes{order:0;flex:0 0 auto;flex-wrap:nowrap;overflow:visible;padding-bottom:0}
   .market header.market-topbar .market-timeframes>*{flex:none}
+  .market header.market-topbar .login-form{order:5;flex:1 1 100%;flex-wrap:wrap;white-space:normal}
+  /* Phone: drop the 登录后可用… sentence so the login box stays one row in the bar. */
+  .market header.market-topbar .login-form>span:first-child{display:none}
+  /* 自选 / 产品 / 备注 as a drawer under the bar (body.mobile-watch-open), lists stacked and scrolling inside it. */
+  .market.mobile-watch-open .side-col aside{display:flex;position:fixed;top:44px;left:0;right:0;z-index:45;max-height:65vh;overflow:hidden;border-radius:0 0 12px 12px;box-shadow:0 10px 28px rgba(10,20,40,.28)}
+  .market.mobile-watch-open #watchlist{flex-direction:column;overflow-x:hidden;overflow-y:auto;max-height:none}
+  .market.mobile-watch-open .watch-row{width:100%;min-width:0}
+  /* The chart area: 6 px around it, and enough bottom padding that the fixed 下单 bar never covers the last chart. */
+  .market main{padding:6px 6px calc(var(--trade-bar-h,190px) + 10px);gap:8px}
   .market .display-settings,.market .notice-drawer{max-height:60vh}
 }

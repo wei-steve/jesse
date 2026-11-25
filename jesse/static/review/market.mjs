@@ -7,52 +7,52 @@
 // yields have no push at all: CNBC's one-minute series and its quote are polled every 15 seconds.
 // The chart behaviour (range linking, price zoom, snapshots) and the overlays (the review page's display settings)
 // are reused from the review/finder modules instead of being reimplemented.
-import { t as createChart } from './lightweight-charts.mjs?v=20261124s';
-import { linkTimeRanges } from './data.mjs?v=20261124s';
-import { enablePriceZoom } from './pricezoom.mjs?v=20261124s';
-import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261124s';
-import { calculateIndicator, formingTail } from './indicators.mjs?v=20261124s';
-import { mountIndicatorEditor } from './controls.mjs?v=20261124s';
-import { legendItems } from './market-legend.mjs?v=20261124s';
+import { t as createChart } from './lightweight-charts.mjs?v=20261124t';
+import { linkTimeRanges } from './data.mjs?v=20261124t';
+import { enablePriceZoom } from './pricezoom.mjs?v=20261124t';
+import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261124t';
+import { calculateIndicator, formingTail } from './indicators.mjs?v=20261124t';
+import { mountIndicatorEditor } from './controls.mjs?v=20261124t';
+import { legendItems } from './market-legend.mjs?v=20261124t';
 import { klineStreamUrl, streamUrl, openTicker, openKlines, openMessages, okxCandleChannels, openOkxKlines,
-  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261124s';
+  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261124t';
 import { addSnapshotButton, addMaximizeButton, captureCard, captureCurrentTab, captureGrid, openAnnotator,
-  PageCaptureUnsupported, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261124s';
-import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261124s';
+  PageCaptureUnsupported, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261124t';
+import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261124t';
 import { BINANCE_SOURCE, DAY_BOUNDARY_KEY, DAY_BOUNDARY_UTC8, DEEPCOIN_SOURCE, MARKETS, MARKET_SOURCES, OKX_SOURCE,
   YIELD_SOURCE, YIELD_INSTRUMENTS, DEFAULT_YIELD_SYMBOL, YIELD_POLL_RANGE, aggregateCandles, barOpen, candleRequest,
   cnbcSymbolOf, dayOffsetSeconds, exchangeOf, instrumentName, isYieldSource, marketLabel, marketsOf, mergeYieldBars,
   mergeYieldDailyClose, normalizeDayBoundary, normalizeMarket, normalizeYieldSymbol, parseCnbcBars, parseCnbcQuote,
   parseMarketCandles, restoreDayBoundary, restoreSource, sessionIndicator, sessionTail, signedPoints, sourceLabel,
-  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261124s';
+  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261124t';
 import { BINANCE_FAPI_MAX_LIMIT, BREAKOUT_DAYS, MARKET_KEYS, MARKET_TIMEFRAMES, MAX_BARS, MAX_WATCHLIST, PRODUCT_PAGE, PROXY_CANDLES,
   PROXY_TICKERS, aggregateAnswer, addToWatchlist, breakoutStatus, cnbcChartUrl, cnbcQuoteUrl, closedCorrection, defaultSymbolFor, endTimeBefore,
   filterProducts, hoverTimeInWhitespace, isBreakoutWatched, klinesUrlFor, linkedBarTime, mergeCandles, miniTickerStreamUrl, minutesOf, nextTheme, pageSizeOf, parseKlines,
   parseMiniTicker, parseOkxCandles, proxyTickerRows, removeFromWatchlist, moveWatchItem, orderTimeframes,
   resolveTheme, restoreAsideCollapsed, restoreAsideTab, restoreListMarket, restoreSelection, restoreTheme,
   restoreTimeframes, restoreWatchlist, sameWatchItem, shiftLogical, synthesizeBeijingDailyFrom8h, tickerRows,
-  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261124s';
+  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261124t';
 // Candle notes (double-click a bar): the same box, key, 「注」 markers and stored file as the factor finder; the shared
 // module is why a note written on one page shows up on the other.
 import { barLabel, barsFor, createBarNoteBox, createBookPicker, barNoteBody, barNoteKey, barNoteOf, filterNoteRows,
   noteDigest, noteIdentity, noteMarkers, noteRowsFrom, noteSummary, noteTimeText, noteWhere, rememberNote, snapshotOf
-  } from './bar-notes.mjs?v=20261124s';
+  } from './bar-notes.mjs?v=20261124t';
 // The open 备注本 (`storage/labels/<book>.jsonl`): the same notebook as the factor finder, kept in one localStorage key.
-import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261124s';
+import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261124t';
 // The owner's own Deepcoin fills (T-59): 「我的成交」 marks his 开多 / 平多 / 开空 / 平空 on the candles of any crypto
 // source. The instrument mapping, the per-candle buckets, the markers and their line under the chart are pure functions
 // in market-fills.mjs; this page owns the request and the polling.
 import { FILLS_ENDPOINT, FILLS_KEY, FILLS_NOT_CONFIGURED, FILLS_POLL_MS, FILLS_WAIT_ENDPOINT, applyFillsWait,
   bucketFills, configuredOf, fillGroupsText, fillLabelsFit, fillsHave, fillsProgressText, fillsRequest, fillsStatusLine,
   fillsStreamText, fillsWaitBackoff, fillsWaitBody, mergeFillRows, mergeMarkers, parseFills }
-  from './market-fills.mjs?v=20261124s';
+  from './market-fills.mjs?v=20261124t';
 // The 价位 marks (T-62): one small triangle / circle per order at its own average price, drawn as a series primitive so
 // a mark sits on the price instead of under the candle. Each timeframe keeps one of three states (2026-11-17): 无 (clean
 // candles), 箭头 (only the fill arrows) or 点位 (only the price marks; 1h / 4h / 1D start on the arrows).
 import { FILL_PRICES_KEY, FILL_PRICE_MODE_LABELS, FillPricesPrimitive, cycleFillPrices, fillArrowMarkers, fillPriceMarksOn,
-  fillPriceMode, nextFillPriceMode, orderMarks, orderMarksText, readFillPrices } from './fill-prices.mjs?v=20261124s';
+  fillPriceMode, nextFillPriceMode, orderMarks, orderMarksText, readFillPrices } from './fill-prices.mjs?v=20261124t';
 // Current-candle close countdown (T-64): sits on the price axis right below the 「实时」 label.
-import { CountdownPrimitive } from './bar-countdown.mjs?v=20261124s';
+import { CountdownPrimitive } from './bar-countdown.mjs?v=20261124t';
 // Deepcoin swap positions panel (T-70, T-72): live floating PnL in the bottom-left of the sidebar.
 import {
   PNL_MODE_KEY, readPnlMode, formatSignedPrice, POSITIONS_ENDPOINT, POSITIONS_POLL_MS, POSITIONS_TICKER_MS, aggregatePositions, createFillRefreshCoalescer, formatPositionsUpdatedText,
@@ -60,14 +60,14 @@ import {
   formatQty, formatSignedPct, formatSignedUsdt, mergeDeepcoinSubscriptionSymbols, positionBase,
   positionsNeedingTickerFallback, summarizePositions, newestPosition, closeNewestConfirmText, closeNewestReason,
   POSITIONS_WAIT_ENDPOINT, isNewerPositions, positionsWaitBackoff, positionsWaitBody, readPositionsWait,
-} from './market-positions.mjs?v=20261124s';
+} from './market-positions.mjs?v=20261124t';
 // Trade signal panel (T-73): right-column card below positions; relays intents via Jesse backend.
 import {
   TRADE_CLOCK_SYNC_MS, TRADE_DEBOUNCE_MS, TRADE_DEFAULT_MAX_QTY, TRADE_DEFAULT_QTY, TRADE_ENDPOINTS,
   TRADE_HEALTH_POLL_MS, TRADE_KEYS, TRADE_LOCK_MS, TRADE_SYMBOL, TRADE_TTL_MS,
   buildIntentBody, calcClockOffset, computeTradeButtonStates, tradeShortcutAction, ratioQty, restoreTradePanel, TRADE_BALANCE_ENDPOINT, TRADE_BALANCE_POLL_MS, TRADE_PANEL_KEY, createDebouncer, describeHealthState, effectiveReceiptState, evaluateTradeGate,
   formatTradeStatusText, parseMaxPositions, positionQtyString, loadPendingSignals, removePendingSignal, savePendingSignal, stepQty, validateTradeQty,
-} from './market-trade.mjs?v=20261124s';
+} from './market-trade.mjs?v=20261124t';
 // 条件单 (C5, phase 1: fixed-price orders, rehearsal only): pure helpers; the server owns every rule and engine.
 import {
   COND_ACTIONS, COND_CANCEL_CONFIRM_MS, COND_DEFAULT_HOURS, COND_ENDPOINTS, COND_LOCKED_NOTE, COND_MAX_HOURS,
@@ -82,7 +82,7 @@ import {
   condQuickShortcut, condQuickPlan, condQuickRoute, condQuickPlacement, formToPricePreview,
   condPrefillFromOrder, condPrefillFromPosition, pickHoveredCondLine, condLineHoverPlacement,
   CHART_INTERACTION,
-} from './market-cond.mjs?v=20261124s';
+} from './market-cond.mjs?v=20261124t';
 
 // The bottom bar's four action buttons confirm with one click; hovering 指标线 in the compact sheet explains what it needs
 // (the visible hint line is hidden there).
@@ -1214,6 +1214,8 @@ async function openSelection(nextSource, nextMarket, input) {
     return false;
   }
   if (version !== loadVersion) return false;
+  // 手机端: a pick from the 自选 drawer closes it (and the control drawer) so the charts are visible at once.
+  closeMobileDrawers();
   // The highlighted note of a 备注 row belonged to the instrument that was on screen.
   chosenNote = null;
   if (same) { paintSource(); await render(); return true; }
@@ -1366,6 +1368,42 @@ function watchTopbarHeight() {
   apply();
   if (typeof ResizeObserver === 'function') new ResizeObserver(apply).observe(bar);
   else window.addEventListener('resize', apply);
+}
+
+// ---- Phone drawers (T-mobile-layout) ---------------------------------------
+// On a phone both the 自选 card and the whole toolbar are drawers hanging under the one-row bar (body classes, styled in
+// review.css under @media(max-width:700px)): closed they take no layout space, so the first K-line chart fills the
+// screen between the bar and the bottom 下单 bar. The two buttons are display:none on a desktop, so the classes below
+// never change a desktop layout.
+const MOBILE_WATCH_CLASS = 'mobile-watch-open';
+const MOBILE_CONTROLS_CLASS = 'mobile-controls-open';
+const mobileDrawerOpen = () => document.body.classList.contains(MOBILE_WATCH_CLASS)
+  || document.body.classList.contains(MOBILE_CONTROLS_CLASS);
+function closeMobileDrawers() {
+  document.body.classList.remove(MOBILE_WATCH_CLASS, MOBILE_CONTROLS_CLASS);
+  $('m-mobile-sym')?.setAttribute('aria-expanded', 'false');
+  $('m-mobile-tools')?.setAttribute('aria-expanded', 'false');
+}
+// Only one overlay at a time: opening a drawer closes the other drawer and the two bottom sheets (持仓 / 条件单), so a
+// tap on the chart never lands on a hidden layer.
+function setMobileDrawer(which, open) {
+  const watch = which === 'watch';
+  const own = watch ? MOBILE_WATCH_CLASS : MOBILE_CONTROLS_CLASS;
+  const other = watch ? MOBILE_CONTROLS_CLASS : MOBILE_WATCH_CLASS;
+  const button = $(watch ? 'm-mobile-sym' : 'm-mobile-tools');
+  const otherButton = $(watch ? 'm-mobile-tools' : 'm-mobile-sym');
+  document.body.classList.remove(other);
+  otherButton?.setAttribute('aria-expanded', 'false');
+  document.body.classList.toggle(own, open);
+  button?.setAttribute('aria-expanded', String(open));
+  if (!open) return;
+  document.body.classList.remove('pos-open');
+  $('trade-summary')?.setAttribute('aria-expanded', 'false');
+  setCondListOpen(false);
+}
+function toggleMobileDrawer(which) {
+  const on = which === 'watch' ? MOBILE_WATCH_CLASS : MOBILE_CONTROLS_CLASS;
+  setMobileDrawer(which, !document.body.classList.contains(on));
 }
 
 // ---- Watchlist -------------------------------------------------------------
@@ -1668,10 +1706,23 @@ async function fetchProducts(sourceId, marketId) {
 }
 
 // ---- Prices and streams ----------------------------------------------------
+// 手机端 (T-mobile-layout): the phone bar is one 44 px row, so the current instrument and its newest price sit in the
+// #m-mobile-sym pill (BTC 58,453 ▾) instead of in the toolbar's #m-last line. No price yet → the name alone.
+function paintMobileSymbol(price) {
+  const pill = $('m-mobile-sym');
+  if (!pill) return;
+  const name = rowLabel({ source, symbol });
+  const text = Number.isFinite(price)
+    ? `${name} ${source === YIELD_SOURCE ? fmtYield(price) : fmtPrice(price)} ▾`
+    : `${name} ▾`;
+  pill.textContent = text;
+}
+
 function paintLastPrice() {
   const quote = quotes.get(watchKey({ source, market, symbol }));
   const drawn = panels.filter(panel => !panel.empty).at(-1)?.candles.at(-1)?.close;
   const price = Number.isFinite(livePrice) ? livePrice : quote?.price ?? drawn;
+  paintMobileSymbol(price);
   if (source === YIELD_SOURCE) {
     $('m-last').textContent = Number.isFinite(price)
       ? `${symbol} 最新 ${fmtYield(price)}${Number.isFinite(quote?.change) ? ` · 今天 ${signedPoints(quote.change)}` : ''}`
@@ -3130,7 +3181,7 @@ function setCondListOpen(open) {
   condListOpen = Boolean(open);
   document.body.classList.toggle('cond-open', condListOpen);
   $('cond-toggle')?.setAttribute('aria-expanded', String(condListOpen));
-  if (condListOpen) { document.body.classList.remove('pos-open'); paintCondQuick(); }
+  if (condListOpen) { closeMobileDrawers(); document.body.classList.remove('pos-open'); paintCondQuick(); }
   placeCondPanel();
 }
 
@@ -5052,7 +5103,7 @@ function bindTradePanel() {
   if (summaryBtn) {
     summaryBtn.onclick = () => {
       const open = document.body.classList.toggle('pos-open');
-      if (open) setCondListOpen(false);
+      if (open) { closeMobileDrawers(); setCondListOpen(false); }
       summaryBtn.setAttribute('aria-expanded', String(open));
     };
   }
@@ -5219,7 +5270,11 @@ function start() {
   paintSource(); paintTimeframes(); paintDayBoundary(); paintHeight(); paintWatchlist(); paintAside(); paintAsideCollapsed(); paintFillsToggle();
   const mainTypes = Object.keys(INDICATORS).filter(type => INDICATORS[type].pane === 'main');
   mountIndicatorEditor(preferences, { storageKey: MARKET_STORAGE_KEY, types: mainTypes, changed: refreshIndicators });
-  $('open-settings').onclick = () => { $('display-settings').open = !$('display-settings').open; };
+  $('open-settings').onclick = () => {
+    const open = !$('display-settings').open;
+    $('display-settings').open = open;
+    if (open) closeMobileDrawers();
+  };
   $('display-settings').ontoggle = () => $('open-settings').setAttribute('aria-expanded', String($('display-settings').open));
   paintNotice();
   $('nav-toggle').onclick = () => setNavMenuOpen($('nav-menu').hidden);
@@ -5237,7 +5292,25 @@ function start() {
     event.preventDefault();
     setNavMenuOpen(false);
   });
-  $('notice-toggle').onclick = () => setNoticeOpen($('market-notice').hidden);
+  $('notice-toggle').onclick = () => {
+    const open = $('market-notice').hidden;
+    setNoticeOpen(open);
+    if (open) closeMobileDrawers();
+  };
+  // 手机端 (T-mobile-layout): the pill opens 自选, ⚙ opens the toolbar; both close on a tap on the charts or on Escape.
+  $('m-mobile-sym').onclick = () => toggleMobileDrawer('watch');
+  $('m-mobile-tools').onclick = () => toggleMobileDrawer('controls');
+  document.addEventListener('click', event => {
+    if (!mobileDrawerOpen()) return;
+    if (event.target.closest?.('#m-mobile-sym, #m-mobile-tools, #market-aside, #m-form')) return;
+    // Only a tap on the page body (the charts / the review column) counts as "outside"; a button in the bottom bar keeps
+    // the drawer open so the owner can pick an instrument and then trade it.
+    if (event.target.closest?.('main, .review')) closeMobileDrawers();
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || !mobileDrawerOpen()) return;
+    closeMobileDrawers();
+  });
   watchTopbarHeight();
   buildBookPicker();
   loadBooks();

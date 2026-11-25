@@ -62,7 +62,7 @@ test('market.mjs closes the menu on a click outside it and on Escape', () => {
 
 test('the review pages still share one REVIEW_VERSION', () => {
   const version = /const REVIEW_VERSION = '([^']+)'/.exec(read('index.html'))?.[1];
-  assert.equal(version, '20261124s');
+  assert.equal(version, '20261124t');
   assert.equal(/const REVIEW_VERSION = '([^']+)'/.exec(html)?.[1], version);
 });
 
@@ -91,8 +91,8 @@ test('review.css keeps the camera and the nav icon together at the far right, ph
   for (const rule of ['flex:none', 'width:28px', 'height:26px', 'padding:0', 'inline-flex', 'border-radius:6px']) {
     assert.ok(camera.includes(rule), `page-shot is missing ${rule}`);
   }
-  // Phone: the group joins the brand row and still sits on the right, next to the toggle.
-  assert.ok(/@media\(max-width:700px\)\{[\s\S]*?\.market header\.market-topbar \.bar-actions\{order:0;margin-left:auto\}/.test(css));
+  // Phone: the single 44 px bar puts brand (0), symbol pill (1), timeframes (2), status (3), then the icon group (4) at the far right.
+  assert.ok(/@media\(max-width:700px\)\{[\s\S]*?\.market header\.market-topbar \.bar-actions\{order:4;margin-left:auto\}/.test(css));
 });
 
 test('market.mjs captures the whole tab and falls back to the chart grid', () => {

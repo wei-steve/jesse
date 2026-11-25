@@ -19,13 +19,17 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="./review.css?v=20261124s">
+  <link rel="stylesheet" href="./review.css?v=20261124t">
 </head>
 <body class="market">
   <!-- One narrow sticky bar: brand + clock, every control, the 指标 / 说明 switches and the two page links in one row. It never
        wraps: when the window is too narrow the bar scrolls sideways instead of growing taller and pushing the charts down. -->
   <header class="market-topbar">
     <div class="mt-brand"><span class="brand">J</span><h1>看行情</h1><p id="m-clock">正在读取…</p></div>
+    <!-- 手机端 (T-mobile-layout): on a phone the brand row is one 44 px line, so the current instrument + its last price
+         live in this pill instead of in the toolbar; it opens the 自选 drawer (market.mjs rewrites the text, review.css
+         shows it only under 700 px). -->
+    <button id="m-mobile-sym" class="m-mobile-sym" type="button" aria-expanded="false" aria-controls="market-aside" aria-label="自选">BTC ▾</button>
     <!-- novalidate: the symbol box takes btc / BTCUSDT / BTC-USDT / BTC-USDT-SWAP and the page normalizes it itself. -->
     <form id="m-form" class="toolbar market-controls" aria-label="行情设置" autocomplete="off" novalidate>
       <!-- 数据源 switches the whole page (Binance / OKX / Deepcoin / 美债收益率); 合约 | 现货 is a sub-tab of the
@@ -56,6 +60,9 @@
          the room the links needed and one row still fits a 1920 px window. The menu itself lives outside <header> (below):
          the bar clips overflow-y. -->
     <span class="bar-actions">
+      <!-- 手机端 (T-mobile-layout): the whole 行情设置 toolbar (数据源 / 币种 / 查看 / 加入自选 / 我的成交 / 指标 / 说明 /
+           主题) folds into this one ⚙ button on a phone; review.css keeps it hidden on a desktop. -->
+      <button id="m-mobile-tools" class="m-mobile-tools" type="button" aria-expanded="false" aria-controls="m-form" aria-label="行情与数据源设置" title="行情与数据源设置">⚙</button>
       <button id="page-shot" class="page-shot" type="button" aria-label="整页截图并标注" title="整页截图并标注（保存后直接对 AI 说「看最新截图」）">
         <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M6.1 2.3h3.8l1 1.4h2.4c.9 0 1.7.8 1.7 1.7v6.9c0 .9-.8 1.7-1.7 1.7H2.7c-.9 0-1.7-.8-1.7-1.7V5.4c0-.9.8-1.7 1.7-1.7h2.4l1-1.4Zm1.9 3.1a3.3 3.3 0 1 1 0 6.6 3.3 3.3 0 0 1 0-6.6Z"/></svg>
       </button>
@@ -92,7 +99,7 @@
   </section>
   <main id="market-main">
     <div class="side-col">
-    <aside>
+    <aside id="market-aside">
       <button type="button" id="aside-toggle" class="aside-toggle" aria-expanded="true" title="收起自选" aria-label="收起自选">‹</button>
       <!-- 「自选」 and 「<当前数据源>」: the second tab lists every USDT product of the source on screen. -->
       <div class="aside-head">
@@ -333,7 +340,7 @@
   <script type="module">
     // REVIEW_VERSION: change it (and every "?v=" in the .mjs imports and the stylesheet link) whenever
     // any file in this folder changes. tests/review-version.test.mjs checks that they all match.
-    const REVIEW_VERSION = '20261124s';
+    const REVIEW_VERSION = '20261124t';
     // 本页自带登录：没有登录凭证时，页头出现密码框，填一次（和 Jesse 登录是同一个密码、同一个凭证），不必去 Jesse 主页登录。
     // 凭证和主页共用 localStorage 的 `main` 键，所以这里登录后主页也是已登录。
     const hasToken = () => { try { return !!JSON.parse(localStorage.getItem('main') ?? '{}').authToken; } catch { return false; } };
