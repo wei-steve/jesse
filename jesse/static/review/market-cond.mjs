@@ -2,9 +2,9 @@
 // No DOM, no fetch: tests/review-market-cond.test.mjs runs every function here directly with node.
 // The server (jesse/services/cond_model.py) owns every rule and answers with Chinese messages; the checks here only
 // catch typos before a request goes out, so a rule changed on the server never needs a matching change here to stay safe.
-import { validateTradeQty } from './market-trade.mjs?v=20261124p';
-import { tailBars } from './indicators.mjs?v=20261124p';
-import { validateIndicator } from './settings.mjs?v=20261124p';
+import { validateTradeQty } from './market-trade.mjs?v=20261124q';
+import { tailBars } from './indicators.mjs?v=20261124q';
+import { validateIndicator } from './settings.mjs?v=20261124q';
 
 export const COND_ENDPOINTS = {
   list: '/review/market/cond/list',
@@ -893,12 +893,12 @@ export function condLocalTarget(order, lineValue) {
   return offset.mode === 'above' ? base + delta : base - delta;
 }
 
-/** 「条件 多 93,500」: the label of a trigger line. Closing orders read 「平」 / 「平多」 / 「平空」. */
-export function condLineTitle(order, price) {
+/** 「多」/「空」/「平」/「平多」/「平空」: compact label of a trigger line (the price axis already displays the price, so
+ * repeating it here only doubles the label width and covers candles when several orders are stacked). */
+export function condLineTitle(order, _price) {
   const action = order?.action ?? {};
   const side = { long: '多', short: '空' }[action.side] ?? '';
-  const what = action.type === 'open' ? side : (action.type === 'close_position' ? `平${side}` : '平');
-  return `条件 ${what} ${Number(price).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+  return action.type === 'open' ? side : (action.type === 'close_position' ? `平${side}` : '平');
 }
 
 /**

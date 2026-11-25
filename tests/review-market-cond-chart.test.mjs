@@ -72,11 +72,11 @@ const priceOrder = (over = {}) => ({ id: 'p1', status: 'active', dry_run: true, 
 const lineOrder = (over = {}) => ({ id: 'i1', status: 'active', dry_run: false, condition: { kind: 'indicator', direction: 'down', timeframe: '15m', indicator: { type: 'EMA', period: 20 }, offset: { mode: 'touch' } },
   action: { type: 'close_all' }, runtime: { target: 92100.5 }, ...over });
 
-test('condLineTitle words the side and groups the price', () => {
-  assert.equal(condLineTitle(priceOrder(), 93500), '条件 多 93,500');
-  assert.equal(condLineTitle(priceOrder({ action: { type: 'open', side: 'short' } }), 93500.5), '条件 空 93,500.5');
-  assert.equal(condLineTitle(lineOrder(), 92100.5), '条件 平 92,100.5');
-  assert.equal(condLineTitle({ action: { type: 'close_position', side: 'long' } }, 90000), '条件 平多 90,000');
+test('condLineTitle keeps a compact side label without repeating the axis price', () => {
+  assert.equal(condLineTitle(priceOrder(), 93500), '多');
+  assert.equal(condLineTitle(priceOrder({ action: { type: 'open', side: 'short' } }), 93500.5), '空');
+  assert.equal(condLineTitle(lineOrder(), 92100.5), '平');
+  assert.equal(condLineTitle({ action: { type: 'close_position', side: 'long' } }, 90000), '平多');
 });
 
 test('condLineSpecs: only waiting, unexpired orders; grey for rehearsal, orange for live', () => {
@@ -97,7 +97,7 @@ test('condLineSpecs: only waiting, unexpired orders; grey for rehearsal, orange 
 test('condLineSpecs lets a fresher on-screen price override runtime.target', () => {
   const [spec] = condLineSpecs([lineOrder()], { priceOf: () => 92200 });
   assert.equal(spec.price, 92200);
-  assert.equal(spec.title, '条件 平 92,200');
+  assert.equal(spec.title, '平');
   const [fallback] = condLineSpecs([lineOrder()], { priceOf: () => null });
   assert.equal(fallback.price, 92100.5);
 });
