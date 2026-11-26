@@ -286,6 +286,10 @@ test('ratioQty: every 100U = 0.01 BTC, truncated to 0.01, never rounded up', asy
   assert.equal(ratioQty('3080', 'third'), '0.1');
   assert.equal(ratioQty('900', 'third'), '0.03');
   assert.equal(ratioQty('299.99', 'third'), '');
+  assert.equal(ratioQty('3080', 'fifth'), '0.06');
+  assert.equal(ratioQty('6109.5', 'fifth'), '0.12');
+  assert.equal(ratioQty('500', 'fifth'), '0.01');
+  assert.equal(ratioQty('499.99', 'fifth'), '');
   assert.equal(restoreTradePanel({ getItem: () => 'ratio' }), 'ratio');
   assert.equal(restoreTradePanel({ getItem: () => 'x' }), 'standard');
   assert.equal(restoreTradePanel({ getItem: () => { throw new Error('blocked'); } }), 'standard');
@@ -312,7 +316,7 @@ test('Shift+W / Shift+E map to long / short with the same input-field and repeat
   assert.equal(tradeShortcutAction(ev('KeyW')), 'long');
   assert.equal(tradeShortcutAction(ev('KeyE')), 'short');
   assert.equal(tradeShortcutAction(ev('KeyQ')), 'close_all');
-  assert.equal(tradeShortcutAction(ev('KeyR')), 'fixed');
+  assert.equal(tradeShortcutAction(ev('KeyR')), 'fifth');
   assert.equal(tradeShortcutAction(ev('KeyS')), 'third');
   assert.equal(tradeShortcutAction(ev('KeyD')), 'half');
   assert.equal(tradeShortcutAction(ev('KeyF')), 'full');

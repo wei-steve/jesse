@@ -7,52 +7,52 @@
 // yields have no push at all: CNBC's one-minute series and its quote are polled every 15 seconds.
 // The chart behaviour (range linking, price zoom, snapshots) and the overlays (the review page's display settings)
 // are reused from the review/finder modules instead of being reimplemented.
-import { t as createChart } from './lightweight-charts.mjs?v=20261124v';
-import { linkTimeRanges } from './data.mjs?v=20261124v';
-import { enablePriceZoom } from './pricezoom.mjs?v=20261124v';
-import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261124v';
-import { calculateIndicator, formingTail } from './indicators.mjs?v=20261124v';
-import { mountIndicatorEditor } from './controls.mjs?v=20261124v';
-import { legendItems } from './market-legend.mjs?v=20261124v';
+import { t as createChart } from './lightweight-charts.mjs?v=20261124w';
+import { linkTimeRanges } from './data.mjs?v=20261124w';
+import { enablePriceZoom } from './pricezoom.mjs?v=20261124w';
+import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261124w';
+import { calculateIndicator, formingTail } from './indicators.mjs?v=20261124w';
+import { mountIndicatorEditor } from './controls.mjs?v=20261124w';
+import { legendItems } from './market-legend.mjs?v=20261124w';
 import { klineStreamUrl, streamUrl, openTicker, openKlines, openMessages, okxCandleChannels, openOkxKlines,
-  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261124v';
+  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261124w';
 import { addSnapshotButton, addMaximizeButton, captureCard, captureCurrentTab, captureGrid, openAnnotator,
-  PageCaptureUnsupported, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261124v';
-import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261124v';
+  PageCaptureUnsupported, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261124w';
+import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261124w';
 import { BINANCE_SOURCE, DAY_BOUNDARY_KEY, DAY_BOUNDARY_UTC8, DEEPCOIN_SOURCE, MARKETS, MARKET_SOURCES, OKX_SOURCE,
   YIELD_SOURCE, YIELD_INSTRUMENTS, DEFAULT_YIELD_SYMBOL, YIELD_POLL_RANGE, aggregateCandles, barOpen, candleRequest,
   cnbcSymbolOf, dayOffsetSeconds, exchangeOf, instrumentName, isYieldSource, marketLabel, marketsOf, mergeYieldBars,
   mergeYieldDailyClose, normalizeDayBoundary, normalizeMarket, normalizeYieldSymbol, parseCnbcBars, parseCnbcQuote,
   parseMarketCandles, restoreDayBoundary, restoreSource, sessionIndicator, sessionTail, signedPoints, sourceLabel,
-  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261124v';
+  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261124w';
 import { BINANCE_FAPI_MAX_LIMIT, BREAKOUT_DAYS, MARKET_KEYS, MARKET_TIMEFRAMES, MAX_BARS, MAX_WATCHLIST, PRODUCT_PAGE, PROXY_CANDLES,
   PROXY_TICKERS, aggregateAnswer, addToWatchlist, breakoutStatus, cnbcChartUrl, cnbcQuoteUrl, closedCorrection, defaultSymbolFor, endTimeBefore,
   filterProducts, hoverTimeInWhitespace, isBreakoutWatched, klinesUrlFor, linkedBarTime, mergeCandles, miniTickerStreamUrl, minutesOf, nextTheme, pageSizeOf, parseKlines,
   parseMiniTicker, parseOkxCandles, proxyTickerRows, removeFromWatchlist, moveWatchItem, orderTimeframes,
   resolveTheme, restoreAsideCollapsed, restoreAsideTab, restoreListMarket, restoreSelection, restoreTheme,
   restoreTimeframes, restoreWatchlist, sameWatchItem, shiftLogical, synthesizeBeijingDailyFrom8h, tickerRows,
-  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261124v';
+  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261124w';
 // Candle notes (double-click a bar): the same box, key, 「注」 markers and stored file as the factor finder; the shared
 // module is why a note written on one page shows up on the other.
 import { barLabel, barsFor, createBarNoteBox, createBookPicker, barNoteBody, barNoteKey, barNoteOf, filterNoteRows,
   noteDigest, noteIdentity, noteMarkers, noteRowsFrom, noteSummary, noteTimeText, noteWhere, rememberNote, snapshotOf
-  } from './bar-notes.mjs?v=20261124v';
+  } from './bar-notes.mjs?v=20261124w';
 // The open 备注本 (`storage/labels/<book>.jsonl`): the same notebook as the factor finder, kept in one localStorage key.
-import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261124v';
+import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261124w';
 // The owner's own Deepcoin fills (T-59): 「我的成交」 marks his 开多 / 平多 / 开空 / 平空 on the candles of any crypto
 // source. The instrument mapping, the per-candle buckets, the markers and their line under the chart are pure functions
 // in market-fills.mjs; this page owns the request and the polling.
 import { FILLS_ENDPOINT, FILLS_KEY, FILLS_NOT_CONFIGURED, FILLS_POLL_MS, FILLS_WAIT_ENDPOINT, applyFillsWait,
   bucketFills, configuredOf, fillGroupsText, fillLabelsFit, fillsHave, fillsProgressText, fillsRequest, fillsStatusLine,
   fillsStreamText, fillsWaitBackoff, fillsWaitBody, mergeFillRows, mergeMarkers, parseFills }
-  from './market-fills.mjs?v=20261124v';
+  from './market-fills.mjs?v=20261124w';
 // The 价位 marks (T-62): one small triangle / circle per order at its own average price, drawn as a series primitive so
 // a mark sits on the price instead of under the candle. Each timeframe keeps one of three states (2026-11-17): 无 (clean
 // candles), 箭头 (only the fill arrows) or 点位 (only the price marks; 1h / 4h / 1D start on the arrows).
 import { FILL_PRICES_KEY, FILL_PRICE_MODE_LABELS, FillPricesPrimitive, cycleFillPrices, fillArrowMarkers, fillPriceMarksOn,
-  fillPriceMode, nextFillPriceMode, orderMarks, orderMarksText, readFillPrices } from './fill-prices.mjs?v=20261124v';
+  fillPriceMode, nextFillPriceMode, orderMarks, orderMarksText, readFillPrices } from './fill-prices.mjs?v=20261124w';
 // Current-candle close countdown (T-64): sits on the price axis right below the 「实时」 label.
-import { CountdownPrimitive } from './bar-countdown.mjs?v=20261124v';
+import { CountdownPrimitive } from './bar-countdown.mjs?v=20261124w';
 // Deepcoin swap positions panel (T-70, T-72): live floating PnL in the bottom-left of the sidebar.
 import {
   PNL_MODE_KEY, readPnlMode, formatSignedPrice, POSITIONS_ENDPOINT, POSITIONS_POLL_MS, POSITIONS_STALE_MS, POSITIONS_TICKER_MS, aggregatePositions, createFillRefreshCoalescer, formatPositionsUpdatedText,
@@ -60,14 +60,14 @@ import {
   formatQty, formatSignedPct, formatSignedUsdt, mergeDeepcoinSubscriptionSymbols, positionBase,
   positionsNeedingTickerFallback, summarizePositions, newestPosition, closeNewestConfirmText, closeNewestReason,
   POSITIONS_WAIT_ENDPOINT, isNewerPositions, positionsWaitBackoff, positionsWaitBody, readPositionsWait,
-} from './market-positions.mjs?v=20261124v';
+} from './market-positions.mjs?v=20261124w';
 // Trade signal panel (T-73): right-column card below positions; relays intents via Jesse backend.
 import {
   TRADE_CLOCK_SYNC_MS, TRADE_DEBOUNCE_MS, TRADE_DEFAULT_MAX_QTY, TRADE_DEFAULT_QTY, TRADE_ENDPOINTS,
   TRADE_HEALTH_POLL_MS, TRADE_KEYS, TRADE_LOCK_MS, TRADE_SYMBOL, TRADE_TTL_MS,
   buildIntentBody, calcClockOffset, computeTradeButtonStates, tradeShortcutAction, ratioQty, restoreTradePanel, TRADE_BALANCE_ENDPOINT, TRADE_BALANCE_POLL_MS, TRADE_PANEL_KEY, createDebouncer, describeHealthState, effectiveReceiptState, evaluateTradeGate,
   formatTradeStatusText, parseMaxPositions, positionQtyString, loadPendingSignals, removePendingSignal, savePendingSignal, stepQty, validateTradeQty,
-} from './market-trade.mjs?v=20261124v';
+} from './market-trade.mjs?v=20261124w';
 // 条件单 (C5, phase 1: fixed-price orders, rehearsal only): pure helpers; the server owns every rule and engine.
 import {
   COND_ACTIONS, COND_CANCEL_CONFIRM_MS, COND_DEFAULT_HOURS, COND_ENDPOINTS, COND_LOCKED_NOTE, COND_MAX_HOURS,
@@ -82,7 +82,7 @@ import {
   condQuickShortcut, condQuickPlan, condQuickRoute, condQuickPlacement, formToPricePreview,
   condPrefillFromOrder, condPrefillFromPosition, pickHoveredCondLine, condLineHoverPlacement,
   CHART_INTERACTION,
-} from './market-cond.mjs?v=20261124v';
+} from './market-cond.mjs?v=20261124w';
 
 // The bottom bar's four action buttons confirm with one click; hovering 指标线 in the compact sheet explains what it needs
 // (the visible hint line is hidden there).
@@ -4728,6 +4728,8 @@ function paintTradePanelMode() {
   const full = tradeBalance ? ratioQty(tradeBalance.bal, 'full') : '';
   const half = tradeBalance ? ratioQty(tradeBalance.bal, 'half') : '';
   const third = tradeBalance ? ratioQty(tradeBalance.bal, 'third') : '';
+  const fifth = tradeBalance ? ratioQty(tradeBalance.bal, 'fifth') : '';
+  $('trade-fifth').textContent = fifth ? `1/5 ${fifth}` : '1/5';
   $('trade-third').textContent = third ? `1/3 ${third}` : '1/3';
   $('trade-full').textContent = full ? `全量 ${full}` : '全量';
   $('trade-half').textContent = half ? `半量 ${half}` : '半量';
@@ -4770,7 +4772,7 @@ async function applyRatio(mode) {
   const bal = await loadTradeBalance();
   const qty = bal ? ratioQty(bal.bal, mode) : '';
   if (!qty) {
-    setTradeStatus('读不到总资金，或资金不足（全量需 100U，半量 200U，1/3量 300U），数量未改', 'error');
+    setTradeStatus('读不到总资金，或资金不足（全量需 100U，半量 200U，1/3量 300U，1/5量 500U），数量未改', 'error');
     return;
   }
   $('trade-qty').value = qty;
@@ -5151,7 +5153,7 @@ function bindTradePanel() {
       if (tradePanelMode === 'ratio') loadTradeBalance();
     };
   }
-  $('trade-fixed').onclick = () => { $('trade-qty').value = '0.01'; updateTradeQty('0.01'); }; // fixed size, no balance needed
+  $('trade-fifth').onclick = () => applyRatio('fifth');
   $('trade-third').onclick = () => applyRatio('third');
   $('trade-half').onclick = () => applyRatio('half');
   $('trade-full').onclick = () => applyRatio('full');
@@ -5207,7 +5209,7 @@ function bindTradePanel() {
   $('close-newest').onclick = closeNewestPosition;
   // Shift+Q / W / E = the 全平 / 做多 / 做空 buttons, with exactly the button's own gates (a dimmed or locked button
   // ignores the key), plus the owner's rule: only while this page is the focused, visible window AND 「实盘下单」 is on.
-  const SHORTCUT_BUTTONS = { close_all: 'trade-close-all', long: 'trade-long', short: 'trade-short', fixed: 'trade-fixed', third: 'trade-third', half: 'trade-half', full: 'trade-full' };
+  const SHORTCUT_BUTTONS = { close_all: 'trade-close-all', long: 'trade-long', short: 'trade-short', fifth: 'trade-fifth', third: 'trade-third', half: 'trade-half', full: 'trade-full' };
   document.addEventListener('keydown', event => {
     const action = tradeShortcutAction(event);
     if (!action) return;
@@ -5224,8 +5226,8 @@ function bindTradePanel() {
     if (!button || button.disabled || $('trade-panel').hidden) return;
     if (!document.hasFocus() || document.visibilityState !== 'visible') return;
     event.preventDefault();
-    // 0.01 / 1/3量 / 半量 / 全量 only fill in the quantity, they place nothing, so they work with 「实盘下单」 off too.
-    if (action === 'fixed' || action === 'third' || action === 'half' || action === 'full') { button.click(); return; }
+    // 1/5量 / 1/3量 / 半量 / 全量 only fill in the quantity, they place nothing, so they work with 「实盘下单」 off too.
+    if (action === 'fifth' || action === 'third' || action === 'half' || action === 'full') { button.click(); return; }
     if (!tradeLiveMode) {
       setTradeStatus('快捷键只在「实盘下单」打开时有效', 'warn');
       return;
