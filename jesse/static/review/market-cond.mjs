@@ -2,9 +2,9 @@
 // No DOM, no fetch: tests/review-market-cond.test.mjs runs every function here directly with node.
 // The server (jesse/services/cond_model.py) owns every rule and answers with Chinese messages; the checks here only
 // catch typos before a request goes out, so a rule changed on the server never needs a matching change here to stay safe.
-import { validateTradeQty } from './market-trade.mjs?v=20261124x';
-import { tailBars } from './indicators.mjs?v=20261124x';
-import { validateIndicator } from './settings.mjs?v=20261124x';
+import { validateTradeQty } from './market-trade.mjs?v=20261124y';
+import { tailBars } from './indicators.mjs?v=20261124y';
+import { validateIndicator } from './settings.mjs?v=20261124y';
 
 export const COND_ENDPOINTS = {
   list: '/review/market/cond/list',
@@ -790,6 +790,39 @@ export function condQuickRoute({ sheetOpen = false, dialogOpen = false, panelOpe
   if (sheetOpen) return kind === 'price' ? 'update' : 'ignore';
   if (dialogOpen || panelOpen) return 'ignore';
   return 'open';
+}
+
+/**
+ * What a C press does when no crosshair price is under the pointer (the mouse sits on the sidebar, the chart was just
+ * rebuilt, or the crosshair is stale): {action, closeList, reason}.
+ *
+ * 'dialog' opens the standard 新建条件单 dialog — the same one the 「+ 新建」 button opens, which asks the server for the
+ * live price and fills the 触发价 itself. That is the whole point: a press nobody can see the effect of reads as a broken
+ * shortcut, so a C press must always end in a visible surface or a status line.
+ * 'message' writes the reason (logged out) in the status box, 'ignore' leaves the page alone because a sheet / modal is
+ * already open and must not be replaced.
+ * `closeList` tells the caller to close the 条件单 popover first: it used to swallow the press, and the standard dialog is
+ * a modal that would open behind it.
+ */
+export function condQuickFallbackAction({ loggedIn = false, sheetOpen = false, dialogOpen = false, panelOpen = false } = {}) {
+  if (!loggedIn) return { action: 'message', closeList: false, reason: COND_QUICK_LOGGED_OUT };
+  if (sheetOpen || dialogOpen) return { action: 'ignore', closeList: false, reason: '' };
+  return { action: 'dialog', closeList: Boolean(panelOpen), reason: '' };
+}
+
+/**
+ * The price under the pointer, from the chart's own scale: `pointer.y - hostRect.top` is the height inside the host and the
+ * series' `coordinateToPrice` turns it into the price the crosshair would have reported. Split out of the page's
+ * condHoverFallback so the mapping (touch and out-of-scale answers included) is testable without a DOM.
+ * Touch is refused: its pointer stays behind after the finger lifts, and the phone has no C key anyway.
+ */
+export function condQuickPointerPrice({ pointer, hostRect, toPrice } = {}) {
+  if (!pointer || pointer.type === 'touch' || typeof toPrice !== 'function') return null;
+  const top = Number(hostRect?.top);
+  const y = Number(pointer.y);
+  if (!Number.isFinite(top) || !Number.isFinite(y)) return null;
+  const price = Number(toPrice(y - top));
+  return Number.isFinite(price) && price > 0 ? price : null;
 }
 
 /**

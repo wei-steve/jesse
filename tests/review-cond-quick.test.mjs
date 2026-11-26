@@ -1,13 +1,20 @@
 // 「按 C 在十字线价格设条件单」: the shortcut has to ignore held modifiers and typing targets, the crosshair price has to be
 // rounded by the same rule the price box accepts (0.1 for BTC), the direction follows the live price like every other
 // conditional-order entry, the panel opens beside the pointer without leaving the window, and an open panel must never be
-// replaced by a second one.
+// replaced by a second one. A press the crosshair cannot price (the pointer left the plot, the chart was just rebuilt, the
+// mouse sits on the hover capsule) still has to end in a visible surface: the pointer's own height on the scale, or the
+// standard 新建条件单 dialog — never a press that only writes a line into the status box.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
-  COND_QUICK_GAP, COND_QUICK_LOGGED_OUT, COND_QUICK_NO_HOVER, COND_QUICK_PAD, condQuickPlacement, condQuickPlan,
-  condQuickPrice, condQuickRoute, condQuickShortcut, formToPricePreview, parseCondPrice,
-} from '../jesse/static/review/market-cond.mjs?v=20261124k';
+  COND_QUICK_GAP, COND_QUICK_LOGGED_OUT, COND_QUICK_NO_HOVER, COND_QUICK_PAD, condQuickFallbackAction, condQuickPlacement,
+  condQuickPlan, condQuickPointerPrice, condQuickPrice, condQuickRoute, condQuickShortcut, formToPricePreview, parseCondPrice,
+} from '../jesse/static/review/market-cond.mjs?v=20261124y';
+
+const marketSource = readFileSync(new URL('../jesse/static/review/market.mjs', import.meta.url), 'utf8');
+const quickPress = /function condQuickPress\(event\) \{[\s\S]*?\n\}/.exec(marketSource)?.[0] ?? '';
+const hoverFallback = /function condHoverFallback\(\) \{[\s\S]*?\n\}/.exec(marketSource)?.[0] ?? '';
 
 const key = (over = {}) => ({ code: 'KeyC', key: 'c', target: { tagName: 'BODY' }, ...over });
 
@@ -110,6 +117,87 @@ test('an open panel is never replaced: only a fixed-price sheet takes the new pr
   assert.equal(condQuickRoute({ sheetOpen: true, kind: 'indicator' }), 'ignore');
   assert.equal(condQuickRoute({ dialogOpen: true }), 'ignore');
   assert.equal(condQuickRoute({ panelOpen: true }), 'ignore');
+});
+
+// --- A press the crosshair cannot price: the pointer's own height, or the standard dialog ---------------------------
+// condHover is only written while the crosshair subscription fires, so a page-level fallback has to turn the pointer's
+// height on the chart into a price; a press with no price at all opens the same dialog 「+ 新建」 opens.
+
+test('the pointer on the chart gives the crosshair price even when condHover is empty', () => {
+  const asked = [];
+  const price = condQuickPointerPrice({
+    pointer: { x: 480, y: 260, type: 'mouse' },
+    hostRect: { top: 60, height: 400 },
+    toPrice: y => { asked.push(y); return 91234.5678; },
+  });
+  assert.equal(price, 91234.5678);
+  // The height inside the host, not the page's y: the scale works in the chart's own coordinates.
+  assert.deepEqual(asked, [200]);
+});
+
+test('a lifted finger, a missing scale or an unusable price is no fallback price', () => {
+  const toPrice = () => 91234.5;
+  assert.equal(condQuickPointerPrice({ pointer: { x: 1, y: 2, type: 'touch' }, hostRect: { top: 0 }, toPrice }), null);
+  assert.equal(condQuickPointerPrice({ pointer: null, hostRect: { top: 0 }, toPrice }), null);
+  assert.equal(condQuickPointerPrice({ pointer: { x: 1, y: 2 }, hostRect: { top: 0 } }), null);
+  assert.equal(condQuickPointerPrice({ pointer: { x: 1, y: NaN }, hostRect: { top: 0 }, toPrice }), null);
+  assert.equal(condQuickPointerPrice({ pointer: { x: 1, y: 2 }, toPrice }), null);
+  for (const price of [NaN, 0, -1, Infinity, null]) {
+    assert.equal(condQuickPointerPrice({ pointer: { x: 1, y: 2 }, hostRect: { top: 0 }, toPrice: () => price }), null,
+      String(price));
+  }
+});
+
+test('with no price under the pointer the press opens the standard 新建条件单 dialog', () => {
+  assert.deepEqual(condQuickFallbackAction({ loggedIn: true }), { action: 'dialog', closeList: false, reason: '' });
+  assert.equal(condQuickFallbackAction({ loggedIn: true }).action, 'dialog');
+});
+
+test('an open 条件单 list is closed first instead of swallowing the press', () => {
+  const fallback = condQuickFallbackAction({ loggedIn: true, panelOpen: true });
+  assert.equal(fallback.action, 'dialog');
+  assert.equal(fallback.closeList, true);
+});
+
+test('a logged-out press only says why, even with nothing else open', () => {
+  assert.deepEqual(condQuickFallbackAction({ loggedIn: false }),
+    { action: 'message', closeList: false, reason: COND_QUICK_LOGGED_OUT });
+  // A popover must not be dropped for a press that cannot lead anywhere either.
+  assert.equal(condQuickFallbackAction({ loggedIn: false, panelOpen: true }).closeList, false);
+});
+
+test('an already open sheet or modal is never replaced by the fallback', () => {
+  for (const open of [{ sheetOpen: true }, { dialogOpen: true }, { sheetOpen: true, dialogOpen: true }, { sheetOpen: true, panelOpen: true }]) {
+    const fallback = condQuickFallbackAction({ loggedIn: true, ...open });
+    assert.equal(fallback.action, 'ignore', JSON.stringify(open));
+    assert.equal(fallback.closeList, false);
+  }
+});
+
+// --- How the page wires the two fallbacks into the C press ---------------------------------------------------------
+// The dialog wiring is DOM code (jsdom is not a test dependency), so the C press's shape is asserted on the module text.
+
+test('the page prices a press with condHover, then with the pointer height as a fallback', () => {
+  assert.ok(hoverFallback, 'market.mjs must keep condHoverFallback()');
+  assert.match(hoverFallback, /if \(condHover\?\.price\) return condHover;/);
+  assert.match(hoverFallback, /condQuickPointerPrice\(\{ pointer: condPointer, hostRect: pointerPanel\.host\.getBoundingClientRect\(\)/);
+  assert.match(quickPress, /const hover = condHover \?\? condHoverFallback\(\);/);
+});
+
+test('the press closes an open 条件单 list before it decides anything', () => {
+  const close = quickPress.indexOf('if (condListOpen) setCondListOpen(false);');
+  const decide = quickPress.indexOf('condQuickFallbackAction(');
+  assert.ok(close > 0, 'the popover must be closed by the press itself');
+  assert.ok(decide > close, 'closing the list comes first, the fallback decides afterwards');
+});
+
+test('the fallback branch opens the modal dialog with no sheet, exactly like 「+ 新建」', () => {
+  const branch = /if \(fallback\.action === 'dialog'\)([^\n]*)/.exec(quickPress)?.[1] ?? '';
+  assert.match(branch, /event\.preventDefault\(\)/);
+  assert.match(branch, /status\(''\)/);
+  assert.match(branch, /openCondDialog\(\);/);
+  // The priced branch keeps the non-modal sheet beside the mouse — the two must not be merged.
+  assert.match(quickPress, /openCondDialog\(\{ sheet: true, panel: hover\.panel, kind: 'price'/);
 });
 
 // --- The orange dashed preview line --------------------------------------------------------------------------------

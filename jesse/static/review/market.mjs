@@ -7,52 +7,52 @@
 // yields have no push at all: CNBC's one-minute series and its quote are polled every 15 seconds.
 // The chart behaviour (range linking, price zoom, snapshots) and the overlays (the review page's display settings)
 // are reused from the review/finder modules instead of being reimplemented.
-import { t as createChart } from './lightweight-charts.mjs?v=20261124x';
-import { linkTimeRanges } from './data.mjs?v=20261124x';
-import { enablePriceZoom } from './pricezoom.mjs?v=20261124x';
-import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261124x';
-import { calculateIndicator, formingTail } from './indicators.mjs?v=20261124x';
-import { mountIndicatorEditor } from './controls.mjs?v=20261124x';
-import { legendItems } from './market-legend.mjs?v=20261124x';
+import { t as createChart } from './lightweight-charts.mjs?v=20261124y';
+import { linkTimeRanges } from './data.mjs?v=20261124y';
+import { enablePriceZoom } from './pricezoom.mjs?v=20261124y';
+import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261124y';
+import { calculateIndicator, formingTail } from './indicators.mjs?v=20261124y';
+import { mountIndicatorEditor } from './controls.mjs?v=20261124y';
+import { legendItems } from './market-legend.mjs?v=20261124y';
 import { klineStreamUrl, streamUrl, openTicker, openKlines, openMessages, okxCandleChannels, openOkxKlines,
-  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261124x';
+  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261124y';
 import { addSnapshotButton, addMaximizeButton, captureCard, captureCurrentTab, captureGrid, openAnnotator,
-  PageCaptureUnsupported, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261124x';
-import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261124x';
+  PageCaptureUnsupported, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261124y';
+import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261124y';
 import { BINANCE_SOURCE, DAY_BOUNDARY_KEY, DAY_BOUNDARY_UTC8, DEEPCOIN_SOURCE, MARKETS, MARKET_SOURCES, OKX_SOURCE,
   YIELD_SOURCE, YIELD_INSTRUMENTS, DEFAULT_YIELD_SYMBOL, YIELD_POLL_RANGE, aggregateCandles, barOpen, candleRequest,
   cnbcSymbolOf, dayOffsetSeconds, exchangeOf, instrumentName, isYieldSource, marketLabel, marketsOf, mergeYieldBars,
   mergeYieldDailyClose, normalizeDayBoundary, normalizeMarket, normalizeYieldSymbol, parseCnbcBars, parseCnbcQuote,
   parseMarketCandles, restoreDayBoundary, restoreSource, sessionIndicator, sessionTail, signedPoints, sourceLabel,
-  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261124x';
+  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261124y';
 import { BINANCE_FAPI_MAX_LIMIT, BREAKOUT_DAYS, MARKET_KEYS, MARKET_TIMEFRAMES, MAX_BARS, MAX_WATCHLIST, PRODUCT_PAGE, PROXY_CANDLES,
   PROXY_TICKERS, aggregateAnswer, addToWatchlist, breakoutStatus, cnbcChartUrl, cnbcQuoteUrl, closedCorrection, defaultSymbolFor, endTimeBefore,
   filterProducts, hoverTimeInWhitespace, isBreakoutWatched, klinesUrlFor, linkedBarTime, mergeCandles, miniTickerStreamUrl, minutesOf, nextTheme, pageSizeOf, parseKlines,
   parseMiniTicker, parseOkxCandles, proxyTickerRows, removeFromWatchlist, moveWatchItem, orderTimeframes,
   resolveTheme, restoreAsideCollapsed, restoreAsideTab, restoreListMarket, restoreSelection, restoreTheme,
   restoreTimeframes, restoreWatchlist, sameWatchItem, shiftLogical, synthesizeBeijingDailyFrom8h, tickerRows,
-  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261124x';
+  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261124y';
 // Candle notes (double-click a bar): the same box, key, 「注」 markers and stored file as the factor finder; the shared
 // module is why a note written on one page shows up on the other.
 import { barLabel, barsFor, createBarNoteBox, createBookPicker, barNoteBody, barNoteKey, barNoteOf, filterNoteRows,
   noteDigest, noteIdentity, noteMarkers, noteRowsFrom, noteSummary, noteTimeText, noteWhere, rememberNote, snapshotOf
-  } from './bar-notes.mjs?v=20261124x';
+  } from './bar-notes.mjs?v=20261124y';
 // The open 备注本 (`storage/labels/<book>.jsonl`): the same notebook as the factor finder, kept in one localStorage key.
-import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261124x';
+import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261124y';
 // The owner's own Deepcoin fills (T-59): 「我的成交」 marks his 开多 / 平多 / 开空 / 平空 on the candles of any crypto
 // source. The instrument mapping, the per-candle buckets, the markers and their line under the chart are pure functions
 // in market-fills.mjs; this page owns the request and the polling.
 import { FILLS_ENDPOINT, FILLS_KEY, FILLS_NOT_CONFIGURED, FILLS_POLL_MS, FILLS_WAIT_ENDPOINT, applyFillsWait,
   bucketFills, configuredOf, fillGroupsText, fillLabelsFit, fillsHave, fillsProgressText, fillsRequest, fillsStatusLine,
   fillsStreamText, fillsWaitBackoff, fillsWaitBody, mergeFillRows, mergeMarkers, parseFills }
-  from './market-fills.mjs?v=20261124x';
+  from './market-fills.mjs?v=20261124y';
 // The 价位 marks (T-62): one small triangle / circle per order at its own average price, drawn as a series primitive so
 // a mark sits on the price instead of under the candle. Each timeframe keeps one of three states (2026-11-17): 无 (clean
 // candles), 箭头 (only the fill arrows) or 点位 (only the price marks; 1h / 4h / 1D start on the arrows).
 import { FILL_PRICES_KEY, FILL_PRICE_MODE_LABELS, FillPricesPrimitive, cycleFillPrices, fillArrowMarkers, fillPriceMarksOn,
-  fillPriceMode, nextFillPriceMode, orderMarks, orderMarksText, readFillPrices } from './fill-prices.mjs?v=20261124x';
+  fillPriceMode, nextFillPriceMode, orderMarks, orderMarksText, readFillPrices } from './fill-prices.mjs?v=20261124y';
 // Current-candle close countdown (T-64): sits on the price axis right below the 「实时」 label.
-import { CountdownPrimitive } from './bar-countdown.mjs?v=20261124x';
+import { CountdownPrimitive } from './bar-countdown.mjs?v=20261124y';
 // Deepcoin swap positions panel (T-70, T-72): live floating PnL in the bottom-left of the sidebar.
 import {
   PNL_MODE_KEY, readPnlMode, formatSignedPrice, POSITIONS_ENDPOINT, POSITIONS_POLL_MS, POSITIONS_STALE_MS, POSITIONS_TICKER_MS, aggregatePositions, createFillRefreshCoalescer, formatPositionsUpdatedText,
@@ -60,14 +60,14 @@ import {
   formatQty, formatSignedPct, formatSignedUsdt, mergeDeepcoinSubscriptionSymbols, positionBase,
   positionsNeedingTickerFallback, summarizePositions, newestPosition, closeNewestConfirmText, closeNewestReason,
   POSITIONS_WAIT_ENDPOINT, isNewerPositions, positionsWaitBackoff, positionsWaitBody, readPositionsWait,
-} from './market-positions.mjs?v=20261124x';
+} from './market-positions.mjs?v=20261124y';
 // Trade signal panel (T-73): right-column card below positions; relays intents via Jesse backend.
 import {
   TRADE_CLOCK_SYNC_MS, TRADE_DEBOUNCE_MS, TRADE_DEFAULT_MAX_QTY, TRADE_DEFAULT_QTY, TRADE_ENDPOINTS,
   TRADE_HEALTH_POLL_MS, TRADE_KEYS, TRADE_LOCK_MS, TRADE_SYMBOL, TRADE_TTL_MS,
   buildIntentBody, calcClockOffset, computeTradeButtonStates, tradeShortcutAction, ratioQty, restoreTradePanel, TRADE_BALANCE_ENDPOINT, TRADE_BALANCE_POLL_MS, TRADE_PANEL_KEY, createDebouncer, describeHealthState, effectiveReceiptState, evaluateTradeGate,
   formatTradeStatusText, parseMaxPositions, positionQtyString, loadPendingSignals, removePendingSignal, savePendingSignal, stepQty, validateTradeQty,
-} from './market-trade.mjs?v=20261124x';
+} from './market-trade.mjs?v=20261124y';
 // 条件单 (C5, phase 1: fixed-price orders, rehearsal only): pure helpers; the server owns every rule and engine.
 import {
   COND_ACTIONS, COND_CANCEL_CONFIRM_MS, COND_DEFAULT_HOURS, COND_ENDPOINTS, COND_LOCKED_NOTE, COND_MAX_HOURS,
@@ -79,10 +79,10 @@ import {
   COND_DRAG_MIN_PX, dragOffset, dragTarget, dragDirection, dragLabel, formToDragPreview, sheetScrollDelta, SelectedDotPrimitive, createLineDrag,
   COND_ORDER_DRAG_MIN_PX, buildCondDragUpdate, allSwitchesOff,
   condDialogIntent, runCondIntent, condPopoverAction, condPopoverChrome, condPopoverPlacement, condPopoverState,
-  condQuickShortcut, condQuickPlan, condQuickRoute, condQuickPlacement, formToPricePreview,
+  condQuickShortcut, condQuickPlan, condQuickRoute, condQuickFallbackAction, condQuickPointerPrice, condQuickPlacement, formToPricePreview,
   condPrefillFromOrder, condPrefillFromPosition, pickHoveredCondLine, condLineHoverPlacement,
   CHART_INTERACTION,
-} from './market-cond.mjs?v=20261124x';
+} from './market-cond.mjs?v=20261124y';
 
 // The bottom bar's four action buttons confirm with one click; hovering 指标线 in the compact sheet explains what it needs
 // (the visible hint line is hidden there).
@@ -3737,11 +3737,28 @@ function onCondPriceEdited() {
 }
 
 /**
+ * The price under the pointer when `condHover` is empty: `condHover` is only written by the crosshair subscription while the
+ * pointer sits on the chart plot, so a fresh repaint, a zoom or a pointer parked on the hover capsule leaves it null and a C
+ * press used to do nothing visible. `condPointer` (the last pointermove on a chart host) still holds where the mouse is, and
+ * the series turns that height into the same price the crosshair would have reported (condQuickPointerPrice).
+ */
+function condHoverFallback() {
+  if (condHover?.price) return condHover;
+  if (!pointerPanel) return null;
+  const price = condQuickPointerPrice({ pointer: condPointer, hostRect: pointerPanel.host.getBoundingClientRect(),
+    toPrice: y => pointerPanel.series?.coordinateToPrice?.(y) });
+  return price === null ? null : { panel: pointerPanel, price };
+}
+
+/**
  * 「按 C 在十字线价格设条件单」: a lone C press while the pointer sits on a chart (its crosshair line gives the price) opens
  * the same non-modal sheet the line drag opens, already on 固定价格 with that price — it only pre-fills, the form's own
- * buttons (开多 / 开空 / 全平 …) still create. Nothing happens while a field has the focus, while another dialog or the
- * 条件单 list is open (an open fixed-price sheet just moves its trigger price to the crosshair), or when the press cannot
- * do anything — the reason is then a line in the page's status box (notlogged in, another instrument, no crosshair).
+ * buttons (开多 / 开空 / 全平 …) still create. Nothing happens while a field has the focus or while the 截图 / 放大 annotator
+ * is open (an open fixed-price sheet just moves its trigger price to the crosshair).
+ * An open 条件单 list is closed first instead of swallowing the press, and a press with no price under it (the mouse on the
+ * sidebar, a chart that was just rebuilt) opens the standard 新建条件单 dialog — see condQuickFallbackAction — because a
+ * shortcut that only writes a line into the status box reads as 「按了没反应」. The reasons that stay messages (logged out)
+ * are still one line in that box.
  */
 function condQuickPress(event) {
   if (!condQuickShortcut(event)) return;
@@ -3751,10 +3768,20 @@ function condQuickPress(event) {
   // The 截图 / 放大 annotator is a full-screen overlay that owns the keyboard while it is open.
   if (document.querySelector('.snapshot-annotator')) return;
   const dlg = $('cond-dialog');
-  const route = condQuickRoute({ sheetOpen: isCondSheetOpen(), dialogOpen: Boolean(dlg?.open), panelOpen: condListOpen,
-    kind: condForm?.kind ?? null });
+  // The popover used to make the whole press a no-op; closing it here lets the same press go on to open 新建.
+  if (condListOpen) setCondListOpen(false);
+  const hover = condHover ?? condHoverFallback();
+  if (!(Number(hover?.price) > 0)) {
+    const fallback = condQuickFallbackAction({ loggedIn: Boolean(tokenOf()), sheetOpen: isCondSheetOpen(),
+      dialogOpen: Boolean(dlg?.open) });
+    if (fallback.action === 'message') status(fallback.reason, true);
+    if (fallback.action === 'dialog') { event.preventDefault(); status(''); openCondDialog(); }
+    return;
+  }
+  // The list was dropped above, so condQuickRoute never sees an open popover here.
+  const route = condQuickRoute({ sheetOpen: isCondSheetOpen(), dialogOpen: Boolean(dlg?.open), kind: condForm?.kind ?? null });
   if (route === 'ignore') return;
-  const plan = condQuickPlan({ price: condHover?.price ?? null, livePrice, loggedIn: Boolean(tokenOf()),
+  const plan = condQuickPlan({ price: hover.price, livePrice, loggedIn: Boolean(tokenOf()),
     support: indicatorSourceCheck({ source, market, symbol }) });
   if (!plan.ok) { status(plan.reason, true); return; }
   event.preventDefault();
@@ -3764,7 +3791,7 @@ function condQuickPress(event) {
     return;
   }
   status('');
-  openCondDialog({ sheet: true, panel: condHover.panel, kind: 'price', price: plan.price, direction: plan.direction,
+  openCondDialog({ sheet: true, panel: hover.panel, kind: 'price', price: plan.price, direction: plan.direction,
     pointer: condQuickPointer() });
 }
 
