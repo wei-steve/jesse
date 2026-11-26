@@ -4,7 +4,7 @@
 // No DOM, no fetch, no websocket: tests/review-market-data.test.mjs runs every function in this file with node.
 import { BINANCE_SOURCE, DEFAULT_MARKET, DEFAULT_SOURCE, DEFAULT_YIELD_SYMBOLS, OKX_SOURCE, YIELD_SOURCE, MARKETS,
   aggregateCandles, barOpen, candleRequest, defaultSymbolOf, migrateSource, normalizeMarket, normalizeSymbol,
-  symbolOf } from './market-sources.mjs?v=20261126b';
+  symbolOf } from './market-sources.mjs?v=20261126c';
 
 // Binance USDTⓈ-M futures, public and CORS-open (`access-control-allow-origin: *`), so the browser talks to the
 // exchange directly: any USDT perpetual can be watched, nothing has to be imported into Jesse's database and no
@@ -386,12 +386,23 @@ export function orderProducts(rows) {
     .sort((a, b) => (b.quoteVolume - a.quoteVolume) || String(a.symbol).localeCompare(String(b.symbol)));
 }
 
-/** The rows whose symbol matches what was typed (`sol` -> SOLUSDT / SOL-USDT / SOL-USDT-SWAP), in list order. */
-export function filterProducts(rows, query) {
-  const wanted = String(query ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-  if (!wanted) return Array.isArray(rows) ? rows : [];
-  return (Array.isArray(rows) ? rows : []).filter(row => String(row?.symbol ?? '').replace(/[^A-Z0-9]/g, '')
-    .includes(wanted));
+/**
+ * The rows of the product list that match what was typed in the search box. A symbol is compared with the dashes and
+ * spaces dropped (`sol-usdt` finds `SOL-USDT-SWAP`); `row.base`, `row.name` and `nameOf(row)` are matched as plain
+ * text, so the Chinese name of a Binance TradFi contract (`英伟达`) finds it just like its code does. `nameOf` is the
+ * page's lookup (`row => tradfiCnName(source, row.symbol)`), kept as a parameter so this module stays pure.
+ */
+export function filterProducts(rows, query, nameOf = null) {
+  const text = String(query ?? '').trim().toLowerCase();
+  const wanted = text.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (!text) return Array.isArray(rows) ? rows : [];
+  return (Array.isArray(rows) ? rows : []).filter(row => {
+    if (wanted && String(row?.symbol ?? '').replace(/[^A-Z0-9]/g, '').toUpperCase().includes(wanted)) return true;
+    for (const value of [row?.base, row?.name, typeof nameOf === 'function' ? nameOf(row) : '']) {
+      if (String(value ?? '').toLowerCase().includes(text)) return true;
+    }
+    return false;
+  });
 }
 
 // --- Binance product categories ------------------------------------------------------------------------------------

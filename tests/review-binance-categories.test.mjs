@@ -200,7 +200,7 @@ test('review.css draws the compact pills and hides the two rows when they are of
 test('market.mjs reads the labels once and filters the Binance contract list by them', () => {
   const js = read('market.mjs');
   // The pure helpers come from the tested module instead of being re-implemented in the page.
-  assert.match(js, /from '\.\/market-data\.mjs\?v=20261126b'/);
+  assert.match(js, /from '\.\/market-data\.mjs\?v=20261126c'/);
   for (const name of ['BINANCE_EXCHANGE_INFO_URL', 'BINANCE_PRODUCT_GROUPS', 'BINANCE_PRODUCT_SUBS',
     'parseBinanceCategories', 'filterProductsByCategory']) {
     assert.ok(js.includes(name), `${name} is imported`);
@@ -218,7 +218,8 @@ test('market.mjs reads the labels once and filters the Binance contract list by 
   const paint = /function paintProducts\(\) \{([\s\S]*?)\n\}/.exec(js)?.[1] ?? '';
   assert.ok(paint.includes("const categoriesOn = browseSource === BINANCE_SOURCE && listMarket === 'swap';"));
   assert.ok(paint.includes('paintProductCategories(categoriesOn)'));
-  assert.ok(paint.includes("filterProducts(filterProductsByCategory(productList(), binanceCategories, productCategory, productSubcategory), productQuery)"));
+  assert.ok(paint.includes("filterProducts(filterProductsByCategory(productList(), binanceCategories, productCategory, productSubcategory), productQuery,"));
+  assert.ok(paint.includes('row => tradfiCnName(browseSource, row.symbol))'));
   assert.ok(paint.includes('${rows.length.toLocaleString()} 个 USDT 产品'));
   assert.ok(!paint.includes('filterProducts(productList(), productQuery).length'), 'the count follows the filters');
   // Both rows are painted from the pure constants, and each pick restarts the page.

@@ -147,6 +147,9 @@ main[hidden]{display:none}
 .product-count{font-size:10px;color:var(--text-meta)}
 #product-list{display:flex;flex-direction:column;gap:4px}
 .product-row .watch-main{padding:5px 6px}
+/* The product list shows the code and the Chinese name on one line; the name is capped so a long one is truncated
+   instead of pushing the price and the ☆ out of the row. */
+.product-row .watch-cn{display:inline-block;margin-left:4px;max-width:92px;vertical-align:baseline}
 .product-star{border:0;background:transparent;color:var(--text-icon);padding:0 7px;font-size:14px;line-height:1}
 .product-star:hover{color:var(--gold);background:transparent}
 .product-star.on{color:var(--gold)}
@@ -209,6 +212,9 @@ main[hidden]{display:none}
 .watch-main .watch-tag{align-self:flex-end;margin-left:auto;font-size:10px;color:var(--text-muted);background:transparent;padding:0;vertical-align:0;white-space:nowrap;flex-shrink:0}
 /* The 20-day high/low badge comes and goes; reserving the second line's height keeps each row from growing/shrinking. */
 .watch-sub{display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;min-height:15px}
+/* T-tradfi-cn-names: the Chinese name of a Binance TradFi contract (NVDA → 英伟达). One truncated line inside the
+   sub line of a row, so a name can never wrap or grow the row; it is hidden in the collapsed 84px strip. */
+.watch-cn{font-size:10px;color:var(--text-meta);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .watch-badge{display:inline-flex;align-items:center;font-size:10px;line-height:1.25;font-weight:600;padding:1px 4px;border-radius:3px;white-space:nowrap}
 .watch-badge[hidden]{display:none}
 .watch-badge.up{color:var(--up);background:var(--bg-pos-long)}
@@ -240,6 +246,7 @@ main[hidden]{display:none}
   .market.aside-collapsed .watch-last.down{color:var(--down)}
   .market.aside-collapsed .watch-badge-text{display:none}
   .market.aside-collapsed .watch-badge{padding:0 3px}
+  .market.aside-collapsed .watch-cn{display:none}
 }
 @media(max-width:700px){.aside-toggle{display:none}.market .aside-head{padding-right:8px}.watch-badge-text{display:none}}
 /* Top-left indicator legend on market charts (T-65). */
