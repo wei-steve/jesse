@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import {
   POSITIONS_POLL_MS,
+  POSITIONS_STALE_MS,
   aggregatePositions,
   calcPositionPnl,
   createFillRefreshCoalescer,
@@ -104,6 +106,27 @@ test('formatting and missingQuoteInstIds helpers', () => {
     ['ETH-USDT-SWAP'],
   );
   assert.equal(POSITIONS_POLL_MS, 20000);
+});
+
+// Regression (T-positions-stale-ms): the stale threshold used to be a hardcoded 15 s from the 3 s polling era, so with
+// the 20 s plain poll the buttons greyed out for ~5 s on every cycle. It must stay above two missed polls.
+test('POSITIONS_STALE_MS allows at least two missed polls and is derived from POSITIONS_POLL_MS', () => {
+  assert.equal(POSITIONS_STALE_MS, POSITIONS_POLL_MS * 2 + 5000);
+  assert.ok(POSITIONS_STALE_MS >= POSITIONS_POLL_MS * 2, 'stale threshold must cover two missed polls');
+});
+
+test('market.mjs gates the traded-symbol position count on POSITIONS_STALE_MS, not a hardcoded 15 s', () => {
+  const source = readFileSync(new URL('../jesse/static/review/market.mjs', import.meta.url), 'utf8');
+  assert.match(source, /POSITIONS_STALE_MS/);
+  assert.match(
+    source,
+    /from '\.\/market-positions\.mjs\?v=[^']*'/,
+    'market.mjs must import from the versioned market-positions module',
+  );
+  const fn = /function sameSymbolPositionCount\(\) \{[\s\S]*?\n\}/.exec(source)?.[0] ?? '';
+  assert.ok(fn, 'sameSymbolPositionCount must exist');
+  assert.ok(fn.includes('POSITIONS_STALE_MS'), 'the freshness gate must use POSITIONS_STALE_MS');
+  assert.ok(!fn.includes('15000'), 'no hardcoded 15 s threshold may survive in the freshness gate');
 });
 
 test('mergeDeepcoinSubscriptionSymbols merges watchlist and positions and tracks additions/removals', () => {

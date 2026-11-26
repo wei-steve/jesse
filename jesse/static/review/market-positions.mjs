@@ -5,6 +5,9 @@ export const POSITIONS_ENDPOINT = '/review/market/positions';
 // The private push (Position / Trade frames -> a forced REST read) carries changes over in about a second through the
 // long poll below, so the plain poll is only the fallback for a push that is down.
 export const POSITIONS_POLL_MS = 20000;
+// A position snapshot older than this counts as unreadable: two plain polls plus a 5 s margin, so one late poll (or a
+// momentarily silent push) never greys the 做多/做空 buttons. Derived from POSITIONS_POLL_MS so it cannot drift again.
+export const POSITIONS_STALE_MS = POSITIONS_POLL_MS * 2 + 5000;
 export const POSITIONS_WAIT_ENDPOINT = '/review/market/positions/wait';
 // Retry delays of a failed long poll (Jesse restarting, a dropped network), the same steps as the fills wait.
 export const POSITIONS_WAIT_BACKOFF = [2000, 5000, 10000];
