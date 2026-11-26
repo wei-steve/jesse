@@ -7,52 +7,52 @@
 // yields have no push at all: CNBC's one-minute series and its quote are polled every 15 seconds.
 // The chart behaviour (range linking, price zoom, snapshots) and the overlays (the review page's display settings)
 // are reused from the review/finder modules instead of being reimplemented.
-import { t as createChart } from './lightweight-charts.mjs?v=20261126a';
-import { linkTimeRanges } from './data.mjs?v=20261126a';
-import { enablePriceZoom } from './pricezoom.mjs?v=20261126a';
-import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261126a';
-import { calculateIndicator, formingTail } from './indicators.mjs?v=20261126a';
-import { mountIndicatorEditor } from './controls.mjs?v=20261126a';
-import { legendItems } from './market-legend.mjs?v=20261126a';
+import { t as createChart } from './lightweight-charts.mjs?v=20261126b';
+import { linkTimeRanges } from './data.mjs?v=20261126b';
+import { enablePriceZoom } from './pricezoom.mjs?v=20261126b';
+import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261126b';
+import { calculateIndicator, formingTail } from './indicators.mjs?v=20261126b';
+import { mountIndicatorEditor } from './controls.mjs?v=20261126b';
+import { legendItems } from './market-legend.mjs?v=20261126b';
 import { klineStreamUrl, streamUrl, openTicker, openKlines, openMessages, okxCandleChannels, openOkxKlines,
-  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261126a';
+  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261126b';
 import { addSnapshotButton, addMaximizeButton, captureCard, captureCurrentTab, captureGrid, openAnnotator,
-  PageCaptureUnsupported, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261126a';
-import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261126a';
+  PageCaptureUnsupported, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261126b';
+import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261126b';
 import { BINANCE_SOURCE, DAY_BOUNDARY_KEY, DAY_BOUNDARY_UTC8, DEEPCOIN_SOURCE, MARKETS, MARKET_SOURCES, OKX_SOURCE,
   YIELD_SOURCE, YIELD_INSTRUMENTS, DEFAULT_YIELD_SYMBOL, YIELD_POLL_RANGE, aggregateCandles, barOpen, candleRequest,
   cnbcSymbolOf, dayOffsetSeconds, exchangeOf, instrumentName, isYieldSource, marketLabel, marketsOf, mergeYieldBars,
   mergeYieldDailyClose, normalizeDayBoundary, normalizeMarket, normalizeYieldSymbol, parseCnbcBars, parseCnbcQuote,
   parseMarketCandles, restoreDayBoundary, restoreSource, sessionIndicator, sessionTail, signedPoints, sourceLabel,
-  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261126a';
+  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261126b';
 import { BINANCE_EXCHANGE_INFO_URL, BINANCE_FAPI_MAX_LIMIT, BINANCE_PRODUCT_GROUPS, BINANCE_PRODUCT_SUBS, BREAKOUT_DAYS, MARKET_KEYS, MARKET_TIMEFRAMES, MAX_BARS, MAX_WATCHLIST, PRODUCT_PAGE, PROXY_CANDLES,
   PROXY_TICKERS, aggregateAnswer, addToWatchlist, breakoutStatus, cnbcChartUrl, cnbcQuoteUrl, closedCorrection, defaultSymbolFor, endTimeBefore,
   filterProducts, filterProductsByCategory, hoverTimeInWhitespace, isBreakoutWatched, klinesUrlFor, linkedBarTime, mergeCandles, miniTickerStreamUrl, minutesOf, nextTheme, pageSizeOf, parseBinanceCategories, parseKlines,
   parseMiniTicker, parseOkxCandles, proxyTickerRows, removeFromWatchlist, moveWatchItem, orderTimeframes,
   resolveTheme, restoreAsideCollapsed, restoreAsideTab, restoreListMarket, restoreSelection, restoreTheme,
   restoreTimeframes, restoreWatchlist, sameWatchItem, shiftLogical, synthesizeBeijingDailyFrom8h, tickerRows,
-  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261126a';
+  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261126b';
 // Candle notes (double-click a bar): the same box, key, 「注」 markers and stored file as the factor finder; the shared
 // module is why a note written on one page shows up on the other.
 import { barLabel, barsFor, createBarNoteBox, createBookPicker, barNoteBody, barNoteKey, barNoteOf, filterNoteRows,
   noteDigest, noteIdentity, noteMarkers, noteRowsFrom, noteSummary, noteTimeText, noteWhere, rememberNote, snapshotOf
-  } from './bar-notes.mjs?v=20261126a';
+  } from './bar-notes.mjs?v=20261126b';
 // The open 备注本 (`storage/labels/<book>.jsonl`): the same notebook as the factor finder, kept in one localStorage key.
-import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261126a';
+import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261126b';
 // The owner's own Deepcoin fills (T-59): 「我的成交」 marks his 开多 / 平多 / 开空 / 平空 on the candles of any crypto
 // source. The instrument mapping, the per-candle buckets, the markers and their line under the chart are pure functions
 // in market-fills.mjs; this page owns the request and the polling.
 import { FILLS_ENDPOINT, FILLS_KEY, FILLS_NOT_CONFIGURED, FILLS_POLL_MS, FILLS_WAIT_ENDPOINT, applyFillsWait,
   bucketFills, configuredOf, fillGroupsText, fillLabelsFit, fillsHave, fillsProgressText, fillsRequest, fillsStatusLine,
   fillsStreamText, fillsWaitBackoff, fillsWaitBody, mergeFillRows, mergeMarkers, parseFills }
-  from './market-fills.mjs?v=20261126a';
+  from './market-fills.mjs?v=20261126b';
 // The 价位 marks (T-62): one small triangle / circle per order at its own average price, drawn as a series primitive so
 // a mark sits on the price instead of under the candle. Each timeframe keeps one of three states (2026-11-17): 无 (clean
 // candles), 箭头 (only the fill arrows) or 点位 (only the price marks; 1h / 4h / 1D start on the arrows).
 import { FILL_PRICES_KEY, FILL_PRICE_MODE_LABELS, FillPricesPrimitive, cycleFillPrices, fillArrowMarkers, fillPriceMarksOn,
-  fillPriceMode, nextFillPriceMode, orderMarks, orderMarksText, readFillPrices } from './fill-prices.mjs?v=20261126a';
+  fillPriceMode, nextFillPriceMode, orderMarks, orderMarksText, readFillPrices } from './fill-prices.mjs?v=20261126b';
 // Current-candle close countdown (T-64): sits on the price axis right below the 「实时」 label.
-import { CountdownPrimitive } from './bar-countdown.mjs?v=20261126a';
+import { CountdownPrimitive } from './bar-countdown.mjs?v=20261126b';
 // Deepcoin swap positions panel (T-70, T-72): live floating PnL in the bottom-left of the sidebar.
 import {
   PNL_MODE_KEY, readPnlMode, formatSignedPrice, POSITIONS_ENDPOINT, POSITIONS_POLL_MS, POSITIONS_STALE_MS, POSITIONS_TICKER_MS, aggregatePositions, createFillRefreshCoalescer, formatPositionsUpdatedText,
@@ -60,14 +60,14 @@ import {
   formatQty, formatSignedPct, formatSignedUsdt, mergeDeepcoinSubscriptionSymbols, positionBase,
   positionsNeedingTickerFallback, summarizePositions, newestPosition, closeNewestConfirmText, closeNewestReason,
   POSITIONS_WAIT_ENDPOINT, isNewerPositions, positionsWaitBackoff, positionsWaitBody, readPositionsWait,
-} from './market-positions.mjs?v=20261126a';
+} from './market-positions.mjs?v=20261126b';
 // Trade signal panel (T-73): right-column card below positions; relays intents via Jesse backend.
 import {
   TRADE_CLOCK_SYNC_MS, TRADE_DEBOUNCE_MS, TRADE_DEFAULT_MAX_QTY, TRADE_DEFAULT_QTY, TRADE_ENDPOINTS,
   TRADE_HEALTH_POLL_MS, TRADE_KEYS, TRADE_LOCK_MS, TRADE_SYMBOL, TRADE_TTL_MS,
   buildIntentBody, calcClockOffset, computeTradeButtonStates, tradeShortcutAction, ratioQty, restoreTradePanel, TRADE_BALANCE_ENDPOINT, TRADE_BALANCE_POLL_MS, TRADE_PANEL_KEY, createDebouncer, describeHealthState, effectiveReceiptState, evaluateTradeGate,
   formatTradeStatusText, parseMaxPositions, positionQtyString, loadPendingSignals, removePendingSignal, savePendingSignal, stepQty, validateTradeQty,
-} from './market-trade.mjs?v=20261126a';
+} from './market-trade.mjs?v=20261126b';
 // 条件单 (C5, phase 1: fixed-price orders, rehearsal only): pure helpers; the server owns every rule and engine.
 import {
   COND_ACTIONS, COND_CANCEL_CONFIRM_MS, COND_DEFAULT_HOURS, COND_ENDPOINTS, COND_LOCKED_NOTE, COND_MAX_HOURS,
@@ -82,7 +82,7 @@ import {
   condQuickShortcut, condQuickPlan, condQuickRoute, condQuickFallbackAction, condQuickPointerPrice, condQuickPlacement, formToPricePreview,
   condPrefillFromOrder, condPrefillFromPosition, pickHoveredCondLine, condLineHoverPlacement,
   CHART_INTERACTION,
-} from './market-cond.mjs?v=20261126a';
+} from './market-cond.mjs?v=20261126b';
 
 // The bottom bar's four action buttons confirm with one click; hovering 指标线 in the compact sheet explains what it needs
 // (the visible hint line is hidden there).
@@ -192,6 +192,12 @@ let dayBoundary = restoreDayBoundary(read(DAY_BOUNDARY_KEY));
 let asideTab = restoreAsideTab(read(MARKET_KEYS.aside));
 let asideCollapsed = restoreAsideCollapsed(read(MARKET_KEYS.asideCollapsed));
 let listMarket = normalizeMarket(source, restoreListMarket(read(MARKET_KEYS.listMarket)) ?? market);
+// The topbar's / product list's source (T-source-keep-chart), kept apart from the chart's own `source`: switching the
+// dropdown browses another venue's products and leaves the instrument on screen alone; only 查看, a product row or a
+// 自选 row (openSelection) moves the chart — and then it realigns `browseSource` with it.
+let browseSource = source;
+/** The market the topbar addresses: the chart's own while both agree with it, the product list's sub-tab otherwise. */
+const browseMarket = () => (browseSource === source ? market : normalizeMarket(browseSource, listMarket));
 let themeMode = restoreTheme(read(MARKET_KEYS.theme));
 const systemDarkQuery = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
   ? window.matchMedia('(prefers-color-scheme: dark)') : null;
@@ -1223,7 +1229,9 @@ async function openSelection(nextSource, nextMarket, input) {
   closeMobileDrawers();
   // The highlighted note of a 备注 row belonged to the instrument that was on screen.
   chosenNote = null;
-  if (same) { paintSource(); await render(); return true; }
+  // The topbar controls and the product list follow the instrument that was just opened, so the next 查看 / ☆ acts on it.
+  browseSource = nextSource;
+  if (same) { paintSource(); paintAside(); await render(); return true; }
   source = nextSource; market = wantedMarket; symbol = next;
   // The fills belonged to the instrument that was on screen; render() asks for this one's. The push's counter goes back
   // to 0 as well, so the next instrument gets the layer's retained fills too (its own REST store dedups them), and the
@@ -1231,7 +1239,7 @@ async function openSelection(nextSource, nextMarket, input) {
   fillRows = []; fillsBegin = null; fillsSeq = 0;
   stopFillsWait();
   // The product list's sub-tab stays on the market it showed, unless this source has no such market.
-  listMarket = normalizeMarket(source, listMarket);
+  listMarket = normalizeMarket(browseSource, listMarket);
   saveSelection();
   livePrice = null;
   paintSource(); paintAside(); paintWatchlist(); paintLastPrice();
@@ -1243,13 +1251,24 @@ async function openSelection(nextSource, nextMarket, input) {
   return true;
 }
 
-/** The dropdown: same source, or that source's first kept instrument / default, in the market it already shows. */
-async function switchSource(next) {
-  if (!MARKET_SOURCES.some(entry => entry.id === next) || next === source) { paintSource(); return; }
-  const nextMarket = normalizeMarket(next, market);
-  const kept = watchlist.find(item => item.source === next && (item.market ?? null) === nextMarket);
-  const nextSymbol = kept?.symbol ?? defaultSymbolFor(next, nextMarket);
-  await openSelection(next, nextMarket, nextSymbol);
+/**
+ * The dropdown (T-source-keep-chart): browse another venue's products without moving the chart on screen. Only the
+ * topbar controls and the right column follow; the chart's `source` / `market` / `symbol`, its candles, live price,
+ * fills and conditional orders stay exactly as they were until 查看 or a product / 自选 row opens something.
+ */
+function switchSource(next) {
+  if (!MARKET_SOURCES.some(entry => entry.id === next) || next === browseSource) { paintSource(); return; }
+  browseSource = next;
+  listMarket = normalizeMarket(browseSource, listMarket);
+  productRows = [];
+  productError = '';
+  productShown = PRODUCT_PAGE;
+  productCategory = 'all';
+  productSubcategory = 'all';
+  paintSource();
+  paintAside();
+  syncTickerPolling();
+  if (asideTab === 'products') loadProducts();
 }
 
 function paintSource() {
@@ -1258,29 +1277,31 @@ function paintSource() {
     const option = document.createElement('option'); option.value = entry.id; option.textContent = entry.label;
     return option;
   }));
-  select.value = source;
+  select.value = browseSource;
   select.onchange = () => switchSource(select.value);
   paintSymbolBox();
 }
 
-// The symbol control follows the source: a text box for an exchange (with that venue's own spelling), the six
-// whitelisted codes for the yields (the upstream has nothing else, so typing is pointless there).
+// The symbol control follows the browsing source: a text box for an exchange (with that venue's own spelling), the six
+// whitelisted codes for the yields (the upstream has nothing else, so typing is pointless there). While the dropdown
+// browses a venue the chart is not on, the box starts empty (yields: US10Y) so the next 查看 addresses that venue.
 function paintSymbolBox() {
   const select = $('m-yield'), input = $('m-symbol');
-  const yields = source === YIELD_SOURCE;
+  const yields = browseSource === YIELD_SOURCE;
+  const onChart = browseSource === source;
   input.hidden = yields;
   $('m-yield-label').hidden = !yields;
   if (!yields) {
-    input.value = symbol;
-    input.placeholder = source === BINANCE_SOURCE ? 'btc / BTCUSDT / BTC-USDT' : 'btc / BTC-USDT / BTC-USDT-SWAP';
+    input.value = onChart ? symbol : '';
+    input.placeholder = browseSource === BINANCE_SOURCE ? 'btc / BTCUSDT / BTC-USDT' : 'btc / BTC-USDT / BTC-USDT-SWAP';
     return;
   }
   select.replaceChildren(...YIELD_INSTRUMENTS.map(({ symbol: code, name }) => {
     const option = document.createElement('option'); option.value = code; option.textContent = `${code}（${name}）`;
     return option;
   }));
-  select.value = normalizeYieldSymbol(symbol) || DEFAULT_YIELD_SYMBOL;
-  select.onchange = () => openSelection(source, market, select.value);
+  select.value = onChart ? (normalizeYieldSymbol(symbol) || DEFAULT_YIELD_SYMBOL) : DEFAULT_YIELD_SYMBOL;
+  select.onchange = () => openSelection(browseSource, null, select.value);
 }
 
 // ---- Left column: 「自选 | <数据源>」 ----------------------------------------
@@ -1291,7 +1312,7 @@ function paintAside() {
   for (const button of document.querySelectorAll('.aside-tab')) {
     const tab = button.dataset.tab;
     button.setAttribute('aria-pressed', String(tab === asideTab));
-    if (tab === 'products') button.textContent = sourceLabel(source);
+    if (tab === 'products') button.textContent = sourceLabel(browseSource);
   }
   $('watchlist').hidden = asideTab !== 'watch';
   $('products').hidden = asideTab !== 'products';
@@ -1514,9 +1535,15 @@ function paintQuotes() {
 
 const inWatchlist = item => watchlist.some(existing => sameWatchItem(existing, item));
 
-/** 「加入自选」 of the toolbar: the chart's instrument. */
-function addWatch() {
-  const item = watchItem({ source, market, symbol });
+/**
+ * 「加入自选」 of the toolbar: the instrument the topbar addresses — the browsing venue while the chart is elsewhere
+ * (T-source-keep-chart), so switching to Binance and typing `sol` adds Binance's SOL.
+ */
+function addWatch(nextSource, nextMarket, input) {
+  const wanted = normalizeMarket(nextSource, nextMarket);
+  const name = symbolOf(nextSource, wanted, input);
+  if (!name) return;
+  const item = watchItem({ source: nextSource, market: wanted, symbol: name });
   if (item) addWatchItem(item);
 }
 
@@ -1588,9 +1615,12 @@ function addWatchItem(item) {
 }
 
 // ---- Product list ----------------------------------------------------------
-/** The rows the second tab lists: the venue's tickers, or the six yields when the source is the treasury. */
+// Every function below reads `browseSource` (T-source-keep-chart): the list is the browsing venue's, even while the
+// chart on screen belongs to another one. The watchlist, the candles, the fills and the conditional orders stay on the
+// chart's own `source`.
+/** The rows the second tab lists: the browsing venue's tickers, or the six yields when it is the treasury. */
 function productList() {
-  if (source === YIELD_SOURCE) {
+  if (browseSource === YIELD_SOURCE) {
     return YIELD_INSTRUMENTS.map(({ symbol: code, name }) => {
       const quote = quotes.get(watchKey({ source: YIELD_SOURCE, market: null, symbol: code }));
       return { symbol: code, name, last: quote?.price, change: quote?.change };
@@ -1602,7 +1632,7 @@ function productList() {
 function paintProducts() {
   // 合约 / 现货 is a sub-tab of the list, and the yields have none.
   const subTabs = $('product-markets');
-  const markets = marketsOf(source);
+  const markets = marketsOf(browseSource);
   subTabs.hidden = markets.length === 0;
   subTabs.replaceChildren(...MARKETS.filter(entry => markets.includes(entry.id)).map(entry => {
     const button = document.createElement('button');
@@ -1621,11 +1651,11 @@ function paintProducts() {
   }));
   const search = $('product-search');
   if (search.value !== productQuery) search.value = productQuery;
-  search.placeholder = isYieldSource(source) ? '搜索，如 10y' : '搜索，如 sol';
+  search.placeholder = isYieldSource(browseSource) ? '搜索，如 10y' : '搜索，如 sol';
 
   // Only Binance's contract list carries the venue's own labels; on spot and on the other venues both pill rows are
   // hidden and the picks fall back to 「全部」, so a leftover family filter cannot empty a list it does not describe.
-  const categoriesOn = source === BINANCE_SOURCE && listMarket === 'swap';
+  const categoriesOn = browseSource === BINANCE_SOURCE && listMarket === 'swap';
   if (!categoriesOn) { productCategory = 'all'; productSubcategory = 'all'; }
   paintProductCategories(categoriesOn);
 
@@ -1641,7 +1671,7 @@ function paintProducts() {
   count.textContent = rows.length
     ? `${rows.length.toLocaleString()} 个 USDT 产品`
       + (productError ? ' · 报价刷新失败，稍后重试' : '')
-    : (productError ? '报价刷新失败，稍后重试' : (isYieldSource(source) ? '' : '正在读取产品列表…'));
+    : (productError ? '报价刷新失败，稍后重试' : (isYieldSource(browseSource) ? '' : '正在读取产品列表…'));
 }
 
 /** One pill of the category / sub-category rows. */
@@ -1687,7 +1717,7 @@ function paintProductCategories(shown) {
  * the list then stays on 「全部」 instead of blocking the products behind a request the page cannot make.
  */
 async function ensureBinanceCategories() {
-  if (source !== BINANCE_SOURCE || listMarket !== 'swap') return;
+  if (browseSource !== BINANCE_SOURCE || listMarket !== 'swap') return;
   if (binanceCategories || binanceCategoriesLoading) return;
   binanceCategoriesLoading = true;
   try {
@@ -1703,25 +1733,25 @@ async function ensureBinanceCategories() {
 }
 
 function productRow(row) {
-  const item = watchItem({ source, market: isYieldSource(source) ? null : listMarket, symbol: row.symbol });
+  const item = watchItem({ source: browseSource, market: isYieldSource(browseSource) ? null : listMarket, symbol: row.symbol });
   const element = document.createElement('div');
   element.className = 'watch-row product-row';
   const button = document.createElement('button');
   button.type = 'button'; button.className = 'watch-main';
   button.setAttribute('aria-label', `看 ${row.symbol} 的行情`);
   const name = document.createElement('strong');
-  name.textContent = row.name ?? instrumentName(source, row.symbol);
+  name.textContent = row.name ?? instrumentName(browseSource, row.symbol);
   const quote = document.createElement('span');
   quote.className = 'watch-quote';
   const price = document.createElement('span'); price.className = 'watch-last';
   const change = document.createElement('span'); change.className = 'watch-change';
-  const yields = isYieldSource(source);
+  const yields = isYieldSource(browseSource);
   price.textContent = Number.isFinite(row.last) ? (yields ? fmtYield(row.last) : fmtPrice(row.last)) : '—';
   change.textContent = Number.isFinite(row.change) ? (yields ? signedPoints(row.change) : signedPercent(row.change)) : '';
   change.className = `watch-change${row.change > 0 ? ' up' : row.change < 0 ? ' down' : ''}`;
   quote.append(price, change);
   button.append(name, quote);
-  button.onclick = () => openSelection(source, isYieldSource(source) ? null : listMarket, row.symbol);
+  button.onclick = () => openSelection(browseSource, isYieldSource(browseSource) ? null : listMarket, row.symbol);
   const star = document.createElement('button');
   const starred = !!item && inWatchlist(item);
   star.type = 'button';
@@ -1734,11 +1764,11 @@ function productRow(row) {
   return element;
 }
 
-/** The rows the product list needs to be able to draw: which venue, which market. */
+/** The rows the product list needs to be able to draw: which (browsing) venue, which market. */
 const productRequest = () => ({
-  source,
-  market: isYieldSource(source) ? null : listMarket,
-  key: `${source}|${isYieldSource(source) ? '' : listMarket}`,
+  source: browseSource,
+  market: isYieldSource(browseSource) ? null : listMarket,
+  key: `${browseSource}|${isYieldSource(browseSource) ? '' : listMarket}`,
 });
 
 async function loadProducts() {
@@ -2129,7 +2159,7 @@ async function pollDeepcoin() {
 // The product list and the Deepcoin watchlist quotes share one 10-second ticker read: every 10 seconds while the
 // list is open (the venue's REST list, not a socket per product), and for the Deepcoin rows of the watchlist.
 function syncTickerPolling() {
-  const wanted = (asideTab === 'products' && source !== YIELD_SOURCE) || deepcoinRestRows().length > 0;
+  const wanted = (asideTab === 'products' && browseSource !== YIELD_SOURCE) || deepcoinRestRows().length > 0;
   if (wanted && !tickerTimer) tickerTimer = setInterval(pollTickers, TICKER_POLL_MS);
   if (!wanted && tickerTimer) { clearInterval(tickerTimer); tickerTimer = null; }
 }
@@ -2142,7 +2172,7 @@ async function pollTickers() {
   if (document.hidden || tickerBusy) return;
   tickerBusy = true;
   try {
-    if (asideTab === 'products' && source !== YIELD_SOURCE) await loadProducts();
+    if (asideTab === 'products' && browseSource !== YIELD_SOURCE) await loadProducts();
     await refreshDeepcoinQuotes();
   } catch { /* the next tick tries again; the list keeps what it has */ }
   finally { tickerBusy = false; paintProducts(); }
@@ -2151,7 +2181,7 @@ async function pollTickers() {
 /** Deepcoin quotes of the rows that have no socket: one ticker read per market present in the watchlist. */
 async function refreshDeepcoinQuotes() {
   const markets = new Set(deepcoinRestRows().map(item => item.market ?? 'swap'));
-  if (asideTab === 'products' && source === DEEPCOIN_SOURCE && listMarket) markets.add(listMarket);
+  if (asideTab === 'products' && browseSource === DEEPCOIN_SOURCE && listMarket) markets.add(listMarket);
   for (const venueMarket of markets) {
     let rows;
     try { rows = await fetchProducts(DEEPCOIN_SOURCE, venueMarket); } catch { continue; }
@@ -2162,9 +2192,9 @@ async function refreshDeepcoinQuotes() {
       if (!row) continue;
       quotes.set(watchKey(item), { symbol: item.symbol, price: row.last, change: row.change });
     }
-    if (venueMarket === listMarket && source === DEEPCOIN_SOURCE && asideTab === 'products') {
+    if (venueMarket === listMarket && browseSource === DEEPCOIN_SOURCE && asideTab === 'products') {
       productRows = rows;
-      productVenue = `${source}|${listMarket}`;
+      productVenue = `${browseSource}|${listMarket}`;
     }
   }
   paintQuotes();
@@ -5458,19 +5488,21 @@ function start() {
   });
   $('m-form').onsubmit = event => {
     event.preventDefault();
-    openSelection(source, market, source === YIELD_SOURCE ? $('m-yield').value : $('m-symbol').value);
+    openSelection(browseSource, browseMarket(), browseSource === YIELD_SOURCE ? $('m-yield').value : $('m-symbol').value);
   };
   $('m-add').onclick = () => {
-    if (isYieldSource(source) && !normalizeYieldSymbol(symbol)) {
+    const nextSource = browseSource, nextMarket = browseMarket();
+    const input = nextSource === YIELD_SOURCE ? $('m-yield').value : $('m-symbol').value;
+    if (isYieldSource(nextSource) && !normalizeYieldSymbol(input)) {
       status('请先选一个美债品种。', true);
       return;
     }
-    if (!isYieldSource(source) && !symbolOf(source, market, symbol)) {
+    if (!isYieldSource(nextSource) && !symbolOf(nextSource, nextMarket, input)) {
       status('请输入币种，例如 btc、BTC-USDT、BTC-USDT-SWAP。', true);
       return;
     }
     status('');
-    addWatch();
+    addWatch(nextSource, nextMarket, input);
   };
   document.addEventListener('visibilitychange', onVisibility);
   window.addEventListener('pagehide', stopSignalFeedback);

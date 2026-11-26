@@ -200,7 +200,7 @@ test('review.css draws the compact pills and hides the two rows when they are of
 test('market.mjs reads the labels once and filters the Binance contract list by them', () => {
   const js = read('market.mjs');
   // The pure helpers come from the tested module instead of being re-implemented in the page.
-  assert.match(js, /from '\.\/market-data\.mjs\?v=20261126a'/);
+  assert.match(js, /from '\.\/market-data\.mjs\?v=20261126b'/);
   for (const name of ['BINANCE_EXCHANGE_INFO_URL', 'BINANCE_PRODUCT_GROUPS', 'BINANCE_PRODUCT_SUBS',
     'parseBinanceCategories', 'filterProductsByCategory']) {
     assert.ok(js.includes(name), `${name} is imported`);
@@ -209,14 +209,14 @@ test('market.mjs reads the labels once and filters the Binance contract list by 
   assert.match(js, /let binanceCategories = null, binanceCategoriesLoading = false;/);
   assert.match(js, /let productCategory = 'all', productSubcategory = 'all';/);
   // The request is public and read once; a failure leaves the map null so the list stays on 「全部」.
-  assert.match(js, /async function ensureBinanceCategories\(\) \{[\s\S]*?if \(source !== BINANCE_SOURCE \|\| listMarket !== 'swap'\) return;[\s\S]*?if \(binanceCategories \|\| binanceCategoriesLoading\) return;/);
+  assert.match(js, /async function ensureBinanceCategories\(\) \{[\s\S]*?if \(browseSource !== BINANCE_SOURCE \|\| listMarket !== 'swap'\) return;[\s\S]*?if \(binanceCategories \|\| binanceCategoriesLoading\) return;/);
   const ensure = /async function ensureBinanceCategories\(\) \{([\s\S]*?)\n\}/.exec(js)?.[1] ?? '';
   assert.ok(ensure.includes('fetchPublic(BINANCE_EXCHANGE_INFO_URL)'), 'the request goes through fetchPublic');
   assert.ok(ensure.includes('binanceCategories = parseBinanceCategories(await response.json())'));
   assert.ok(ensure.includes('paintProducts()'), 'the list repaints once the labels land');
   // The filter chain: categories first, then the search box; the count is the filtered length.
   const paint = /function paintProducts\(\) \{([\s\S]*?)\n\}/.exec(js)?.[1] ?? '';
-  assert.ok(paint.includes("const categoriesOn = source === BINANCE_SOURCE && listMarket === 'swap';"));
+  assert.ok(paint.includes("const categoriesOn = browseSource === BINANCE_SOURCE && listMarket === 'swap';"));
   assert.ok(paint.includes('paintProductCategories(categoriesOn)'));
   assert.ok(paint.includes("filterProducts(filterProductsByCategory(productList(), binanceCategories, productCategory, productSubcategory), productQuery)"));
   assert.ok(paint.includes('${rows.length.toLocaleString()} 个 USDT 产品'));
