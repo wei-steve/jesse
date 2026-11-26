@@ -148,3 +148,36 @@ test('全平 sits a little further from 做多/做空', () => {
   assert.match(closeAll, /margin-top:4px/);
   assert.match(closeAll, /grid-column:1 \/ -1/, 'it still spans the whole action grid');
 });
+
+test('a 235px 持仓 card stacks info above its buttons instead of squeezing both onto one line', () => {
+  // T-pos-item-layout: info + 平仓 + 条件平 on one line overlapped (BTC 空 over +28.91) and cut 开仓均价 to "0.1 ...".
+  const item = rules('.pos-item').join(' ');
+  assert.match(item, /flex-direction:column/, 'the card is two stacked rows, not one flex line');
+  assert.match(item, /gap:4px/);
+  const row = rules('.pos-item .pos-row').join(' ');
+  assert.match(row, /width:100%/, 'the info row takes the whole card width');
+  assert.match(row, /min-width:0/);
+  // The action bar under the row: both buttons share it evenly.
+  const actions = rules('.pos-actions').join(' ');
+  assert.match(actions, /display:flex/);
+  assert.match(actions, /gap:5px/);
+  assert.match(flat, /\.pos-close,\.pos-cond-close\{[^}]*flex:1 1 0/,
+    '平仓 and 条件平 split the action bar evenly');
+  // No overlap left anywhere: the title and the pnl column never reflow onto each other.
+  assert.match(rules('.pos-title').join(' '), /white-space:nowrap/);
+  assert.match(rules('.pos-title').join(' '), /overflow:hidden/);
+  assert.match(rules('.pos-right').join(' '), /flex:none/);
+  assert.match(rules('.pos-right').join(' '), /white-space:nowrap/);
+  // Phones keep a comfortable touch height for both buttons.
+  assert.match(mediaBody('@media(max-width:700px)'), /\.pos-close,\.pos-cond-close\{min-height:36px;font-size:13px\}/);
+  // The colour identity of each button is unchanged.
+  assert.match(rules('.pos-close').join(' '), /color:var\(--down\)/);
+  assert.match(rules('.pos-cond-close').join(' '), /color:var\(--accent\)/);
+  // 平仓 (and 条件平 when the row has one) is appended to the .pos-actions bar, which is what makes the two rows real.
+  const js = readFileSync(new URL('../jesse/static/review/market.mjs', import.meta.url), 'utf8');
+  assert.match(js, /actions\.className = 'pos-actions'/);
+  assert.match(js, /actions\.append\(closeBtn\);\s*\n\s*item\.append\(btn, actions\)/,
+    '平仓 lives in the action bar, not next to the info row');
+  assert.match(js, /actions\.append\(condBtn\)/);
+  assert.doesNotMatch(js, /item\.append\(btn, closeBtn\)/, 'the old single-line layout is gone');
+});

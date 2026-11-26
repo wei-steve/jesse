@@ -271,12 +271,12 @@ main[hidden]{display:none}
 .pos-row{display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;text-align:left;border:1px solid transparent;border-radius:7px;background:var(--bg-subtle);padding:5px 7px;font-variant-numeric:tabular-nums}
 .pos-row:hover{background:var(--bg-hover);border-color:var(--border-hover)}
 .pos-left{display:flex;flex-direction:column;gap:1px;min-width:0}
-.pos-title{display:flex;align-items:center;gap:4px;font-size:12px;font-weight:600;color:var(--text)}
+.pos-title{display:flex;align-items:center;gap:4px;font-size:12px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden}
 .pos-side{font-size:10px;font-weight:600;padding:0 4px;border-radius:4px;line-height:1.4}
 .pos-side.long{color:var(--up);background:var(--bg-pos-long)}
 .pos-side.short{color:var(--down);background:var(--bg-pos-short)}
 .pos-sub{font-size:10px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pos-right{display:flex;flex-direction:column;align-items:flex-end;gap:1px;flex:none;text-align:right}
+.pos-right{display:flex;flex-direction:column;align-items:flex-end;gap:1px;flex:none;text-align:right;white-space:nowrap}
 .pos-pnl{font-size:12px;font-weight:600;color:var(--text)}
 .pos-pct{font-size:10px;color:var(--text-muted)}
 .pos-pnl.up,.pos-pct.up,.positions-total.up{color:var(--up)}
@@ -510,16 +510,21 @@ main[hidden]{display:none}
 }
 .pnl-mode{padding:1px 8px;font-size:11px;border-radius:10px;margin-right:auto;margin-left:6px}
 @media(max-width:700px){.pnl-mode{padding:5px 12px;font-size:13px}}
-.pos-item{display:flex;align-items:stretch;gap:6px}
-.pos-item .pos-row{flex:1 1 auto;min-width:0;width:auto}
-.pos-close{flex:none;padding:0 12px;font-size:12px;font-weight:700;color:var(--down);border-color:var(--down);background:transparent}
+/* T-pos-item-layout: a 235 px card cannot hold info + two buttons on one line (BTC 空 overlapped +28.91 and 开仓均价
+   was cut to "0.1 ..."), so the card is two stacked rows: the info row gets the full card width, the action bar below
+   splits the two buttons evenly. */
+.pos-item{display:flex;flex-direction:column;gap:4px;padding:5px 6px;border:1px solid var(--border-inner);border-radius:8px;background:var(--bg-subtle)}
+.pos-item .pos-row{width:100%;min-width:0;padding:1px 2px;border:0;border-radius:5px;background:transparent}
+.pos-item .pos-row:hover{background:var(--bg-hover)}
+.pos-actions{display:flex;gap:5px}
+.pos-close,.pos-cond-close{flex:1 1 0;min-width:0;padding:3px 6px;font-size:11px;line-height:1.35;font-weight:700;border-radius:6px;background:transparent}
+.pos-close{color:var(--down);border-color:var(--down)}
 .pos-close:not(:disabled):hover{background:var(--bg-pos-short)}
-@media(max-width:700px){.pos-close{min-width:64px;font-size:14px}}
-/* 条件平 sits beside 平仓 (T-h4b): same compact height, quieter accent colour so the two are not confused, and a smaller
-   min-width on the phone so row + 平仓 + 条件平 still fit a 375 px screen without pushing the row's text out. */
-.pos-cond-close{flex:none;padding:0 10px;font-size:12px;font-weight:700;color:var(--accent);border-color:var(--accent);background:transparent}
+@media(max-width:700px){.pos-close,.pos-cond-close{min-height:36px;font-size:13px}}
+/* 条件平 sits beside 平仓 (T-h4b) in the .pos-actions bar: same compact height and quieter accent colour so the two are
+   not confused. The shared sizing rule lives with .pos-close above. */
+.pos-cond-close{color:var(--accent);border-color:var(--accent)}
 .pos-cond-close:not(:disabled):hover{background:var(--bg-hover)}
-@media(max-width:700px){.pos-cond-close{min-width:56px;padding:0 8px;font-size:13px}}
 .close-newest{width:100%;min-height:36px;font-size:12px;font-weight:700;color:var(--down);border-color:var(--down);background:transparent}
 .close-newest:not(:disabled):hover{background:var(--bg-pos-short)}
 .close-newest-note{font-size:11px;color:var(--text-secondary);padding:0 2px}
