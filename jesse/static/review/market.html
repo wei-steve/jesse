@@ -19,7 +19,7 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="./review.css?v=20261124u">
+  <link rel="stylesheet" href="./review.css?v=20261124v">
 </head>
 <body class="market">
   <!-- One narrow sticky bar: brand + clock, every control, the 指标 / 说明 switches and the two page links in one row. It never
@@ -163,9 +163,12 @@
       <div id="trade-body" class="trade-body" data-panel="standard">
         <div class="trade-meta-row">
           <span class="trade-symbol">BTCUSDT 永续</span>
-          <span class="trade-panel-switch" role="group" aria-label="数量面板">
-            <button type="button" id="trade-panel-standard" class="trade-panel-tab" data-panel="standard">标准</button>
-            <button type="button" id="trade-panel-ratio" class="trade-panel-tab" data-panel="ratio">按资金</button>
+          <span class="trade-meta-right">
+            <span id="trade-balance-line" class="trade-balance-tip ratio-only" tabindex="0" role="note" aria-label="总资金说明">i</span>
+            <span class="trade-panel-switch" role="group" aria-label="数量面板">
+              <button type="button" id="trade-panel-standard" class="trade-panel-tab" data-panel="standard">标准</button>
+              <button type="button" id="trade-panel-ratio" class="trade-panel-tab" data-panel="ratio">按资金</button>
+            </span>
           </span>
         </div>
         <div class="trade-qty-row">
@@ -181,7 +184,6 @@
           <button type="button" id="trade-half" class="trade-ratio-btn" aria-label="半量" title="快捷键 Shift+D">半量</button>
           <button type="button" id="trade-full" class="trade-ratio-btn" aria-label="全量" title="快捷键 Shift+F">全量</button>
         </div>
-        <div id="trade-balance-line" class="trade-balance-line ratio-only"></div>
         <div class="trade-limit-row">
           <label class="trade-limit-label">单笔上限 (BTC) <input id="trade-max-qty" class="trade-limit-input" type="text" inputmode="decimal" value="0.3" aria-label="单笔上限 (BTC)" autocomplete="off" spellcheck="false"></label>
           <label class="trade-limit-label">同币种最多持仓数 <input id="trade-max-pos" class="trade-limit-input" type="text" inputmode="numeric" value="" placeholder="不限" aria-label="同币种最多持仓数（留空不限）" autocomplete="off" spellcheck="false"></label>
@@ -340,7 +342,7 @@
   <script type="module">
     // REVIEW_VERSION: change it (and every "?v=" in the .mjs imports and the stylesheet link) whenever
     // any file in this folder changes. tests/review-version.test.mjs checks that they all match.
-    const REVIEW_VERSION = '20261124u';
+    const REVIEW_VERSION = '20261124v';
     // 本页自带登录：没有登录凭证时，页头出现密码框，填一次（和 Jesse 登录是同一个密码、同一个凭证），不必去 Jesse 主页登录。
     // 凭证和主页共用 localStorage 的 `main` 键，所以这里登录后主页也是已登录。
     const hasToken = () => { try { return !!JSON.parse(localStorage.getItem('main') ?? '{}').authToken; } catch { return false; } };

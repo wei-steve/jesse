@@ -339,6 +339,7 @@ main[hidden]{display:none}
 .trade-unconfigured{font-size:11px;color:var(--text-meta);padding:2px 0}
 .trade-body{display:flex;flex-direction:column;gap:7px}
 .trade-meta-row{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11px}
+.trade-meta-right{display:inline-flex;align-items:center;gap:6px}
 .trade-symbol{font-weight:600;color:var(--text)}
 .trade-live-toggle{display:flex;align-items:center;gap:4px;cursor:pointer;color:var(--text-secondary);font-weight:600;user-select:none}
 .trade-qty-row{display:flex;align-items:stretch;gap:4px}
@@ -350,10 +351,10 @@ main[hidden]{display:none}
 .trade-panel-switch{display:inline-flex;border:1px solid var(--border-control);border-radius:7px;overflow:hidden}
 .trade-panel-tab{border:0;border-radius:0;padding:2px 8px;font-size:11px;background:var(--bg-subtle);color:var(--text-muted)}
 .trade-panel-tab.active{background:var(--accent,#2962ff);color:#fff}
-/* min-height = two lines: the 按资金 balance line renders 0-2 lines and sits right above 做多/做空/全平, so reserving it
-   keeps the buttons from jumping (see the fixed 自选 height comment above). Collapsed phones hide this row entirely. */
-.trade-balance-line{font-size:11px;line-height:1.4;color:var(--text-muted);word-break:break-word;min-height:31px}
-.trade-balance-line.bad{color:var(--warn)}
+/* The 按资金 balance note lives in this icon's tooltip (title), so the panel keeps its height. Desktop/phone both show
+   a fixed 16 px circle; the standard panel hides it through the higher-specificity .ratio-only rule above. */
+.trade-balance-tip{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;border:1px solid var(--border-control);font-size:11px;font-weight:700;line-height:1;color:var(--text-muted);cursor:help;flex:none}
+.trade-balance-tip.bad{color:var(--warn);border-color:var(--warn)}
 .trade-qty-input{flex:1.4 1 0;text-align:center;font-weight:600}
 .trade-qty-input.invalid,.trade-limit-input.invalid{border-color:var(--error);background:var(--bg-error);color:var(--error)}
 .trade-limit-row{display:flex;flex-direction:column;align-items:stretch;gap:6px}
@@ -393,7 +394,7 @@ main[hidden]{display:none}
   .market .trade-panel[hidden]{display:none}
   .market main{padding-bottom:calc(var(--trade-bar-h,0px) + 12px)}
   .trade-expand{display:inline-block;padding:2px 7px;font-size:11px;margin-left:auto}
-  .trade-panel:not(.expanded) .trade-meta-row,.trade-panel:not(.expanded) .trade-balance-line,.trade-panel:not(.expanded) .trade-limit-row,.trade-panel:not(.expanded) .trade-checks{display:none}
+  .trade-panel:not(.expanded) .trade-meta-row,.trade-panel:not(.expanded) .trade-limit-row,.trade-panel:not(.expanded) .trade-checks{display:none}
 }
 @media(max-width:700px){
   .trade-step-btn{min-height:44px;font-size:12px}

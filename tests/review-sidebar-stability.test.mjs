@@ -45,9 +45,24 @@ test('a venue tag or badge cannot change a watchlist row height', () => {
   assert.match(rules('.watch-sub').join(' '), /min-height:15px/);
 });
 
-test('the balance row above the trade buttons keeps a constant height', () => {
-  // 按资金 renders 0-2 lines; reserving two lines keeps 做多/做空/全平 from shifting when it fills in.
-  assert.match(rules('.trade-balance-line').join(' '), /min-height:31px/);
+test('the balance note is a fixed 16 px icon, not a multi-line block', () => {
+  // T-trade-balance-tip: the 3-line 总资金 note moved into the icon's tooltip, so the panel reserves no height for it.
+  const tip = rules('.trade-balance-tip').join(' ');
+  assert.match(tip, /width:16px/);
+  assert.match(tip, /height:16px/);
+  assert.match(tip, /border-radius:50%/);
+  assert.match(tip, /cursor:help/);
+  assert.match(rules('.trade-balance-tip.bad').join(' '), /color:var\(--warn\)/);
+  assert.match(rules('.trade-meta-right').join(' '), /display:inline-flex/);
+  assert.equal(rules('.trade-balance-line').length, 0, 'the old multi-line rule is gone');
+  // 标准 mode hides the icon: the .trade-body[data-panel="standard"] .ratio-only rule outranks .trade-balance-tip.
+  assert.match(flat, /\.trade-body\[data-panel="standard"\] \.ratio-only[^{}]*\{display:none\}/);
+  // The panel itself carries no standalone balance block any more — the icon sits in the meta row.
+  const html = readFileSync(new URL('../jesse/static/review/market.html', import.meta.url), 'utf8');
+  assert.doesNotMatch(html, /class="trade-balance-line/);
+  const metaRow = /<div class="trade-meta-row">([\s\S]*?)<\/div>/.exec(html)?.[1] ?? '';
+  assert.match(metaRow, /id="trade-balance-line" class="trade-balance-tip ratio-only"/);
+  assert.equal(html.match(/id="trade-balance-line"/g)?.length, 1, 'exactly one balance element on the page');
 });
 
 test('全平 sits a little further from 做多/做空', () => {
