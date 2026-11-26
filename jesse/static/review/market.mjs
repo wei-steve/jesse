@@ -7,52 +7,52 @@
 // yields have no push at all: CNBC's one-minute series and its quote are polled every 15 seconds.
 // The chart behaviour (range linking, price zoom, snapshots) and the overlays (the review page's display settings)
 // are reused from the review/finder modules instead of being reimplemented.
-import { t as createChart } from './lightweight-charts.mjs?v=20261124z';
-import { linkTimeRanges } from './data.mjs?v=20261124z';
-import { enablePriceZoom } from './pricezoom.mjs?v=20261124z';
-import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261124z';
-import { calculateIndicator, formingTail } from './indicators.mjs?v=20261124z';
-import { mountIndicatorEditor } from './controls.mjs?v=20261124z';
-import { legendItems } from './market-legend.mjs?v=20261124z';
+import { t as createChart } from './lightweight-charts.mjs?v=20261126a';
+import { linkTimeRanges } from './data.mjs?v=20261126a';
+import { enablePriceZoom } from './pricezoom.mjs?v=20261126a';
+import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261126a';
+import { calculateIndicator, formingTail } from './indicators.mjs?v=20261126a';
+import { mountIndicatorEditor } from './controls.mjs?v=20261126a';
+import { legendItems } from './market-legend.mjs?v=20261126a';
 import { klineStreamUrl, streamUrl, openTicker, openKlines, openMessages, okxCandleChannels, openOkxKlines,
-  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261124z';
+  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261126a';
 import { addSnapshotButton, addMaximizeButton, captureCard, captureCurrentTab, captureGrid, openAnnotator,
-  PageCaptureUnsupported, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261124z';
-import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261124z';
+  PageCaptureUnsupported, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261126a';
+import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261126a';
 import { BINANCE_SOURCE, DAY_BOUNDARY_KEY, DAY_BOUNDARY_UTC8, DEEPCOIN_SOURCE, MARKETS, MARKET_SOURCES, OKX_SOURCE,
   YIELD_SOURCE, YIELD_INSTRUMENTS, DEFAULT_YIELD_SYMBOL, YIELD_POLL_RANGE, aggregateCandles, barOpen, candleRequest,
   cnbcSymbolOf, dayOffsetSeconds, exchangeOf, instrumentName, isYieldSource, marketLabel, marketsOf, mergeYieldBars,
   mergeYieldDailyClose, normalizeDayBoundary, normalizeMarket, normalizeYieldSymbol, parseCnbcBars, parseCnbcQuote,
   parseMarketCandles, restoreDayBoundary, restoreSource, sessionIndicator, sessionTail, signedPoints, sourceLabel,
-  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261124z';
-import { BINANCE_FAPI_MAX_LIMIT, BREAKOUT_DAYS, MARKET_KEYS, MARKET_TIMEFRAMES, MAX_BARS, MAX_WATCHLIST, PRODUCT_PAGE, PROXY_CANDLES,
+  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261126a';
+import { BINANCE_EXCHANGE_INFO_URL, BINANCE_FAPI_MAX_LIMIT, BINANCE_PRODUCT_GROUPS, BINANCE_PRODUCT_SUBS, BREAKOUT_DAYS, MARKET_KEYS, MARKET_TIMEFRAMES, MAX_BARS, MAX_WATCHLIST, PRODUCT_PAGE, PROXY_CANDLES,
   PROXY_TICKERS, aggregateAnswer, addToWatchlist, breakoutStatus, cnbcChartUrl, cnbcQuoteUrl, closedCorrection, defaultSymbolFor, endTimeBefore,
-  filterProducts, hoverTimeInWhitespace, isBreakoutWatched, klinesUrlFor, linkedBarTime, mergeCandles, miniTickerStreamUrl, minutesOf, nextTheme, pageSizeOf, parseKlines,
+  filterProducts, filterProductsByCategory, hoverTimeInWhitespace, isBreakoutWatched, klinesUrlFor, linkedBarTime, mergeCandles, miniTickerStreamUrl, minutesOf, nextTheme, pageSizeOf, parseBinanceCategories, parseKlines,
   parseMiniTicker, parseOkxCandles, proxyTickerRows, removeFromWatchlist, moveWatchItem, orderTimeframes,
   resolveTheme, restoreAsideCollapsed, restoreAsideTab, restoreListMarket, restoreSelection, restoreTheme,
   restoreTimeframes, restoreWatchlist, sameWatchItem, shiftLogical, synthesizeBeijingDailyFrom8h, tickerRows,
-  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261124z';
+  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261126a';
 // Candle notes (double-click a bar): the same box, key, 「注」 markers and stored file as the factor finder; the shared
 // module is why a note written on one page shows up on the other.
 import { barLabel, barsFor, createBarNoteBox, createBookPicker, barNoteBody, barNoteKey, barNoteOf, filterNoteRows,
   noteDigest, noteIdentity, noteMarkers, noteRowsFrom, noteSummary, noteTimeText, noteWhere, rememberNote, snapshotOf
-  } from './bar-notes.mjs?v=20261124z';
+  } from './bar-notes.mjs?v=20261126a';
 // The open 备注本 (`storage/labels/<book>.jsonl`): the same notebook as the factor finder, kept in one localStorage key.
-import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261124z';
+import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261126a';
 // The owner's own Deepcoin fills (T-59): 「我的成交」 marks his 开多 / 平多 / 开空 / 平空 on the candles of any crypto
 // source. The instrument mapping, the per-candle buckets, the markers and their line under the chart are pure functions
 // in market-fills.mjs; this page owns the request and the polling.
 import { FILLS_ENDPOINT, FILLS_KEY, FILLS_NOT_CONFIGURED, FILLS_POLL_MS, FILLS_WAIT_ENDPOINT, applyFillsWait,
   bucketFills, configuredOf, fillGroupsText, fillLabelsFit, fillsHave, fillsProgressText, fillsRequest, fillsStatusLine,
   fillsStreamText, fillsWaitBackoff, fillsWaitBody, mergeFillRows, mergeMarkers, parseFills }
-  from './market-fills.mjs?v=20261124z';
+  from './market-fills.mjs?v=20261126a';
 // The 价位 marks (T-62): one small triangle / circle per order at its own average price, drawn as a series primitive so
 // a mark sits on the price instead of under the candle. Each timeframe keeps one of three states (2026-11-17): 无 (clean
 // candles), 箭头 (only the fill arrows) or 点位 (only the price marks; 1h / 4h / 1D start on the arrows).
 import { FILL_PRICES_KEY, FILL_PRICE_MODE_LABELS, FillPricesPrimitive, cycleFillPrices, fillArrowMarkers, fillPriceMarksOn,
-  fillPriceMode, nextFillPriceMode, orderMarks, orderMarksText, readFillPrices } from './fill-prices.mjs?v=20261124z';
+  fillPriceMode, nextFillPriceMode, orderMarks, orderMarksText, readFillPrices } from './fill-prices.mjs?v=20261126a';
 // Current-candle close countdown (T-64): sits on the price axis right below the 「实时」 label.
-import { CountdownPrimitive } from './bar-countdown.mjs?v=20261124z';
+import { CountdownPrimitive } from './bar-countdown.mjs?v=20261126a';
 // Deepcoin swap positions panel (T-70, T-72): live floating PnL in the bottom-left of the sidebar.
 import {
   PNL_MODE_KEY, readPnlMode, formatSignedPrice, POSITIONS_ENDPOINT, POSITIONS_POLL_MS, POSITIONS_STALE_MS, POSITIONS_TICKER_MS, aggregatePositions, createFillRefreshCoalescer, formatPositionsUpdatedText,
@@ -60,14 +60,14 @@ import {
   formatQty, formatSignedPct, formatSignedUsdt, mergeDeepcoinSubscriptionSymbols, positionBase,
   positionsNeedingTickerFallback, summarizePositions, newestPosition, closeNewestConfirmText, closeNewestReason,
   POSITIONS_WAIT_ENDPOINT, isNewerPositions, positionsWaitBackoff, positionsWaitBody, readPositionsWait,
-} from './market-positions.mjs?v=20261124z';
+} from './market-positions.mjs?v=20261126a';
 // Trade signal panel (T-73): right-column card below positions; relays intents via Jesse backend.
 import {
   TRADE_CLOCK_SYNC_MS, TRADE_DEBOUNCE_MS, TRADE_DEFAULT_MAX_QTY, TRADE_DEFAULT_QTY, TRADE_ENDPOINTS,
   TRADE_HEALTH_POLL_MS, TRADE_KEYS, TRADE_LOCK_MS, TRADE_SYMBOL, TRADE_TTL_MS,
   buildIntentBody, calcClockOffset, computeTradeButtonStates, tradeShortcutAction, ratioQty, restoreTradePanel, TRADE_BALANCE_ENDPOINT, TRADE_BALANCE_POLL_MS, TRADE_PANEL_KEY, createDebouncer, describeHealthState, effectiveReceiptState, evaluateTradeGate,
   formatTradeStatusText, parseMaxPositions, positionQtyString, loadPendingSignals, removePendingSignal, savePendingSignal, stepQty, validateTradeQty,
-} from './market-trade.mjs?v=20261124z';
+} from './market-trade.mjs?v=20261126a';
 // 条件单 (C5, phase 1: fixed-price orders, rehearsal only): pure helpers; the server owns every rule and engine.
 import {
   COND_ACTIONS, COND_CANCEL_CONFIRM_MS, COND_DEFAULT_HOURS, COND_ENDPOINTS, COND_LOCKED_NOTE, COND_MAX_HOURS,
@@ -82,7 +82,7 @@ import {
   condQuickShortcut, condQuickPlan, condQuickRoute, condQuickFallbackAction, condQuickPointerPrice, condQuickPlacement, formToPricePreview,
   condPrefillFromOrder, condPrefillFromPosition, pickHoveredCondLine, condLineHoverPlacement,
   CHART_INTERACTION,
-} from './market-cond.mjs?v=20261124z';
+} from './market-cond.mjs?v=20261126a';
 
 // The bottom bar's four action buttons confirm with one click; hovering 指标线 in the compact sheet explains what it needs
 // (the visible hint line is hidden there).
@@ -244,6 +244,11 @@ const breakoutCache = new Map();
 let breakoutTimer = null, breakoutLastAt = 0, breakoutVersion = 0;
 // The product list of the venue on screen: `[{symbol, last, change, quoteVolume}]`, biggest turnover first.
 let productRows = [], productShown = PRODUCT_PAGE, productQuery = '', productError = '', productVenue = '';
+// Binance's own product grouping (T-binance-categories): the contract list is filtered by the labels of
+// `/fapi/v1/exchangeInfo`. The map is a session cache — read once, `null` until it lands — and the two picks are only
+// meaningful while the list on screen is Binance's contracts (「全部」 otherwise).
+let binanceCategories = null, binanceCategoriesLoading = false;
+let productCategory = 'all', productSubcategory = 'all';
 // Deepcoin positions panel (T-70, T-72): pushed through the positions long poll (a Position / Trade frame makes Jesse
 // re-read the REST positions, about a second end to end), with a 20s plain poll as the fallback and a fresh read on new
 // fills / after an order; PnL recalculates on quote updates.
@@ -1618,7 +1623,13 @@ function paintProducts() {
   if (search.value !== productQuery) search.value = productQuery;
   search.placeholder = isYieldSource(source) ? '搜索，如 10y' : '搜索，如 sol';
 
-  const rows = filterProducts(productList(), productQuery);
+  // Only Binance's contract list carries the venue's own labels; on spot and on the other venues both pill rows are
+  // hidden and the picks fall back to 「全部」, so a leftover family filter cannot empty a list it does not describe.
+  const categoriesOn = source === BINANCE_SOURCE && listMarket === 'swap';
+  if (!categoriesOn) { productCategory = 'all'; productSubcategory = 'all'; }
+  paintProductCategories(categoriesOn);
+
+  const rows = filterProducts(filterProductsByCategory(productList(), binanceCategories, productCategory, productSubcategory), productQuery);
   const shown = rows.slice(0, productShown);
   const box = $('product-list');
   box.replaceChildren(...shown.map(row => productRow(row)));
@@ -1626,10 +1637,69 @@ function paintProducts() {
   more.hidden = rows.length <= shown.length;
   more.textContent = `显示更多（还有 ${(rows.length - shown.length).toLocaleString()} 个）`;
   const count = $('product-count');
+  // The count follows the filters on screen (categories and search), which is what the row list above it holds.
   count.textContent = rows.length
-    ? `${filterProducts(productList(), productQuery).length.toLocaleString()} 个 USDT 产品`
+    ? `${rows.length.toLocaleString()} 个 USDT 产品`
       + (productError ? ' · 报价刷新失败，稍后重试' : '')
     : (productError ? '报价刷新失败，稍后重试' : (isYieldSource(source) ? '' : '正在读取产品列表…'));
+}
+
+/** One pill of the category / sub-category rows. */
+function productCategoryButton(entry, active, onPick) {
+  const button = document.createElement('button');
+  button.type = 'button'; button.className = 'product-cat';
+  button.textContent = entry.label;
+  button.setAttribute('aria-pressed', String(entry.id === active));
+  button.onclick = onPick;
+  return button;
+}
+
+/**
+ * The two pill rows above the search box: the families of `BINANCE_PRODUCT_GROUPS` and, under the picked family, its
+ * sub-filter from `BINANCE_PRODUCT_SUBS` (only once the labels have landed — an empty map has nothing to filter).
+ * Picking either one restarts the list at its first page.
+ */
+function paintProductCategories(shown) {
+  const groups = $('product-categories');
+  const subs = $('product-subcategories');
+  groups.hidden = !shown;
+  groups.replaceChildren(...(shown ? BINANCE_PRODUCT_GROUPS.map(entry => productCategoryButton(entry, productCategory, () => {
+    if (productCategory === entry.id) return;
+    productCategory = entry.id;
+    productSubcategory = 'all';
+    productShown = PRODUCT_PAGE;
+    paintProducts();
+  })) : []));
+  const subEntries = BINANCE_PRODUCT_SUBS[productCategory] ?? [];
+  const subsOn = shown && !!subEntries.length && (binanceCategories?.size ?? 0) > 0;
+  subs.hidden = !subsOn;
+  subs.replaceChildren(...(subsOn ? subEntries.map(entry => productCategoryButton(entry, productSubcategory, () => {
+    if (productSubcategory === entry.id) return;
+    productSubcategory = entry.id;
+    productShown = PRODUCT_PAGE;
+    paintProducts();
+  })) : []));
+  if (shown) ensureBinanceCategories();
+}
+
+/**
+ * Reads Binance's product labels once per session (`/fapi/v1/exchangeInfo`, public and CORS-open). A failure is silent:
+ * the list then stays on 「全部」 instead of blocking the products behind a request the page cannot make.
+ */
+async function ensureBinanceCategories() {
+  if (source !== BINANCE_SOURCE || listMarket !== 'swap') return;
+  if (binanceCategories || binanceCategoriesLoading) return;
+  binanceCategoriesLoading = true;
+  try {
+    const response = await fetchPublic(BINANCE_EXCHANGE_INFO_URL);
+    if (!response.ok) return;
+    binanceCategories = parseBinanceCategories(await response.json());
+    paintProducts();
+  } catch {
+    // No labels, no categories: 全部 still lists every product.
+  } finally {
+    binanceCategoriesLoading = false;
+  }
 }
 
 function productRow(row) {

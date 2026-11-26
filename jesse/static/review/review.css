@@ -136,6 +136,13 @@ main[hidden]{display:none}
 .product-markets[hidden]{display:none}
 .product-market{border:1px solid var(--border-control);background:var(--bg-card);padding:4px 9px;font-size:12px;border-radius:7px}
 .product-market[aria-pressed=true]{background:var(--bg-hover);border-color:var(--accent);color:var(--accent)}
+/* The Binance contract list's own grouping (T-binance-categories): one compact pill row for the family and, under it,
+   one for its sub-filter. Both are hidden for the venues / markets the exchange does not label. */
+.product-categories,.product-subcategories{display:flex;flex-wrap:wrap;gap:4px}
+.product-categories[hidden],.product-subcategories[hidden]{display:none}
+.product-cat{border:1px solid var(--border-control);background:var(--bg-card);color:var(--text-muted);padding:2px 7px;font-size:11px;line-height:1.4;border-radius:999px;white-space:nowrap}
+.product-cat[aria-pressed=true]{background:var(--bg-hover);border-color:var(--accent);color:var(--accent);font-weight:600}
+.product-subcategories .product-cat{font-size:10px;padding:1px 6px}
 .product-search{width:100%;border:1px solid var(--border-control);border-radius:7px;padding:5px 7px;font:inherit;font-size:12px}
 .product-count{font-size:10px;color:var(--text-meta)}
 #product-list{display:flex;flex-direction:column;gap:4px}

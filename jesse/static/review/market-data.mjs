@@ -4,7 +4,7 @@
 // No DOM, no fetch, no websocket: tests/review-market-data.test.mjs runs every function in this file with node.
 import { BINANCE_SOURCE, DEFAULT_MARKET, DEFAULT_SOURCE, DEFAULT_YIELD_SYMBOLS, OKX_SOURCE, YIELD_SOURCE, MARKETS,
   aggregateCandles, barOpen, candleRequest, defaultSymbolOf, migrateSource, normalizeMarket, normalizeSymbol,
-  symbolOf } from './market-sources.mjs?v=20261124z';
+  symbolOf } from './market-sources.mjs?v=20261126a';
 
 // Binance USDTⓈ-M futures, public and CORS-open (`access-control-allow-origin: *`), so the browser talks to the
 // exchange directly: any USDT perpetual can be watched, nothing has to be imported into Jesse's database and no
@@ -392,6 +392,88 @@ export function filterProducts(rows, query) {
   if (!wanted) return Array.isArray(rows) ? rows : [];
   return (Array.isArray(rows) ? rows : []).filter(row => String(row?.symbol ?? '').replace(/[^A-Z0-9]/g, '')
     .includes(wanted));
+}
+
+// --- Binance product categories ------------------------------------------------------------------------------------
+// Binance's contract list is one flat array, but the venue's own app groups it: `underlyingType` (COIN, EQUITY,
+// HK_EQUITY, …) is the broad family and `underlyingSubType` (Crypto, TradFi, Alpha, DeFi, Meme, …) the sector. Both come
+// from one public CORS-open endpoint, so the browser reads the grouping once per session instead of a hand-kept list.
+export const BINANCE_EXCHANGE_INFO_URL = 'https://fapi.binance.com/fapi/v1/exchangeInfo';
+
+/** The first level of the product list: 全部 plus the families the venue itself labels. */
+export const BINANCE_PRODUCT_GROUPS = [
+  { id: 'all', label: '全部' },
+  { id: 'crypto', label: '加密货币' },
+  { id: 'tradfi', label: '传统金融' },
+  { id: 'commodity', label: '大宗商品' },
+  { id: 'alpha', label: 'Alpha' },
+];
+
+/** The second level (the fast filter under a family); a family without an entry has no sub-row. */
+export const BINANCE_PRODUCT_SUBS = {
+  tradfi: [{ id: 'all', label: '全部' }, { id: 'us', label: '美股·ETF' }, { id: 'hk', label: '港股' },
+    { id: 'kr', label: '韩股' }, { id: 'pre', label: '盘前' }],
+  crypto: [{ id: 'all', label: '全部' }, { id: 'AI', label: 'AI' }, { id: 'Meme', label: 'Meme' },
+    { id: 'DeFi', label: 'DeFi' }, { id: 'Layer-1', label: 'L1' }, { id: 'Layer-2', label: 'L2' },
+    { id: 'RWA', label: 'RWA' }],
+};
+
+// `underlyingType` values that belong to 传统金融 even when the venue leaves them out of `underlyingSubType`.
+const TRADFI_TYPES = ['EQUITY', 'HK_EQUITY', 'KR_EQUITY', 'CN_EQUITY', 'COMMODITY', 'PREMARKET', 'FX'];
+
+/**
+ * `GET /fapi/v1/exchangeInfo` as `Map<symbol, {type, subs}>`: the contract's `underlyingType` and its
+ * `underlyingSubType` list. Entries without a symbol (or without either label) are skipped — the list only needs the
+ * ones it can classify.
+ */
+export function parseBinanceCategories(payload) {
+  const categories = new Map();
+  for (const entry of Array.isArray(payload?.symbols) ? payload.symbols : []) {
+    const symbol = String(entry?.symbol ?? '').trim().toUpperCase();
+    const type = String(entry?.underlyingType ?? '').trim();
+    const subs = (Array.isArray(entry?.underlyingSubType) ? entry.underlyingSubType : [])
+      .map(sub => String(sub ?? '').trim()).filter(Boolean);
+    if (!symbol || (!type && !subs.length)) continue;
+    categories.set(symbol, { type, subs });
+  }
+  return categories;
+}
+
+/**
+ * Whether one product of the Binance contract list belongs to the picked family (`group`) and sub-filter (`sub`).
+ * 「全部」 keeps everything, and a product with no metadata yet (the labels are still loading) only shows there.
+ */
+export function matchesBinanceCategory(meta, group, sub = 'all') {
+  if (group === 'all') return true;
+  if (!meta) return false;
+  const type = String(meta.type ?? '');
+  const subs = Array.isArray(meta.subs) ? meta.subs : [];
+  if (group === 'commodity') return type === 'COMMODITY';
+  if (group === 'alpha') return subs.includes('Alpha');
+  if (group === 'tradfi') {
+    if (!(subs.includes('TradFi') || TRADFI_TYPES.includes(type) || subs.includes('Pre-IPO'))) return false;
+    if (sub === 'all') return true;
+    if (sub === 'us') return type === 'EQUITY';
+    if (sub === 'hk') return type === 'HK_EQUITY';
+    if (sub === 'kr') return type === 'KR_EQUITY';
+    if (sub === 'pre') return type === 'PREMARKET' || subs.includes('Pre-IPO');
+    return false;
+  }
+  if (group === 'crypto') {
+    if (!(type === 'COIN' || type === 'INDEX' || subs.includes('Crypto'))) return false;
+    return sub === 'all' || subs.includes(sub);
+  }
+  return false;
+}
+
+/**
+ * The product rows of the picked category, in list order. 「全部」 — and a session where the categories could not be
+ * read — leaves the list untouched, so a failed request never empties the product list.
+ */
+export function filterProductsByCategory(rows, categories, group, sub = 'all') {
+  const list = Array.isArray(rows) ? rows : [];
+  if (group === 'all' || !categories?.size) return list;
+  return list.filter(row => matchesBinanceCategory(categories.get(String(row?.symbol ?? '').toUpperCase()), group, sub));
 }
 
 /**

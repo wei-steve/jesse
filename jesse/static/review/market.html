@@ -19,7 +19,7 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="./review.css?v=20261124z">
+  <link rel="stylesheet" href="./review.css?v=20261126a">
 </head>
 <body class="market">
   <!-- One narrow sticky bar: brand + clock, every control, the 指标 / 说明 switches and the two page links in one row. It never
@@ -224,6 +224,8 @@
       <div id="watchlist" aria-label="自选列表"></div>
       <div id="products" aria-label="数据源产品列表" hidden>
         <div id="product-markets" class="product-markets" role="tablist" aria-label="合约 / 现货"></div>
+        <div id="product-categories" class="product-categories" role="tablist" aria-label="产品分类" hidden></div>
+        <div id="product-subcategories" class="product-subcategories" role="tablist" aria-label="子分类" hidden></div>
         <input id="product-search" class="product-search" type="search" autocomplete="off" spellcheck="false" aria-label="搜索产品" placeholder="搜索，如 sol">
         <div id="product-count" class="product-count"></div>
         <div id="product-list"></div>
@@ -344,7 +346,7 @@
   <script type="module">
     // REVIEW_VERSION: change it (and every "?v=" in the .mjs imports and the stylesheet link) whenever
     // any file in this folder changes. tests/review-version.test.mjs checks that they all match.
-    const REVIEW_VERSION = '20261124z';
+    const REVIEW_VERSION = '20261126a';
     // 本页自带登录：没有登录凭证时，页头出现密码框，填一次（和 Jesse 登录是同一个密码、同一个凭证），不必去 Jesse 主页登录。
     // 凭证和主页共用 localStorage 的 `main` 键，所以这里登录后主页也是已登录。
     const hasToken = () => { try { return !!JSON.parse(localStorage.getItem('main') ?? '{}').authToken; } catch { return false; } };
