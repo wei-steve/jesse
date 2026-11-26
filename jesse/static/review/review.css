@@ -427,6 +427,8 @@ main[hidden]{display:none}
   .market.aside-collapsed .trade-qty-input{width:100%;padding:4px 2px;font-size:11px}
 }
 .trade-expand{display:none}
+/* Phone-only fold button (T-mobile-trade-collapse): gone on a desktop, so no desktop layout can change. */
+.trade-collapse{display:none}
 /* Phone: the trade card is a bottom bar that stays on screen while the charts scroll. Collapsed = qty + buttons + status;
    「详情」 opens the live switch, panel tabs, limit and the Deepcoin-page checks. */
 @media(max-width:700px){
@@ -489,6 +491,23 @@ main[hidden]{display:none}
   .market .trade-head{flex-wrap:nowrap;gap:4px;padding:0}
   .market .trade-title{display:none}
   .market .trade-health-group{flex:none;min-width:0;overflow:hidden}
+}
+/* Phone (T-mobile-trade-collapse): 收起 ▾ folds the whole bottom bar into one ~36 px strip — 演练/实盘 badge, 汇总, health
+   dot, 下单 ▴. Everything else (实盘 switch, 详情, the whole qty/action body) is dropped, which gives the freed ~150 px to
+   the chart (market.mjs re-measures --trade-bar-h and resizes the charts). */
+@media(max-width:700px){
+  .trade-collapse{display:inline-block;padding:2px 7px;font-size:11px;border-radius:6px;white-space:nowrap}
+  .market .trade-panel.collapsed{flex-direction:row;align-items:center;gap:6px;padding:5px 8px calc(5px + env(safe-area-inset-bottom))}
+  .trade-panel.collapsed .trade-head{display:contents}
+  .trade-panel.collapsed .trade-body,.trade-panel.collapsed .trade-expand,.trade-panel.collapsed .trade-live-toggle,.trade-panel.collapsed .trade-unconfigured{display:none}
+  .trade-panel.collapsed .trade-title-group{order:1;flex:none}
+  .trade-panel.collapsed .trade-summary{order:2;flex:1 1 auto;min-width:0;min-height:26px;padding:2px 4px;font-size:12px}
+  .trade-panel.collapsed .trade-health-group{order:3;flex:none}
+  /* Only the green / red dot: the 「在线」 word and the 往返 ms would eat the 汇总 row's width. */
+  .trade-panel.collapsed .trade-health-text{display:none}
+  .trade-panel.collapsed .trade-collapse{order:4;flex:none;background:var(--accent);border-color:var(--accent);color:var(--text-on-accent);font-weight:600;padding:4px 10px;font-size:12px}
+  /* 成交实时：已连接 told the phone nothing and squeezed the 1m…4h strip, so it is hidden unless it reports a failure. */
+  .market header.market-topbar #status:not(.error){display:none}
 }
 /* Phone: the settings strip must not push the chart off the first screen (Deepcoin app: chart right under the price). */
 @media(max-width:700px){

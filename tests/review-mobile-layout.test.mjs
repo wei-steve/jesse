@@ -335,3 +335,81 @@ test('activeTimeframesFor returns exactly one timeframe on a phone and the whole
   // A page with no saved list at all still draws one chart.
   assert.deepEqual(activeTimeframesFor({ mobile: true }), ['15m']);
 });
+
+// --- Foldable bottom 下单 bar + one-row phone top bar (T-mobile-trade-collapse) -------------------------------------
+
+test('phones get a 收起 / 下单 fold button the desktop never shows', () => {
+  assert.match(html,
+    /<button type="button" id="trade-collapse" class="trade-collapse" aria-expanded="true" aria-label="收起下单面板">收起 ▾<\/button>/);
+  // Desktop: display:none, so no wide-screen layout (and no desktop test above) can move.
+  assert.deepEqual(rules('.trade-collapse', false), ['display:none']);
+  const button = rules('.trade-collapse', true).find(body => body.includes('display:inline-block')) ?? '';
+  for (const property of ['display:inline-block', 'padding:2px 7px', 'font-size:11px', 'border-radius:6px', 'white-space:nowrap']) {
+    assert.ok(button.includes(property), `the fold button is missing ${property}`);
+  }
+});
+
+test('a folded phone bar is one row of badge + 汇总 + health dot + 下单 ▴', () => {
+  const panel = phoneRule('.market .trade-panel.collapsed');
+  for (const property of ['flex-direction:row', 'align-items:center', 'gap:6px', 'padding:5px 8px calc(5px + env(safe-area-inset-bottom))']) {
+    assert.ok(panel.includes(property), `the folded bar is missing ${property}`);
+  }
+  // The head's children become items of that one row.
+  assert.equal(phoneRule('.trade-panel.collapsed .trade-head'), 'display:contents');
+  // Everything that needs height goes: the qty/action body (it also holds the gate, checks and status) plus the two
+  // header controls that only make sense in the open bar.
+  const hideBody = /\.trade-panel\.collapsed \.trade-body,(?:[^{}]*)\{([^}]*)\}/.exec(flat);
+  assert.ok(hideBody, 'the folded bar hides the qty/action body');
+  for (const selector of ['.trade-body', '.trade-expand', '.trade-live-toggle', '.trade-unconfigured']) {
+    assert.ok(hideBody[0].includes(`.trade-panel.collapsed ${selector}`), `${selector} is gone while folded`);
+  }
+  assert.equal(hideBody[1].trim(), 'display:none');
+  assert.ok(inPhone(hideBody.index), 'the folded rules stay inside the phone media query');
+  // Only the dot survives: 「在线」 and 往返 ms would eat the 汇总 width.
+  assert.equal(phoneRule('.trade-panel.collapsed .trade-health-text'), 'display:none');
+  for (const [selector, order] of [['.trade-panel.collapsed .trade-title-group', 'order:1'],
+    ['.trade-panel.collapsed .trade-summary', 'order:2'],
+    ['.trade-panel.collapsed .trade-health-group', 'order:3'],
+    ['.trade-panel.collapsed .trade-collapse', 'order:4']]) {
+    assert.ok(phoneRule(selector).includes(order), `${selector} keeps its place in the one row`);
+  }
+  const open = phoneRule('.trade-panel.collapsed .trade-collapse');
+  for (const property of ['background:var(--accent)', 'border-color:var(--accent)', 'color:var(--text-on-accent)',
+    'font-weight:600', 'padding:4px 10px', 'font-size:12px']) {
+    assert.ok(open.includes(property), `the 下单 ▴ button is missing ${property}`);
+  }
+});
+
+test('the phone top bar drops the healthy #status chip so the 周期 strip keeps its width', () => {
+  assert.deepEqual(rules('.market header.market-topbar #status:not(.error)', true), ['display:none']);
+  // Phone-only, and a failure still speaks: the .error chip and the desktop chip are untouched.
+  assert.equal(rules('.market header.market-topbar #status:not(.error)', false).length, 0);
+  assert.ok(flat.includes('.market header.market-topbar #status.error{background:var(--bg-error)'));
+  assert.ok(flat.includes('.market header.market-topbar #status{flex:none;max-width:200px'));
+});
+
+test('market.mjs folds the bar, remembers it, and resizes the charts on every height change', () => {
+  assert.ok(js.includes("const TRADE_COLLAPSED_KEY = 'jesse.market.tradeCollapsed.v1'"));
+  assert.ok(js.includes("const collapseBtn = $('trade-collapse')"));
+  const bind = /function bindTradePanel\(\) \{[\s\S]*?\n\}/.exec(js)?.[0] ?? '';
+  assert.ok(bind, 'bindTradePanel is where the fold lives');
+  // The fold itself: one class on the panel, the details closed with it, the button reporting its state.
+  assert.ok(bind.includes('barPanel.classList.toggle(\'collapsed\', tradeBarCollapsed)'));
+  assert.ok(bind.includes("if (tradeBarCollapsed && barPanel.classList.contains('expanded')) setExpanded(false);"));
+  assert.ok(bind.includes("collapseBtn.textContent = tradeBarCollapsed ? '下单 ▴' : '收起 ▾';"));
+  assert.ok(bind.includes("collapseBtn.setAttribute('aria-expanded', String(!tradeBarCollapsed));"));
+  assert.ok(bind.includes("aria-label', tradeBarCollapsed ? '展开下单面板' : '收起下单面板'"));
+  // The choice survives a reload…
+  assert.ok(bind.includes("let tradeBarCollapsed = read(TRADE_COLLAPSED_KEY) === '1';"), 'the saved choice is restored');
+  assert.ok(bind.includes("write(TRADE_COLLAPSED_KEY, tradeBarCollapsed ? '1' : '0');"));
+  assert.ok(bind.includes('collapseBtn.onclick = () => setTradeCollapsed(!tradeBarCollapsed);'));
+  // …and the charts are redrawn at the bar's new height (the phone chart height is a calc() of --trade-bar-h, so a
+  // ResizeObserver on the chart host does not fire by itself).
+  assert.ok(bind.includes('panel.chart?.resize(panel.host.clientWidth, panel.host.clientHeight)'));
+  assert.ok(bind.includes('requestAnimationFrame(resizeCharts)'));
+  assert.ok(bind.includes("document.documentElement.style.setProperty('--trade-bar-h', `${measureBarHeight()}px`)"),
+    'the fold re-measures the bar height');
+  // The ResizeObserver only redraws when the measured height really moved.
+  assert.ok(bind.includes('if (h === lastBarHeight) return;'));
+  assert.ok(bind.includes('lastBarHeight = h;'));
+});
