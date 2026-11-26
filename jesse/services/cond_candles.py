@@ -18,9 +18,13 @@ Deepcoin has no 3m bar and no UTC day bar, so 3m is bucketed from 1m and the UTC
 (UTC+8) day is Deepcoin's own `1D`. Only closes matter for MA / SMA / EMA / BOLL, and a bucket's close is the close of
 its last base bar either way.
 
-The forming bar is not stored: its close is the price being judged (the page's `followLivePrice`), its open time comes
-from the clock. Every network read goes through an injected `fetch` (default: `market_sources.read_deepcoin_candles`,
-which shares its 2-second cache with the page's polls), so the tests run on fake candles and a fake clock.
+The forming bar is not stored, and it does not enter an indicator order's line either: the line is the indicator value of
+the newest closed bar (`closed[-1]`), so the trigger price stays fixed for the whole forming bar and jumps only once that
+bar closes (the owner's rule - a line dragged down by the live price inside the bar would walk away from the price it is
+supposed to be crossed by). Only the forming bar's open time comes from the clock; it is how the engine knows a bar has
+rolled and the line has moved. Every network read goes through an injected `fetch` (default:
+`market_sources.read_deepcoin_candles`, which shares its 2-second cache with the page's polls), so the tests run on fake
+candles and a fake clock.
 """
 import math
 import threading
@@ -340,10 +344,16 @@ class CondCandles:
 
     # --- reading -----------------------------------------------------------------------------------------------
     def evaluate(self, key: str, tail: int, config: dict, line: int, price: float, now_ms: int) -> dict:
-        """The followed line's value at `price` for the bar forming at `now_ms`, or why it cannot be judged now.
+        """The followed line's value on the newest closed bar when the bar forming at `now_ms` is judged, or why it
+        cannot be judged now.
 
-        `{'ok': True, 'line_value', 'forming_time', 'bars_used'}`, or `{'ok': False, 'reason', 'message'}` with
-        reason `candles_loading` / `candles_failed` / `candles_stale` / `candles_short`. No I/O.
+        The line never includes the forming bar or `price`, so inside one bar it does not move with the price; it takes
+        the new closed bar's value once that bar closes and its fill lands. `price` is kept in the signature because the
+        caller judges exactly that price against the returned target; it no longer enters the arithmetic.
+
+        `{'ok': True, 'line_value', 'forming_time', 'closed_time', 'bars_used'}`, or
+        `{'ok': False, 'reason', 'message'}` with reason `candles_loading` / `candles_failed` / `candles_stale` /
+        `candles_short`. No I/O.
         """
         with self._lock:
             series = self._series.get(key)
@@ -368,11 +378,15 @@ class CondCandles:
             return self._paused('candles_stale', 'K 线没有跟上（刚收盘的 K 线 Deepcoin 还没给出），暂停判定')
         if len(closed) < tail:
             return self._paused('candles_short', f'K 线不足：这条线需要 {tail} 根已收盘 K 线，Deepcoin 只有 {len(closed)} 根')
-        value = cond_indicators.forming_line_value(closed, {'time': forming_time, 'close': float(price)}, config,
-                                                   SERIES[key]['minutes'], line, bars=tail, memo=memo)
+        # `closed[-1]` is passed as the line's last bar (not as a forming bar): the line is the indicator of the last
+        # closed bar, and the earlier bars are only its history. `len(closed) >= tail` was checked above, so it exists.
+        value = cond_indicators.forming_line_value(
+            closed[:-1], closed[-1], config, SERIES[key]['minutes'], line, bars=tail, memo=memo
+        )
         if value is None:
             return self._paused('candles_short', '指标线暂时算不出值（K 线不足或中间有缺口）')
-        return {'ok': True, 'line_value': value, 'forming_time': forming_time, 'bars_used': min(len(closed), tail)}
+        return {'ok': True, 'line_value': value, 'forming_time': forming_time, 'closed_time': closed[-1]['time'],
+                'bars_used': min(len(closed), tail)}
 
     @staticmethod
     def _paused(reason: str, message: str) -> dict:

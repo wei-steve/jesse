@@ -338,7 +338,7 @@ def test_update_without_a_price_is_feed_down(client, engine):
 
 
 def test_update_moves_an_indicator_orders_offset(client, engine, venue):
-    line = sma20_at(93000.0)
+    line = LINE
     order = post(client, 'create', indicator_body()).json()['order']
     moved = post(client, 'update', {'id': order['id'],
                                     'offset': {'mode': 'below', 'unit': 'abs', 'value': '100'}}).json()
@@ -389,20 +389,16 @@ def test_preview_without_a_price_is_feed_down(client, engine):
 
 
 # --- indicator conditions (C8) ------------------------------------------------------------------------------------
-# A fake Deepcoin on the real clock with every close at 90000: SMA20 with the price 93000 as the forming close is
-# (19 * 90000 + 93000) / 20 = 90150.
+# A fake Deepcoin on the real clock with every close at 90000: the line an order follows is the last closed bar's SMA20,
+# which is 90000 whatever the live price inside the forming bar is.
+LINE = 90000.0
+
+
 @pytest.fixture
 def venue(engine):
     fake = FakeDeepcoin(time.time)
     engine.candles = CondCandles(fetch=fake.fetch)
     return fake
-
-
-def sma20_at(price):
-    total = 0.0
-    for value in [90000.0] * 19 + [price]:
-        total += value
-    return total / 20
 
 
 def indicator_condition(direction='down', **over):
@@ -423,8 +419,8 @@ def test_preview_of_an_indicator_line(client, engine, venue, monkeypatch):
     condition = indicator_condition(offset={'mode': 'above', 'unit': 'abs', 'value': '100'})
     data = post(client, 'preview', {'condition': condition}).json()
     assert data['ok'] is True
-    assert data['line_value'] == sma20_at(93000.0) and data['target'] == sma20_at(93000.0) + 100
-    assert data['distance'] == pytest.approx(93000.0 - (sma20_at(93000.0) + 100))
+    assert data['line_value'] == LINE and data['target'] == LINE + 100
+    assert data['distance'] == pytest.approx(93000.0 - (LINE + 100))
     assert data['side'] == 'above' and data['crossed'] is False and data['bars_used'] == 110
     assert data['line'] == 'SMA:20' and data['label'] == 'SMA(20) · 15m' and data['tail_bars'] == 110
     assert data['forming_time'] % 900 == 0
@@ -455,7 +451,7 @@ def test_preview_when_candles_cannot_be_read(client, engine, venue, monkeypatch)
 def test_create_indicator_order_armed_against_the_engines_line(client, engine, venue):
     data = post(client, 'create', indicator_body()).json()  # down cross; price 93000 is above the line
     assert data['ok'] is True
-    assert data['line_value'] == sma20_at(93000.0) and data['target'] == sma20_at(93000.0)
+    assert data['line_value'] == LINE and data['target'] == LINE
     assert data['bars_used'] == 110 and data['dry_run'] is True
     order = data['order']
     assert order['condition']['line'] == 'SMA:20' and order['armed'] is True
@@ -463,15 +459,15 @@ def test_create_indicator_order_armed_against_the_engines_line(client, engine, v
     # Once the engine has judged a price, the list shows the line it follows right now.
     engine._on_price(92000.0, 'ws')
     listed = post(client, 'list').json()['orders'][0]
-    assert listed['runtime']['line_value'] == sma20_at(92000.0) and listed['runtime']['paused'] is None
-    assert listed['runtime']['target'] == sma20_at(92000.0)
+    assert listed['runtime']['line_value'] == LINE and listed['runtime']['paused'] is None
+    assert listed['runtime']['target'] == LINE
 
 
 def test_create_indicator_already_crossed(client, engine, venue):
     data = post(client, 'create', indicator_body(direction='up')).json()
     assert data['ok'] is False and data['reason'] == 'already_crossed'
     assert 'SMA(20) · 15m 的触发价' in data['message'] and '上方' in data['message']
-    assert data['line_value'] == sma20_at(93000.0)
+    assert data['line_value'] == LINE
     assert engine.store.list_orders() == []
 
 

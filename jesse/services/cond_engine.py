@@ -28,12 +28,14 @@ Design: `jesse-project/docs/DESIGN-conditional-orders.md` §4.2 (threads), §5 (
    `RECONCILE_SECONDS` (design §6 step 9). A mismatch or an unreadable answer adds a `reconcile` note, a journal line, a
    page event and a voice reminder - it never sends, retries or "repairs" anything.
 
-Indicator orders (design §4.4, §5.4): the line value L is the page's tail value with the forming bar's close = the
-price being judged, so the trigger price T = L + offset moves with every price and jumps when a bar closes. Crossing
-is judged like a price order (`armed` + "price on the after side"), the trigger records L and T, and `cause` says
-whether the price crossed the line (`price`) or a new bar moved the line across a still price (`bar_roll`). While the
-candles of that chart cannot be trusted (read failure, a close not yet filled, too little history) the order is not
-judged at all; that time counts as a blind period per order, so the long-gap rule (`missed`) applies to it too.
+Indicator orders (design §4.4, §5.4): the line value L is the indicator of the chart's newest **closed** bar, so the
+trigger price T = L + offset stays fixed for the whole forming bar instead of being dragged along by the live price
+(owner's rule: a forming-bar line runs away from the price it is supposed to be crossed by). Once the bar closes and
+its candle is filled, L moves to that bar and T with it, which is what `cause: bar_roll` reports. Crossing is judged
+like a price order (`armed` + "price on the after side"), the trigger records L and T, and `cause` says whether the
+price crossed the line (`price`) or a new bar moved the line across a still price (`bar_roll`). While the candles of
+that chart cannot be trusted (read failure, a close not yet filled, too little history) the order is not judged at
+all; that time counts as a blind period per order, so the long-gap rule (`missed`) applies to it too.
 
 Threads: one engine thread owns the price feed and judges every price; one dispatch thread sends (closes are queued
 ahead of opens); one tracking thread polls `/signal/status`, so a 60-second status wait never delays another order's
@@ -740,11 +742,16 @@ class CondEngine:
 
     # --- indicator orders (C8) -----------------------------------------------------------------------------------
     def evaluate_condition(self, condition: dict, price: float, now_ms: int, load: bool = False) -> dict:
-        """Line value and trigger price of a validated indicator condition at `price`, or why it cannot be judged.
+        """Line value and trigger price of a validated indicator condition when `price` is judged, or why it cannot be
+        judged.
 
-        `{'ok': True, 'line_value', 'target', 'forming_time', 'bars_used', 'series'}` or `{'ok': False, 'reason',
-        'message', 'series'}`. `load=True` (create / preview, run in a worker thread) reads the chart first when it is
-        not cached or not current; the engine thread never does (no network on the judging path).
+        L is the line of the newest closed bar of the condition's chart, so it does not depend on `price` (which is
+        only the price to compare with the target); inside one bar the same L and T come back for every price.
+
+        `{'ok': True, 'line_value', 'target', 'forming_time', 'closed_time', 'bars_used', 'series'}` or
+        `{'ok': False, 'reason', 'message', 'series'}`. `load=True` (create / preview, run in a worker thread) reads the
+        chart first when it is not cached or not current; the engine thread never does (no network on the judging
+        path).
         """
         config, line, tail = cond_model.indicator_calc(condition['indicator'])
         key = cond_candles.series_key(condition['timeframe'], condition.get('day_boundary', 'utc8'))
@@ -759,6 +766,9 @@ class CondEngine:
     def _judge_indicator(self, order: dict, price: float, text: str, source: str, now_ms: int) -> tuple:
         """One price against one active indicator order as `(trigger, written_off)`: the trigger record when it fires
         and the updated order when the restart rule writes it off; both None otherwise.
+
+        The line is the last closed bar's indicator, so between closes the same target is compared with every price; a
+        new closed bar can move the target across a still price (that is the `bar_roll` cause below).
 
         Same rules as a price order (design §5.1, §5.5), with the blind period measured per order: since its last
         judged price, or since its creation when it has never been judged (an order created before this engine

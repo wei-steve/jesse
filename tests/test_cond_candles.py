@@ -300,16 +300,49 @@ def test_forming_line_value_equals_forming_tail(dataset, config_name):
 
 
 def test_evaluate_equals_a_backend_recomputation_with_the_page_function(cache, venue, clock):
-    """The cache's line value is the page's `formingTail` over the last `tail_bars` cached bars + the price."""
+    """The cache's line value is the page's `formingTail` with the last closed bar as its last point (never the price)."""
     group = {'type': 'MAGROUP', 'mode': 'EMA', 'lines': [{'period': p, 'enabled': True} for p in (5, 20, 60)]}
     tail = ci.tail_bars(group)
     single = {'type': 'MAGROUP', 'mode': 'EMA', 'lines': [{'period': 20, 'enabled': True}]}
     cache.ensure('5m', tail, clock.ms)
     answer = cache.evaluate('5m', tail, single, 0, 90123.4, clock.ms)
     bars = cache.closed('5m')
-    forming = {'time': cc.bar_open(clock.s, '5m'), 'close': 90123.4}
-    assert answer['line_value'] == ci.forming_tail(bars, forming, group, 5)[1]
+    last_closed = bars[-1]
+    assert answer['line_value'] == ci.forming_tail(bars[:-1], last_closed, group, 5)[1]
+    assert answer['closed_time'] == last_closed['time']
+    assert answer['forming_time'] == cc.bar_open(clock.s, '5m')  # still the forming bar, for the bar_roll check
     boll = {'type': 'BOLL', 'period': 20, 'deviation': 2}
     for band in range(3):
         value = cache.evaluate('5m', tail, boll, band, 90123.4, clock.ms)['line_value']
-        assert value == ci.forming_tail(bars, forming, boll, 5, tail)[band]
+        assert value == ci.forming_tail(bars[:-1], last_closed, boll, 5, tail)[band]
+
+
+def test_the_line_does_not_move_with_the_price_inside_one_bar(cache, venue, clock):
+    """Owner's rule: the line is the last closed bar's indicator, so no price in the forming bar moves it."""
+    configs = (SMA20, {'type': 'EMA', 'period': 20}, {'type': 'BOLL', 'period': 20, 'deviation': 2})
+    cache.ensure('5m', max(ci.tail_bars(config) for config in configs), clock.ms)
+    prices = (70000.0, 89999.5, 90000.0, 110000.0)  # far below and far above the 90000-ish line
+    for config in configs:
+        tail = ci.tail_bars(config)
+        for line in range(3 if config['type'] == 'BOLL' else 1):
+            answers = [cache.evaluate('5m', tail, config, line, price, clock.ms) for price in prices]
+            assert all(answer['ok'] for answer in answers), (config, line)
+            assert len({answer['line_value'] for answer in answers}) == 1, (config, line)
+            assert len({answer['forming_time'] for answer in answers}) == 1, (config, line)
+
+
+def test_a_new_closed_bar_moves_the_line(cache, venue, clock):
+    cache.ensure('15m', 110, clock.ms)
+    forming = cc.bar_open(clock.s, '15m')
+    venue.closes[('15m', forming)] = 91000.0  # the bar forming now will close at 91000
+    before = cache.evaluate('15m', 110, SMA20, 0, 90000.0, clock.ms)
+    closed = cache.closed('15m')
+    assert before['forming_time'] == forming and before['closed_time'] == closed[-1]['time']
+    assert before['line_value'] == pytest.approx(sum(bar['close'] for bar in closed[-20:]) / 20, abs=1e-9)
+    clock.s = forming + 900 + cc.CLOSE_DELAY_SECONDS
+    cache.refresh(clock.ms)
+    after = cache.evaluate('15m', 110, SMA20, 0, 90000.0, clock.ms)
+    closed = cache.closed('15m')
+    assert after['forming_time'] == forming + 900 and after['closed_time'] == forming
+    assert after['line_value'] == pytest.approx(sum(bar['close'] for bar in closed[-20:]) / 20, abs=1e-9)
+    assert after['line_value'] != before['line_value']  # the 91000 close replaced the oldest bar of the window

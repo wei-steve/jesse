@@ -2,9 +2,9 @@
 // No DOM, no fetch: tests/review-market-cond.test.mjs runs every function here directly with node.
 // The server (jesse/services/cond_model.py) owns every rule and answers with Chinese messages; the checks here only
 // catch typos before a request goes out, so a rule changed on the server never needs a matching change here to stay safe.
-import { validateTradeQty } from './market-trade.mjs?v=20261124y';
-import { tailBars } from './indicators.mjs?v=20261124y';
-import { validateIndicator } from './settings.mjs?v=20261124y';
+import { validateTradeQty } from './market-trade.mjs?v=20261124z';
+import { tailBars } from './indicators.mjs?v=20261124z';
+import { validateIndicator } from './settings.mjs?v=20261124z';
 
 export const COND_ENDPOINTS = {
   list: '/review/market/cond/list',
@@ -63,7 +63,7 @@ export const COND_OFFSET_MODES = { touch: '触碰', above: '上浮', below: '下
 export const COND_OFFSET_UNITS = { abs: '价差', pct: '百分比' };
 export const COND_OFFSET_MAX_PCT = 50;
 export const COND_INDICATOR_SYMBOL = 'BTC-USDT-SWAP'; // the only chart the backend can rebuild the line from
-export const COND_INDICATOR_NOTE = '以后端算的线值为准，可能和图上略有差别（页面历史较短时）。';
+export const COND_INDICATOR_NOTE = '以上一根已收盘 K 线的指标值为基准，本根未收盘 K 线内触发价固定不动，收线后自动更新；以后端算的线值为准，可能和图上略有差别（页面历史较短时）。';
 export const COND_INDICATOR_UNSUPPORTED = '指标线只能用 Deepcoin BTC 永续的 K 线：请先把看行情页切到 Deepcoin 的 BTC 永续。';
 
 export const COND_ACTIONS = {

@@ -2,10 +2,12 @@
 // the request the page builds (it must match cond_model.py's shapes and tail_bars) and the Chinese texts it shows.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
-  buildCondCreateBody, buildIndicatorCondition, condEventNotice, condIndicatorOffsetText, condIndicatorTimeframes, condOrderView,
-  condPreviewText, condIndicatorPreviewText, condRuntimeText, defaultIndicatorTimeframe, describeCondOrder, indicatorLineChoices,
-  indicatorSourceCheck, parseIndicatorOffset, roundCondPrices, sortCondOrders, validateCondForm,
+  buildCondCreateBody, buildIndicatorCondition, COND_INDICATOR_NOTE, condEventNotice, condIndicatorOffsetText,
+  condIndicatorTimeframes, condOrderView, condPreviewText, condIndicatorPreviewText, condRuntimeText, defaultIndicatorTimeframe,
+  describeCondOrder, indicatorLineChoices, indicatorSourceCheck, parseIndicatorOffset, roundCondPrices, sortCondOrders,
+  validateCondForm,
 } from '../jesse/static/review/market-cond.mjs?v=20261121w';
 import { validateIndicator } from '../jesse/static/review/settings.mjs?v=20261121w';
 
@@ -133,4 +135,30 @@ test('gap_too_far text shows rounded prices', () => {
   const notice = condEventNotice({ status: 'failed', text: '开仓偏离过大：触发价 93500.123456，实际价 93610.987654' });
   assert.match(notice.text, /触发价 93500\.1，实际价 93611\.0/);
   assert.equal(condOrderView({ status: 'failed', status_detail: '实际价 1.2345' }).detail, '实际价 1.2');
+});
+
+// The chart must line up with the backend's rule: the line (and so the target) is the value of the last **closed** bar.
+// market.mjs owns the charts and cannot be imported here (it touches the DOM on load), so the wiring is read from source.
+const marketSource = readFileSync(new URL('../jesse/static/review/market.mjs', import.meta.url), 'utf8');
+const marketFunction = name => new RegExp(`function ${name}\\([^)]*\\) \\{[\\s\\S]*?\\n\\}`).exec(marketSource)?.[0] ?? '';
+
+test('lastClosedLineValue reads the newest closed bar and falls back to latest', () => {
+  const helper = marketFunction('lastClosedLineValue');
+  assert.match(helper, /panel\?\.forming && bars\.at\(-1\)\?\.time === panel\.forming\.time \? bars\.at\(-2\)/, 'skip the forming bar');
+  assert.match(helper, /line\?\.values\?\.get\(bar\.time\)/, 'read that bar\'s line value');
+  assert.match(helper, /line\?\.latest/, 'fall back to the newest value the line has');
+});
+
+test('the trigger line and the drag preview both use the last closed bar', () => {
+  for (const name of ['condFollowLineValue', 'findCondLineTarget']) {
+    assert.match(marketFunction(name), /lastClosedLineValue\(panel, group\.lines\[at\]\)/, name);
+  }
+});
+
+test('the copy says the line follows the last closed bar and stays fixed until the close', () => {
+  assert.match(COND_INDICATOR_NOTE, /上一根已收盘 K 线的指标值为基准/);
+  assert.match(COND_INDICATOR_NOTE, /本根未收盘 K 线内触发价固定不动，收线后自动更新/);
+  const html = readFileSync(new URL('../jesse/static/review/market.html', import.meta.url), 'utf8');
+  assert.match(html, /以上一根已收盘 K 线的指标值为基准，本根未收盘 K 线内触发价固定不动，收线后自动更新/);
+  assert.doesNotMatch(html, /线跟着 K 线实时移动/);
 });

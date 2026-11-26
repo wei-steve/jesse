@@ -869,17 +869,12 @@ def test_shutdown_returns_within_three_seconds(tmp_path):
 
 
 # --- indicator orders (C8) --------------------------------------------------------------------------------------------
-# Fake Deepcoin 15m history at 90000, so SMA20 with the forming close p is L = (19 * 90000 + p) / 20.
-# T0 is 700 s into a 15m bar: the bar closes at BAR_CLOSE_MS.
+# Fake Deepcoin 15m history at 90000, so the line the engine follows is SMA20 of the last 20 closed bars (= 90000) and it
+# does not include the forming bar's close, whatever the price is. T0 is 700 s into a 15m bar: it closes at BAR_CLOSE_MS.
 BAR_OPEN_S = T0 // 1000 - (T0 // 1000) % 900
 BAR_CLOSE_MS = (BAR_OPEN_S + 900) * 1000
-
-
-def sma20(p):
-    total = 0.0
-    for value in [90000.0] * 19 + [p]:  # left to right, like the page
-        total += value
-    return total / 20
+# The line once the bar now forming closes at 91000: (19 * 90000 + 91000) / 20.
+ROLLED_LINE = (19 * 90000.0 + 91000.0) / 20
 
 
 def indicator_condition(direction='up', indicator=None, offset=None, timeframe='15m'):
@@ -928,7 +923,8 @@ def walk(h, price, until_ms, every=5.0):
 
 def test_indicator_order_fires_when_the_price_crosses_the_line(hi):
     order_id = started_indicator(hi, 89900.0)
-    assert hi.engine.order_runtime(order_id)['line_value'] == sma20(89900.0)
+    # The line is the last closed bar's SMA20: the price 89900 below it changes nothing.
+    assert hi.engine.order_runtime(order_id)['line_value'] == 90000.0
     hi.price(89999.0)
     assert hi.status(order_id) == m.ACTIVE
     hi.price(90000.0)  # L = 90000 = p: touched
@@ -946,28 +942,47 @@ def test_indicator_order_fires_when_the_price_crosses_the_line(hi):
 
 def test_indicator_target_follows_the_offset(hi):
     order_id = started_indicator(hi, 90800.0, offset={'mode': 'above', 'unit': 'pct', 'value': '1'})
-    hi.price(90900.0)
+    hi.price(90850.0)
     assert hi.status(order_id) == m.ACTIVE
-    assert hi.engine.order_runtime(order_id)['target'] == sma20(90900.0) * (1 + 1.0 / 100)
-    hi.price(91000.0)  # L = 90050, T = 90950.5
+    assert hi.engine.order_runtime(order_id)['target'] == 90000.0 * (1 + 1.0 / 100)
+    hi.price(90900.0)  # T = 90000 * 1.01: touched
     trigger = hi.order(order_id)['trigger']
     assert hi.status(order_id) == m.DONE
-    assert float(trigger['target']) == sma20(91000.0) * (1 + 1.0 / 100)
-    assert float(trigger['line_value']) == sma20(91000.0)
+    assert float(trigger['target']) == 90000.0 * (1 + 1.0 / 100)
+    assert float(trigger['line_value']) == 90000.0
+
+
+def test_the_line_and_the_target_do_not_move_with_the_price(hi):
+    """Owner's rule: inside one bar every price keeps L and T; the close moves both to the new closed bar's values."""
+    hi.venue.closes[('15m', BAR_OPEN_S)] = 91000.0  # the bar forming now will close at 91000
+    order_id = started_indicator(hi, 89900.0, offset={'mode': 'above', 'unit': 'abs', 'value': '100'})
+    seen = set()
+    for price in (89900.0, 85000.0, 89000.0, 90050.0):  # all below T = 90100, so the order keeps waiting
+        hi.price(price)
+        runtime = hi.engine.order_runtime(order_id)
+        seen.add((runtime['line_value'], runtime['target'], runtime['forming_time']))
+    assert seen == {(90000.0, 90100.0, BAR_OPEN_S)}  # a price dragged line would have given four different targets
+    walk(hi, 85000.0, BAR_CLOSE_MS + 10_000)  # the bar closes at 91000 and its candle is filled
+    runtime = hi.engine.order_runtime(order_id)
+    assert hi.status(order_id) == m.ACTIVE  # 85000 is still below the new target
+    assert runtime['forming_time'] == BAR_OPEN_S + 900
+    assert runtime['line_value'] == pytest.approx(ROLLED_LINE, abs=1e-9)
+    assert runtime['target'] == pytest.approx(ROLLED_LINE + 100, abs=1e-9)
 
 
 def test_bar_roll_moves_the_line_over_a_still_price(hi):
     # The bar now forming closes at 91000: after the close the line jumps by (91000 - 90000) / 20 = +50.
     hi.venue.closes[('15m', BAR_OPEN_S)] = 91000.0
-    order_id = started_indicator(hi, 90020.0, direction='down')  # L = 90001 < p: before side of a down cross
+    order_id = started_indicator(hi, 90020.0, direction='down')  # L = 90000 < p: before side of a down cross
     walk(hi, 90020.0, BAR_CLOSE_MS + 1000)
-    assert hi.status(order_id) == m.ACTIVE  # the bar closed, its fill is not in yet: the old bar is still forming
+    assert hi.status(order_id) == m.ACTIVE  # the bar closed, its fill is not in yet: the line is still 90000
     walk(hi, 90020.0, BAR_CLOSE_MS + 10_000)
     order = hi.order(order_id)
     assert order['status'] == m.DONE
     trigger = order['trigger']
     assert trigger['cause'] == 'bar_roll'
-    assert float(trigger['line_value']) == pytest.approx((18 * 90000 + 91000 + 90020) / 20, abs=1e-6)
+    assert float(trigger['line_value']) == pytest.approx(ROLLED_LINE, abs=1e-6)
+    assert trigger['target'] == '90050'  # touch mode: the trigger price is the line itself
     assert trigger['forming_time'] == BAR_OPEN_S + 900 and 'late_ms' not in trigger
 
 
@@ -977,7 +992,7 @@ def test_price_cause_inside_one_bar(hi):
     assert hi.status(order_id) == m.ACTIVE
     hi.price(89990.0)
     trigger = hi.order(order_id)['trigger']
-    assert trigger['cause'] == 'price' and float(trigger['line_value']) == sma20(89990.0)
+    assert trigger['cause'] == 'price' and float(trigger['line_value']) == 90000.0
 
 
 def test_candle_failure_pauses_judging_with_a_reason(hi):
@@ -1028,7 +1043,7 @@ def test_too_little_history_never_triggers(hi):
 def test_price_and_indicator_orders_together(hi):
     ind = started_indicator(hi, 89900.0, action={'type': 'close_all'})
     price_id = hi.create(price='90010', n=2)
-    hi.price(90005.0)  # crosses the line (L = 90000.25), not the 90010 price
+    hi.price(90005.0)  # crosses the line (L = 90000, fixed for this bar), not the 90010 price
     assert hi.status(ind) == m.DONE and hi.status(price_id) == m.ACTIVE
     hi.price(90010.0)
     assert hi.status(price_id) == m.DONE
