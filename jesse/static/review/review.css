@@ -215,6 +215,9 @@ main[hidden]{display:none}
 .aside-toggle{position:absolute;top:10px;right:4px;z-index:2;width:20px;height:26px;padding:0;border-radius:6px;font-size:14px;line-height:1;color:var(--text-subtle);display:flex;align-items:center;justify-content:center}
 .market .aside-head{padding-right:28px}
 @media(min-width:701px){
+  /* Desktop puts .aside-toggle at the column's left edge (left:4px), so the head needs left padding of its own; the
+     自选 tab used to sit under the ‹ button. Right padding shrinks to 8px for the same reason. */
+  .market .aside-head{padding-left:28px;padding-right:8px}
   .market.aside-collapsed main{grid-template-columns:84px minmax(0,1fr)}
   .market.aside-collapsed .aside-toggle{top:4px;right:4px;width:22px;height:22px}
   .market.aside-collapsed .aside-head{display:none}
@@ -267,7 +270,7 @@ main[hidden]{display:none}
 .positions-empty,.positions-error{font-size:11px;color:var(--text-meta);padding:3px 2px}
 .positions-error{color:var(--down)}
 .positions-total{display:flex;align-items:baseline;justify-content:space-between;gap:6px;padding:4px 2px 0;border-top:1px dashed var(--border-dashed);font-size:11px;font-weight:600;color:var(--text-secondary);font-variant-numeric:tabular-nums}
-@media(min-width:701px){
+@media(min-width:701px) and (max-width:1099px){
   .market.aside-collapsed .positions-panel{padding:5px 4px;gap:0}
   .market.aside-collapsed .positions-head,.market.aside-collapsed .positions-list{display:none}
   .market.aside-collapsed .positions-total{border-top:0;padding:0;flex-direction:column;align-items:flex-start;gap:1px;font-size:10px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
@@ -297,17 +300,40 @@ main[hidden]{display:none}
 :root[data-theme="dark"] .market input:not([type="checkbox"]):not([type="color"]){background:var(--bg-subtle);color:var(--text);border:1px solid var(--border-control);border-radius:7px}
 :root[data-theme="dark"] .market #m-symbol{padding:6px 8px}
 :root[data-theme="dark"] .market input::placeholder{color:var(--text-meta)}
-/* Market page: the watchlist + positions column sits to the RIGHT of the charts (desktop/iPad widths only; phones keep
-   the stacked order). The collapse button moves to the column's left edge and its arrows point the other way. */
+/* Market page: the watchlist card sits to the RIGHT of the charts (desktop/iPad widths only; phones keep the stacked
+   order). The collapse button moves to the column's left edge and its arrows point the other way. 701..1099 px is the
+   two-column layout: charts | one column holding the trade stack (下单 → 持仓) and the 自选 card underneath it. */
 @media(min-width:701px){
-  .market main{grid-template-columns:minmax(0,1fr) 240px}
+  .market main{grid-template-columns:minmax(0,1fr) 235px}
   .market .side-col{grid-column:2;grid-row:1}
   .market main>.review{grid-column:1;grid-row:1}
   .aside-toggle{right:auto;left:4px}
   .market.aside-collapsed main{grid-template-columns:minmax(0,1fr) 84px}
   .market.aside-collapsed .aside-toggle{right:auto;left:4px}
 }
-@media(min-width:701px) and (max-width:950px){.market main{grid-template-columns:minmax(0,1fr) 215px}.market.aside-collapsed main{grid-template-columns:minmax(0,1fr) 84px}}
+/* Two-column widths: the trade stack is one flex column inside the single right-hand column (the aside card follows it in
+   the same .side-col flex column). */
+@media(min-width:701px) and (max-width:1099px){
+  .market .trade-stack{display:flex;flex-direction:column;gap:12px;flex:0 0 auto;min-width:0}
+}
+/* Wide desktop (>=1100px, T-desktop-3col-layout): three columns — charts | trade stack (下单 above 持仓) | 自选.
+   The stack is the sticky middle column; the 自选 card is a full-viewport-height strip of its own on the right, so it never
+   scrolls away. Collapsing the aside only narrows that third column to 84 px; the middle column keeps its 235 px. */
+@media(min-width:1100px){
+  /* display:contents lifts .trade-stack and the aside out of .side-col so both are direct grid items of <main>. */
+  .market .side-col{display:contents}
+  .market main{grid-template-columns:minmax(0,1fr) 235px 220px}
+  .market.aside-collapsed main{grid-template-columns:minmax(0,1fr) 235px 84px}
+  /* Logged out / unconfigured: no trade card and no 持仓, so the middle column folds away instead of leaving a 235 px void. */
+  .market main:not(:has(.trade-stack>section:not([hidden]))){grid-template-columns:minmax(0,1fr) 220px}
+  .market.aside-collapsed main:not(:has(.trade-stack>section:not([hidden]))){grid-template-columns:minmax(0,1fr) 84px}
+  .market main:not(:has(.trade-stack>section:not([hidden]))) .trade-stack{display:none}
+  .market main:not(:has(.trade-stack>section:not([hidden]))) .side-col aside{grid-column:2}
+  .market .trade-stack{grid-column:2;grid-row:1;display:flex;flex-direction:column;gap:12px;align-self:start;position:sticky;top:calc(var(--market-topbar-h) + 8px);max-height:calc(100vh - var(--market-topbar-h) - 20px);min-width:0;overflow-y:auto;z-index:30}
+  .market .side-col aside{grid-column:3;grid-row:1;position:sticky;top:calc(var(--market-topbar-h) + 8px);height:calc(100vh - var(--market-topbar-h) - 20px);max-height:calc(100vh - var(--market-topbar-h) - 20px);min-height:0;flex:0 0 auto;z-index:25}
+  /* 持仓 sits at the bottom of the stack: a few rows stay readable and the rest scrolls with the stack. */
+  .market .positions-list{max-height:360px}
+}
 /* 总持仓: net coin size per coin and side, between the position rows and the floating-PnL total. */
 .positions-summary{display:flex;flex-direction:column;gap:2px;padding:4px 2px 2px;border-top:1px dashed var(--border-dashed);font-size:11px;font-variant-numeric:tabular-nums}
 .positions-summary[hidden]{display:none}
@@ -315,7 +341,7 @@ main[hidden]{display:none}
 .positions-summary-line{font-weight:600}
 .positions-summary-line.long{color:var(--up)}
 .positions-summary-line.short{color:var(--down)}
-@media(min-width:701px){
+@media(min-width:701px) and (max-width:1099px){
   .market.aside-collapsed .positions-summary{border-top:0;padding:0 0 3px;gap:1px;font-size:10px;line-height:1.25;white-space:nowrap;overflow:hidden;max-width:100%}
   .market.aside-collapsed .positions-summary-title{display:none}
   .market.aside-collapsed .positions-summary-line{overflow:hidden;text-overflow:ellipsis}
@@ -380,7 +406,7 @@ main[hidden]{display:none}
 .trade-status.error{color:var(--error)}
 .trade-status.ok{color:var(--up)}
 .trade-status.warn{color:var(--warn)}
-@media(min-width:701px){
+@media(min-width:701px) and (max-width:1099px){
   .market.aside-collapsed .trade-panel{padding:6px 4px;gap:4px;align-items:center}
   .market.aside-collapsed .trade-title-group,.market.aside-collapsed .trade-health-text,.market.aside-collapsed .trade-rtt,.market.aside-collapsed .trade-meta-row,.market.aside-collapsed .trade-step-btn,.market.aside-collapsed .trade-limit-row,.market.aside-collapsed .trade-actions,.market.aside-collapsed .trade-status,.market.aside-collapsed .trade-gate,.market.aside-collapsed .trade-checks{display:none}
   .market.aside-collapsed .trade-head{justify-content:center}
@@ -409,6 +435,9 @@ main[hidden]{display:none}
 .trade-summary,.trade-handle{display:none}
 @media(max-width:700px){
   .market .side-col{display:contents}
+  /* Phones keep the stacked order: the trade stack is only a desktop grouping, so it must not add a box (it would
+     become one more grid row between the bar and the chart). */
+  .market .trade-stack{display:contents}
   .market aside{order:1}
   .market .review{order:2}
   .market .positions-panel{display:none}
@@ -458,7 +487,9 @@ main[hidden]{display:none}
 }
 /* 实盘下单 sits in the card's header row, right after 「下单 [实盘/演练]」, so it is always visible. */
 .trade-head .trade-live-toggle{margin-right:auto;margin-left:8px;font-size:12px}
-.market.aside-collapsed .trade-head .trade-live-toggle{display:none}
+/* A collapsed aside shrinks the middle column only in the two-column layout; on a wide desktop (>=1100px) it becomes the
+   84px strip of the third column and the 下单 card keeps its 实盘 switch. */
+@media(min-width:701px) and (max-width:1099px){.market.aside-collapsed .trade-head .trade-live-toggle{display:none}}
 @media(max-width:700px){
   .trade-head .trade-live-toggle{font-size:12px;gap:4px}
   .trade-head .trade-live-toggle input{width:16px;height:16px}

@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 // T-sidebar-fixed-height: the watchlist card used to stretch/shrink with its siblings, so the 下单 buttons moved
 // under the pointer. These are static assertions on the shipped CSS — the layout itself is verified in a browser.
 const css = readFileSync(new URL('../jesse/static/review/review.css', import.meta.url), 'utf8');
+const html = readFileSync(new URL('../jesse/static/review/market.html', import.meta.url), 'utf8');
 const flat = css.replace(/\s+/g, ' ');
 
 // Rules of one selector, flattened, from the CSS text. Later rules win in the cascade, so return all of them in order.
@@ -13,20 +14,97 @@ const rules = selector => {
   return [...flat.matchAll(new RegExp(`(?:^|[{} ])${escaped}\\{([^}]*)\\}`, 'g'))].map(match => match[1].trim());
 };
 
-test('the desktop 自选 card has a fixed height instead of flexing with its siblings', () => {
-  // The last `.market .side-col aside` rule wins the cascade; it must be the desktop override inside its media query.
-  const desktop = rules('.market .side-col aside').at(-1) ?? '';
-  const start = flat.lastIndexOf('.market .side-col aside{');
-  assert.ok(flat.slice(0, start).trimEnd().endsWith('@media(min-width:701px){'),
-    'the fixed height must sit inside @media(min-width:701px)');
-  assert.match(desktop, /flex:0 0 auto/, 'the card must not stretch or shrink');
-  assert.match(desktop, /height:clamp\(220px,34vh,340px\)/, 'the card needs one fixed height across rows/panels');
-  assert.match(desktop, /min-height:0/, 'the old min-height would fight the fixed height');
-  assert.match(desktop, /max-height:none/);
+// Every top-level @media block, brace-counted, as { query, body } in file order. A rule's own brace pushes null, so only
+// a block's closing brace writes an entry and nested rules stay whole inside the body.
+const mediaBlocks = (() => {
+  const blocks = [];
+  const stack = [];
+  for (let i = 0; i < flat.length; i += 1) {
+    if (flat[i] === '{') {
+      const head = flat.slice(0, i);
+      const at = head.lastIndexOf('@media');
+      // A rule's brace has a `}` (the previous block) between it and the last @media, a real block header does not.
+      stack.push(at >= 0 && !head.slice(at).includes('}') ? { query: head.slice(at), start: i } : null);
+    } else if (flat[i] === '}') {
+      const entry = stack.pop();
+      if (entry) blocks.push({ query: entry.query, body: flat.slice(entry.start + 1, i) });
+    }
+  }
+  return blocks;
+})();
+const mediaBody = query => mediaBlocks.filter(block => block.query === query).map(block => block.body).join(' ');
+const twoCol = mediaBody('@media(min-width:701px) and (max-width:1099px)');
+const wide = mediaBody('@media(min-width:1100px)');
+
+test('the desktop 自选 card has a fixed height in two columns and fills the viewport in three', () => {
+  // 701..1099 px (two columns): the card keeps the fixed height that stops the 下单 buttons moving under the pointer.
+  assert.ok(mediaBody('@media(min-width:701px)').includes('.market .side-col aside{flex:0 0 auto;height:clamp(220px,34vh,340px);min-height:0;max-height:none}'),
+    'the two-column card must not stretch or shrink: one fixed height across rows/panels');
+  // >=1100 px (three columns): the last `.market .side-col aside` rule wins the cascade and is the full-height strip.
+  const last = rules('.market .side-col aside').at(-1) ?? '';
+  assert.ok(wide.includes(`.market .side-col aside{${last}}`), 'the full-height aside must be the wide-desktop rule');
+  assert.match(last, /grid-column:3/, 'the 自选 strip is the third column');
+  assert.match(last, /height:calc\(100vh - var\(--market-topbar-h\) - 20px\)/, 'it runs from the bar to the bottom');
+  assert.match(last, /max-height:calc\(100vh - var\(--market-topbar-h\) - 20px\)/);
+  assert.match(last, /min-height:0/);
   // The phone layout stays stacked and must not inherit the desktop lock.
   const phone = /@media\(max-width:700px\)\{\.market \.side-col\{([^}]*)\}\}/.exec(flat)?.[1] ?? '';
   assert.ok(phone.length > 0, '@media(max-width:700px) still styles .market .side-col');
   assert.doesNotMatch(phone, /height:clamp\(/, 'phones keep their own height rules');
+});
+
+test('the trade stack puts 下单 above 持仓 and keeps the 自选 card outside it', () => {
+  const stack = /<div class="trade-stack">([\s\S]*?)\n {4}<\/div>/.exec(html)?.[1] ?? '';
+  assert.ok(stack.length > 0, 'market.html still wraps the right-column cards in .trade-stack');
+  const trade = stack.indexOf('id="trade-panel"');
+  const positions = stack.indexOf('id="positions-panel"');
+  const cond = stack.indexOf('id="cond-panel"');
+  assert.ok(trade >= 0 && positions >= 0 && cond >= 0, 'the stack holds 下单, 持仓 and the 条件单 popover');
+  assert.ok(trade < positions, '下单 sits above 持仓 so the buttons never move when the position list grows');
+  assert.ok(positions < cond, 'the 条件单 popover is the last card of the stack');
+  // The 自选 card is the third column, not a card of the middle stack.
+  const aside = html.indexOf('<aside id="market-aside">');
+  assert.ok(aside > html.indexOf('<div class="side-col">'), 'the aside still lives inside .side-col');
+  assert.ok(!stack.includes('id="market-aside"'), 'the aside is a sibling of .trade-stack');
+});
+
+test('wide desktops (>=1100px) are a three-column grid: chart | trade stack | full-height 自选', () => {
+  assert.ok(wide.length > 0, '@media(min-width:1100px) exists');
+  assert.match(wide, /\.market main\{grid-template-columns:minmax\(0,1fr\) 235px 220px\}/);
+  assert.match(wide, /\.market\.aside-collapsed main\{grid-template-columns:minmax\(0,1fr\) 235px 84px\}/,
+    'collapsing the aside only narrows the third column');
+  assert.match(wide, /\.market \.side-col\{display:contents\}/, 'the stack and the aside become grid items of <main>');
+  assert.match(wide, /\.market \.trade-stack\{grid-column:2;grid-row:1;display:flex/, '下单 + 持仓 is the middle column');
+  assert.match(wide, /top:calc\(var\(--market-topbar-h\) \+ 8px\)/, 'the stack starts under the bar');
+  assert.match(wide, /\.market \.positions-list\{max-height:360px\}/, '持仓 scrolls at the bottom of the stack');
+  // Logged out / unconfigured: no empty 235 px middle column.
+  assert.match(wide, /\.market main:not\(:has\(\.trade-stack>section:not\(\[hidden\]\)\)\)\{grid-template-columns:minmax\(0,1fr\) 220px\}/);
+  assert.match(wide, /\.market main:not\(:has\(\.trade-stack>section:not\(\[hidden\]\)\)\) \.trade-stack\{display:none\}/);
+  assert.match(wide, /\.market main:not\(:has\(\.trade-stack>section:not\(\[hidden\]\)\)\) \.side-col aside\{grid-column:2\}/);
+});
+
+test('the middle column keeps its full width when the aside is collapsed', () => {
+  // The aside-collapsed shrink rules are the two-column ones only; on a wide desktop the 下单 card stays usable.
+  for (const selector of ['.market.aside-collapsed .trade-panel', '.market.aside-collapsed .positions-panel', '.market.aside-collapsed .positions-summary']) {
+    assert.ok(twoCol.includes(`${selector}{`), `${selector} collapses in the two-column layout`);
+    assert.ok(!wide.includes(`${selector}{`), `${selector} must not shrink the middle column on a wide desktop`);
+  }
+  assert.match(twoCol, /\.market \.trade-stack\{display:flex;flex-direction:column;gap:12px;flex:0 0 auto;min-width:0\}/);
+  assert.doesNotMatch(wide, /\.market\.aside-collapsed \.trade-actions\{display:none\}/);
+});
+
+test('the desktop 自选 head leaves room for the ‹ fold button', () => {
+  // The button sits at left:4px on a desktop, so the 「自选」 tab needs 28px on the left instead.
+  assert.ok(mediaBody('@media(min-width:701px)').includes('.market .aside-head{padding-left:28px;padding-right:8px}'));
+  // Phones keep their own padding (the button is hidden there).
+  assert.match(flat, /@media\(max-width:700px\)\{\.aside-toggle\{display:none\}\.market \.aside-head\{padding-right:8px\}/);
+});
+
+test('phones fold the trade stack into the existing order', () => {
+  assert.ok(mediaBody('@media(max-width:700px)').includes('.market .trade-stack{display:contents}'),
+    '.trade-stack must add no box on a phone');
+  // The phone stacks 自选 (as a drawer) and the chart, exactly as before.
+  assert.match(mediaBody('@media(max-width:700px)'), /\.market aside\{order:1\}/);
 });
 
 test('the watchlist lists still scroll inside the fixed-height card', () => {

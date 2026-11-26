@@ -19,7 +19,7 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="./review.css?v=20261124w">
+  <link rel="stylesheet" href="./review.css?v=20261124x">
 </head>
 <body class="market">
   <!-- One narrow sticky bar: brand + clock, every control, the 指标 / 说明 switches and the two page links in one row. It never
@@ -99,45 +99,8 @@
   </section>
   <main id="market-main">
     <div class="side-col">
-    <aside id="market-aside">
-      <button type="button" id="aside-toggle" class="aside-toggle" aria-expanded="true" title="收起自选" aria-label="收起自选">‹</button>
-      <!-- 「自选」 and 「<当前数据源>」: the second tab lists every USDT product of the source on screen. -->
-      <div class="aside-head">
-        <div class="aside-tabs" role="tablist" aria-label="左栏">
-          <button type="button" class="aside-tab" data-tab="watch" role="tab" aria-pressed="true">自选</button>
-          <button type="button" class="aside-tab" data-tab="products" role="tab" aria-pressed="false">Binance</button>
-          <button type="button" class="aside-tab" data-tab="notes" role="tab" aria-pressed="false">备注</button>
-        </div>
-      </div>
-      <div id="watchlist" aria-label="自选列表"></div>
-      <div id="products" aria-label="数据源产品列表" hidden>
-        <div id="product-markets" class="product-markets" role="tablist" aria-label="合约 / 现货"></div>
-        <input id="product-search" class="product-search" type="search" autocomplete="off" spellcheck="false" aria-label="搜索产品" placeholder="搜索，如 sol">
-        <div id="product-count" class="product-count"></div>
-        <div id="product-list"></div>
-        <button id="product-more" class="product-more" type="button" hidden>显示更多</button>
-      </div>
-      <!-- 备注: every candle note of the open 备注本 (all sources and instruments, newest candle first). A row jumps to
-           the chart that holds that candle; the box under the picker filters by the note's text or the instrument. -->
-      <div id="notes" aria-label="K 线备注" hidden>
-        <!-- 备注本 (T-57): which notebook these notes come from; the picker (bar-notes.mjs) is the finder's control too. -->
-        <div id="note-book" class="book-slot" aria-label="备注本"></div>
-        <input id="note-search" class="product-search" type="search" autocomplete="off" spellcheck="false" aria-label="搜索备注" placeholder="搜索备注文字或品种">
-        <div id="note-count" class="product-count"></div>
-        <div id="note-list"></div>
-      </div>
-    </aside>
-    <!-- Deepcoin 持仓 (T-70): live floating PnL in the bottom-left of the sidebar; hidden when logged out or unconfigured. -->
-    <section id="positions-panel" class="positions-panel" aria-label="Deepcoin 持仓" hidden>
-      <div class="positions-head"><span>Deepcoin 持仓</span><button type="button" id="pnl-mode" class="pnl-mode" aria-label="持仓盈亏显示：金额（点击切换）" title="持仓盈亏显示：金额 / 价差（币价差，不受仓位大小影响）">金额</button><span id="positions-updated" class="positions-updated"></span></div>
-      <div id="signal-banner" class="signal-banner" role="status" aria-live="polite" hidden></div>
-      <div id="positions-list" class="positions-list"></div>
-      <button type="button" id="close-newest" class="close-newest" disabled>平最新仓 (Shift+A)</button>
-      <div id="close-newest-note" class="close-newest-note" hidden></div>
-      <div id="positions-summary" class="positions-summary" hidden></div>
-      <div id="positions-total" class="positions-total"></div>
-    </section>
-    <!-- 下单面板 (T-73): right-column card below positions; hidden when logged out. -->
+    <div class="trade-stack">
+    <!-- 下单面板 (T-73): first card of the right column's trade stack (three-column desktop), above 持仓; hidden when logged out. -->
     <section id="trade-panel" class="trade-panel" aria-label="下单" hidden>
       <div class="trade-head">
         <div class="trade-title-group">
@@ -203,6 +166,16 @@
         <div id="trade-status" class="trade-status" role="status"></div>
       </div>
     </section>
+    <!-- Deepcoin 持仓 (T-70): live floating PnL in the bottom-left of the sidebar; hidden when logged out or unconfigured. -->
+    <section id="positions-panel" class="positions-panel" aria-label="Deepcoin 持仓" hidden>
+      <div class="positions-head"><span>Deepcoin 持仓</span><button type="button" id="pnl-mode" class="pnl-mode" aria-label="持仓盈亏显示：金额（点击切换）" title="持仓盈亏显示：金额 / 价差（币价差，不受仓位大小影响）">金额</button><span id="positions-updated" class="positions-updated"></span></div>
+      <div id="signal-banner" class="signal-banner" role="status" aria-live="polite" hidden></div>
+      <div id="positions-list" class="positions-list"></div>
+      <button type="button" id="close-newest" class="close-newest" disabled>平最新仓 (Shift+A)</button>
+      <div id="close-newest-note" class="close-newest-note" hidden></div>
+      <div id="positions-summary" class="positions-summary" hidden></div>
+      <div id="positions-total" class="positions-total"></div>
+    </section>
     <!-- 条件单 列表 (C5): a popover, not a card of the right column (it used to squeeze the 自选 list). Closed it takes no
          layout space; the 「条件单」 button and its count are the only permanent thing. Desktop: fixed left of the column,
          level with that button (placed by market.mjs). Phone: a layer above the bottom bar (body.cond-open). Hidden when
@@ -237,6 +210,35 @@
       <div id="cond-list" class="cond-order-list"></div>
       <label class="cond-order-closed"><input type="checkbox" id="cond-show-closed"> 显示已结束的单</label>
     </section>
+    </div>
+    <aside id="market-aside">
+      <button type="button" id="aside-toggle" class="aside-toggle" aria-expanded="true" title="收起自选" aria-label="收起自选">‹</button>
+      <!-- 「自选」 and 「<当前数据源>」: the second tab lists every USDT product of the source on screen. -->
+      <div class="aside-head">
+        <div class="aside-tabs" role="tablist" aria-label="左栏">
+          <button type="button" class="aside-tab" data-tab="watch" role="tab" aria-pressed="true">自选</button>
+          <button type="button" class="aside-tab" data-tab="products" role="tab" aria-pressed="false">Binance</button>
+          <button type="button" class="aside-tab" data-tab="notes" role="tab" aria-pressed="false">备注</button>
+        </div>
+      </div>
+      <div id="watchlist" aria-label="自选列表"></div>
+      <div id="products" aria-label="数据源产品列表" hidden>
+        <div id="product-markets" class="product-markets" role="tablist" aria-label="合约 / 现货"></div>
+        <input id="product-search" class="product-search" type="search" autocomplete="off" spellcheck="false" aria-label="搜索产品" placeholder="搜索，如 sol">
+        <div id="product-count" class="product-count"></div>
+        <div id="product-list"></div>
+        <button id="product-more" class="product-more" type="button" hidden>显示更多</button>
+      </div>
+      <!-- 备注: every candle note of the open 备注本 (all sources and instruments, newest candle first). A row jumps to
+           the chart that holds that candle; the box under the picker filters by the note's text or the instrument. -->
+      <div id="notes" aria-label="K 线备注" hidden>
+        <!-- 备注本 (T-57): which notebook these notes come from; the picker (bar-notes.mjs) is the finder's control too. -->
+        <div id="note-book" class="book-slot" aria-label="备注本"></div>
+        <input id="note-search" class="product-search" type="search" autocomplete="off" spellcheck="false" aria-label="搜索备注" placeholder="搜索备注文字或品种">
+        <div id="note-count" class="product-count"></div>
+        <div id="note-list"></div>
+      </div>
+    </aside>
     </div>
     <section class="review">
       <div id="charts" class="chart-grid"></div>
@@ -342,7 +344,7 @@
   <script type="module">
     // REVIEW_VERSION: change it (and every "?v=" in the .mjs imports and the stylesheet link) whenever
     // any file in this folder changes. tests/review-version.test.mjs checks that they all match.
-    const REVIEW_VERSION = '20261124w';
+    const REVIEW_VERSION = '20261124x';
     // 本页自带登录：没有登录凭证时，页头出现密码框，填一次（和 Jesse 登录是同一个密码、同一个凭证），不必去 Jesse 主页登录。
     // 凭证和主页共用 localStorage 的 `main` 键，所以这里登录后主页也是已登录。
     const hasToken = () => { try { return !!JSON.parse(localStorage.getItem('main') ?? '{}').authToken; } catch { return false; } };
