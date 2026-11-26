@@ -7,54 +7,55 @@
 // yields have no push at all: CNBC's one-minute series and its quote are polled every 15 seconds.
 // The chart behaviour (range linking, price zoom, snapshots) and the overlays (the review page's display settings)
 // are reused from the review/finder modules instead of being reimplemented.
-import { t as createChart } from './lightweight-charts.mjs?v=20261126d';
-import { linkTimeRanges } from './data.mjs?v=20261126d';
-import { enablePriceZoom } from './pricezoom.mjs?v=20261126d';
-import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261126d';
-import { calculateIndicator, formingTail } from './indicators.mjs?v=20261126d';
-import { mountIndicatorEditor } from './controls.mjs?v=20261126d';
-import { legendItems } from './market-legend.mjs?v=20261126d';
+import { t as createChart } from './lightweight-charts.mjs?v=20261126e';
+import { linkTimeRanges } from './data.mjs?v=20261126e';
+import { enablePriceZoom } from './pricezoom.mjs?v=20261126e';
+import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261126e';
+import { calculateIndicator, formingTail } from './indicators.mjs?v=20261126e';
+import { mountIndicatorEditor } from './controls.mjs?v=20261126e';
+import { legendItems } from './market-legend.mjs?v=20261126e';
 import { klineStreamUrl, streamUrl, openTicker, openKlines, openMessages, okxCandleChannels, openOkxKlines,
-  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261126d';
+  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261126e';
 import { addSnapshotButton, addMaximizeButton, captureCard, captureCurrentTab, captureGrid, openAnnotator,
-  PageCaptureUnsupported, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261126d';
-import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261126d';
+  PageCaptureUnsupported, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261126e';
+import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261126e';
 import { BINANCE_SOURCE, DAY_BOUNDARY_KEY, DAY_BOUNDARY_UTC8, DEEPCOIN_SOURCE, MARKETS, MARKET_SOURCES, OKX_SOURCE,
   YIELD_SOURCE, YIELD_INSTRUMENTS, DEFAULT_YIELD_SYMBOL, YIELD_POLL_RANGE, aggregateCandles, barOpen, candleRequest,
   cnbcSymbolOf, dayOffsetSeconds, exchangeOf, instrumentName, isYieldSource, marketLabel, marketsOf, mergeYieldBars,
   mergeYieldDailyClose, normalizeDayBoundary, normalizeMarket, normalizeYieldSymbol, parseCnbcBars, parseCnbcQuote,
   parseMarketCandles, restoreDayBoundary, restoreSource, sessionIndicator, sessionTail, signedPoints, sourceLabel,
-  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261126d';
+  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261126e';
 import { BINANCE_EXCHANGE_INFO_URL, BINANCE_FAPI_MAX_LIMIT, BINANCE_PRODUCT_GROUPS, BINANCE_PRODUCT_SUBS, BREAKOUT_DAYS, MARKET_KEYS, MARKET_TIMEFRAMES, MAX_BARS, MAX_WATCHLIST, PRODUCT_PAGE, PROXY_CANDLES,
   PROXY_TICKERS, aggregateAnswer, addToWatchlist, breakoutStatus, cnbcChartUrl, cnbcQuoteUrl, closedCorrection, defaultSymbolFor, endTimeBefore,
   filterProducts, filterProductsByCategory, hoverTimeInWhitespace, isBreakoutWatched, klinesUrlFor, linkedBarTime, mergeCandles, miniTickerStreamUrl, minutesOf, nextTheme, pageSizeOf, parseBinanceCategories, parseKlines,
+  activeTimeframesFor, MOBILE_TF_KEY, restoreMobileTimeframe,
   parseMiniTicker, parseOkxCandles, proxyTickerRows, removeFromWatchlist, moveWatchItem, orderTimeframes,
   resolveTheme, restoreAsideCollapsed, restoreAsideTab, restoreListMarket, restoreSelection, restoreTheme,
   restoreTimeframes, restoreWatchlist, sameWatchItem, shiftLogical, synthesizeBeijingDailyFrom8h, tickerRows,
-  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261126d';
+  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261126e';
 // 币安传统金融合约的中文名备注 (T-tradfi-cn-names): the list, the watchlist and the search box all read this one table.
-import { tradfiCnName } from './tradfi-names.mjs?v=20261126d';
+import { tradfiCnName } from './tradfi-names.mjs?v=20261126e';
 // Candle notes (double-click a bar): the same box, key, 「注」 markers and stored file as the factor finder; the shared
 // module is why a note written on one page shows up on the other.
 import { barLabel, barsFor, createBarNoteBox, createBookPicker, barNoteBody, barNoteKey, barNoteOf, filterNoteRows,
   noteDigest, noteIdentity, noteMarkers, noteRowsFrom, noteSummary, noteTimeText, noteWhere, rememberNote, snapshotOf
-  } from './bar-notes.mjs?v=20261126d';
+  } from './bar-notes.mjs?v=20261126e';
 // The open 备注本 (`storage/labels/<book>.jsonl`): the same notebook as the factor finder, kept in one localStorage key.
-import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261126d';
+import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261126e';
 // The owner's own Deepcoin fills (T-59): 「我的成交」 marks his 开多 / 平多 / 开空 / 平空 on the candles of any crypto
 // source. The instrument mapping, the per-candle buckets, the markers and their line under the chart are pure functions
 // in market-fills.mjs; this page owns the request and the polling.
 import { FILLS_ENDPOINT, FILLS_KEY, FILLS_NOT_CONFIGURED, FILLS_POLL_MS, FILLS_WAIT_ENDPOINT, applyFillsWait,
   bucketFills, configuredOf, fillGroupsText, fillLabelsFit, fillsHave, fillsProgressText, fillsRequest, fillsStatusLine,
   fillsStreamText, fillsWaitBackoff, fillsWaitBody, mergeFillRows, mergeMarkers, parseFills }
-  from './market-fills.mjs?v=20261126d';
+  from './market-fills.mjs?v=20261126e';
 // The 价位 marks (T-62): one small triangle / circle per order at its own average price, drawn as a series primitive so
 // a mark sits on the price instead of under the candle. Each timeframe keeps one of three states (2026-11-17): 无 (clean
 // candles), 箭头 (only the fill arrows) or 点位 (only the price marks; 1h / 4h / 1D start on the arrows).
 import { FILL_PRICES_KEY, FILL_PRICE_MODE_LABELS, FillPricesPrimitive, cycleFillPrices, fillArrowMarkers, fillPriceMarksOn,
-  fillPriceMode, nextFillPriceMode, orderMarks, orderMarksText, readFillPrices } from './fill-prices.mjs?v=20261126d';
+  fillPriceMode, nextFillPriceMode, orderMarks, orderMarksText, readFillPrices } from './fill-prices.mjs?v=20261126e';
 // Current-candle close countdown (T-64): sits on the price axis right below the 「实时」 label.
-import { CountdownPrimitive } from './bar-countdown.mjs?v=20261126d';
+import { CountdownPrimitive } from './bar-countdown.mjs?v=20261126e';
 // Deepcoin swap positions panel (T-70, T-72): live floating PnL in the bottom-left of the sidebar.
 import {
   PNL_MODE_KEY, readPnlMode, formatSignedPrice, POSITIONS_ENDPOINT, POSITIONS_POLL_MS, POSITIONS_STALE_MS, POSITIONS_TICKER_MS, aggregatePositions, createFillRefreshCoalescer, formatPositionsUpdatedText,
@@ -62,14 +63,14 @@ import {
   formatQty, formatSignedPct, formatSignedUsdt, mergeDeepcoinSubscriptionSymbols, positionBase,
   positionsNeedingTickerFallback, summarizePositions, newestPosition, closeNewestConfirmText, closeNewestReason,
   POSITIONS_WAIT_ENDPOINT, isNewerPositions, positionsWaitBackoff, positionsWaitBody, readPositionsWait,
-} from './market-positions.mjs?v=20261126d';
+} from './market-positions.mjs?v=20261126e';
 // Trade signal panel (T-73): right-column card below positions; relays intents via Jesse backend.
 import {
   TRADE_CLOCK_SYNC_MS, TRADE_DEBOUNCE_MS, TRADE_DEFAULT_MAX_QTY, TRADE_DEFAULT_QTY, TRADE_ENDPOINTS,
   TRADE_HEALTH_POLL_MS, TRADE_KEYS, TRADE_LOCK_MS, TRADE_SYMBOL, TRADE_TTL_MS,
   buildIntentBody, calcClockOffset, computeTradeButtonStates, tradeShortcutAction, ratioQty, restoreTradePanel, TRADE_BALANCE_ENDPOINT, TRADE_BALANCE_POLL_MS, TRADE_PANEL_KEY, createDebouncer, describeHealthState, effectiveReceiptState, evaluateTradeGate,
   formatTradeStatusText, parseMaxPositions, positionQtyString, loadPendingSignals, removePendingSignal, savePendingSignal, stepQty, validateTradeQty,
-} from './market-trade.mjs?v=20261126d';
+} from './market-trade.mjs?v=20261126e';
 // 条件单 (C5, phase 1: fixed-price orders, rehearsal only): pure helpers; the server owns every rule and engine.
 import {
   COND_ACTIONS, COND_CANCEL_CONFIRM_MS, COND_DEFAULT_HOURS, COND_ENDPOINTS, COND_LOCKED_NOTE, COND_MAX_HOURS,
@@ -84,7 +85,7 @@ import {
   condQuickShortcut, condQuickPlan, condQuickRoute, condQuickFallbackAction, condQuickPointerPrice, condQuickPlacement, formToPricePreview,
   condPrefillFromOrder, condPrefillFromPosition, pickHoveredCondLine, condLineHoverPlacement,
   CHART_INTERACTION,
-} from './market-cond.mjs?v=20261126d';
+} from './market-cond.mjs?v=20261126e';
 
 // The bottom bar's four action buttons confirm with one click; hovering 指标线 in the compact sheet explains what it needs
 // (the visible hint line is hidden there).
@@ -189,6 +190,14 @@ if (!read(MARKET_KEYS.yieldSeed)) {
   write(MARKET_KEYS.yieldSeed, '1');
 }
 let timeframes = restoreTimeframes(read(MARKET_KEYS.timeframes));
+// T-mobile-single-chart: a phone draws one full-width chart, so it keeps its single timeframe here — its own key, never
+// written back into `timeframes`, which is the desktop's multi-checkbox list (prefs-sync keeps that one in step).
+const mobileQuery = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+  ? window.matchMedia('(max-width: 700px)') : null;
+const isMobileChartMode = () => Boolean(mobileQuery?.matches);
+let mobileTf = restoreMobileTimeframe(read(MOBILE_TF_KEY), timeframes);
+/** The timeframes this screen draws right now: one on a phone, the checked ones on a desktop. */
+const renderedTimeframes = () => activeTimeframesFor({ mobile: isMobileChartMode(), mobileTf, desktopTimeframes: timeframes });
 let dayBoundary = restoreDayBoundary(read(DAY_BOUNDARY_KEY));
 // 「自选 | <数据源>」: which of the two left column tabs is open, and the product list's 合约 / 现货 sub-tab.
 let asideTab = restoreAsideTab(read(MARKET_KEYS.aside));
@@ -1177,7 +1186,7 @@ async function refreshAll() {
 // draw) goes through here: live updates change the charts in place.
 async function render() {
   const version = ++loadVersion;
-  const ordered = [...timeframes].sort((a, b) => MARKET_TIMEFRAMES.indexOf(a) - MARKET_TIMEFRAMES.indexOf(b));
+  const ordered = [...renderedTimeframes()].sort((a, b) => MARKET_TIMEFRAMES.indexOf(a) - MARKET_TIMEFRAMES.indexOf(b));
   status(`正在读取 ${symbol} 的 K 线…`);
   let answers;
   try { answers = await Promise.all(ordered.map(tf => fetchCandles(source, market, symbol, tf, { limit: pageSizeOf(source) }))); }
@@ -1220,7 +1229,7 @@ async function openSelection(nextSource, nextMarket, input) {
   const version = ++loadVersion;
   try {
     // A yield is probed with the small `1D` range (a few hundred one-minute bars) instead of the panel's whole series.
-    await fetchCandles(nextSource, wantedMarket, next, timeframes[0],
+    await fetchCandles(nextSource, wantedMarket, next, renderedTimeframes()[0],
       isYieldSource(nextSource) ? { range: YIELD_POLL_RANGE } : { limit: 5 });
   } catch (error) {
     if (version === loadVersion) { status(error.message, true); paintSource(); }
@@ -1921,15 +1930,16 @@ function paintLiveNote() {
  *  `open` that returns its stop(). Binance and OKX only; Deepcoin and the yields have no candle stream. */
 function klineStreamFor() {
   if (source === BINANCE_SOURCE) {
-    const url = klineStreamUrl(exchangeOf(source, market), symbol, timeframes,
+    const url = klineStreamUrl(exchangeOf(source, market), symbol, renderedTimeframes(),
       { beijingDaily: dayBoundary === DAY_BOUNDARY_UTC8, dayBoundary });
     return url ? { key: url, open: callbacks => openKlines(url, callbacks) } : null;
   }
   if (source === OKX_SOURCE) {
-    const channels = okxCandleChannels(timeframes, dayBoundary);
+    const tfs = renderedTimeframes();
+    const channels = okxCandleChannels(tfs, dayBoundary);
     if (!channels.length) return null;
     return { key: `${symbol}|${market}|${channels.join(',')}`,
-      open: callbacks => openOkxKlines(symbol, timeframes, { ...callbacks, dayBoundary }) };
+      open: callbacks => openOkxKlines(symbol, tfs, { ...callbacks, dayBoundary }) };
   }
   return null;
 }
@@ -2777,7 +2787,15 @@ async function jumpToNote(row) {
     return;
   }
   if (!MARKET_TIMEFRAMES.includes(row.tf)) { status(`看行情页没有 ${row.tf} 这个周期。`, true); return; }
-  if (!timeframes.includes(row.tf)) {
+  if (isMobileChartMode()) {
+    // The phone draws one chart only: the note's timeframe becomes that chart (its own key, the desktop list is left
+    // alone) and the render() openSelection runs below finds the panel.
+    if (mobileTf !== row.tf) {
+      mobileTf = row.tf;
+      write(MOBILE_TF_KEY, mobileTf);
+      paintTimeframes();
+    }
+  } else if (!timeframes.includes(row.tf)) {
     timeframes = orderTimeframes([...timeframes, row.tf]);
     write(MARKET_KEYS.timeframes, JSON.stringify(timeframes));
     paintTimeframes();
@@ -2818,6 +2836,30 @@ function showNoteBar(panel, time) {
 // ---- Controls --------------------------------------------------------------
 function paintTimeframes() {
   const box = $('m-timeframes');
+  // A phone draws one full-width chart, so its strip is a single-choice row of pills (no 16 px checkboxes: the width
+  // goes to the chart, and a tap cannot leave zero or four charts on screen).
+  if (isMobileChartMode()) {
+    box.replaceChildren(...MARKET_TIMEFRAMES.map(tf => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'mobile-tf-btn';
+      button.textContent = tf;
+      button.setAttribute('aria-pressed', String(tf === mobileTf));
+      button.setAttribute('aria-label', `${tf} 周期`);
+      button.onclick = () => {
+        if (tf === mobileTf) return;
+        mobileTf = tf;
+        write(MOBILE_TF_KEY, mobileTf);
+        for (const other of box.querySelectorAll('.mobile-tf-btn')) {
+          other.setAttribute('aria-pressed', String(other.textContent === mobileTf));
+        }
+        status('');
+        render();
+      };
+      return button;
+    }));
+    return;
+  }
   box.replaceChildren(...MARKET_TIMEFRAMES.map(tf => {
     const label = document.createElement('label');
     const input = document.createElement('input');
@@ -5447,6 +5489,9 @@ function start() {
   setInterval(paintClock, 1000);
   setInterval(() => { if (!document.hidden) for (const panel of panels) panel.countdownPrimitive?.tick(); }, 1000);
   paintSource(); paintTimeframes(); paintDayBoundary(); paintHeight(); paintWatchlist(); paintAside(); paintAsideCollapsed(); paintFillsToggle();
+  // Crossing the 700 px breakpoint (a rotated phone, a resized window) rebuilds what the screen draws: the strip turns
+  // from pills into the desktop checkboxes (or back) and the charts follow the matching timeframe list.
+  mobileQuery?.addEventListener?.('change', () => { paintTimeframes(); render(); });
   const mainTypes = Object.keys(INDICATORS).filter(type => INDICATORS[type].pane === 'main');
   mountIndicatorEditor(preferences, { storageKey: MARKET_STORAGE_KEY, types: mainTypes, changed: refreshIndicators });
   $('open-settings').onclick = () => {

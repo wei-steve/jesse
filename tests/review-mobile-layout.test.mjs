@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+// T-mobile-single-chart: the phone's own single timeframe is a pure decision (one chart on a phone, the checked list on
+// a desktop), so it is tested here directly instead of through a browser.
+import { MARKET_TIMEFRAMES, MOBILE_TF_KEY, activeTimeframesFor, restoreMobileTimeframe } from
+  '../jesse/static/review/market-data.mjs';
 
 // T-mobile-layout: the phone (max-width:700px) 看行情 page was squeezing the first K-line chart into ~30 px — two bar
 // rows, the 自选 card inheriting the desktop min-height and a 7-row bottom bar. The fix is 看图优先 (chart first): one
@@ -155,10 +159,64 @@ test('the phone 自选 card is a drawer that takes no room while closed', () => 
 });
 
 test('the first chart fills the space between the bar and the bottom 下单 bar', () => {
-  assert.ok(declared('.market .chart-host', 'height:max(320px,calc(100svh - var(--trade-bar-h,190px) - 96px))'));
+  // T-mobile-single-chart: one full-width chart, so its host is what is left of the viewport under the bar and above
+  // the trade bar (and never under 300 px).
+  assert.ok(declared('.market .chart-host', 'height:max(300px,calc(100svh - var(--trade-bar-h,190px) - 104px))'));
   const main = phoneRule('.market main');
-  assert.ok(main.includes('padding:6px 6px calc(var(--trade-bar-h,190px) + 10px)'), `phone main: ${main}`);
-  assert.ok(main.includes('gap:8px'));
+  assert.ok(main.includes('padding:4px 4px calc(var(--trade-bar-h,190px) + 4px)'), `phone main: ${main}`);
+  assert.ok(main.includes('gap:4px'));
+});
+
+test('the phone chart-grid has no side margin, so the candles get the whole width', () => {
+  // The old 18 + 26 px blank strip was a place to start a page scroll beside the cards; with a single full-width chart
+  // there is nothing to scroll beside, so those 44 px go back to the chart.
+  assert.deepEqual(rules('.market .chart-grid', true), ['margin-left:0;margin-right:0;gap:0']);
+  // The desktop grid rules are untouched (the flat 2-column grid and its 700 px single column stay).
+  assert.ok(flat.includes('.chart-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}'));
+  assert.ok(flat.includes('.chart-grid{grid-template-columns:1fr}'));
+  assert.equal(rules('.market .chart-grid', false).length, 0, 'no desktop rule gives the chart-grid a margin');
+});
+
+test('the phone bar hides the brand and never clips the 自选 pill on the left', () => {
+  assert.equal(phoneRule('.market header.market-topbar .mt-brand'), 'display:none');
+  const pill = phoneRule('#m-mobile-sym');
+  for (const property of ['flex:none', 'justify-content:flex-start', 'max-width:none', 'padding:0 7px', 'font-size:12px']) {
+    assert.ok(pill.includes(property), `the 自选 pill is missing ${property}`);
+  }
+  // The desktop pill stays hidden, as before.
+  assert.ok(rules('#m-mobile-sym,#m-mobile-tools', false).includes('display:none'));
+});
+
+test('the phone 周期 strip is a single-choice row of pills', () => {
+  const button = phoneRule('.mobile-tf-btn');
+  for (const property of ['border:1px solid var(--border-control)', 'background:var(--bg-card)', 'color:var(--text-muted)',
+    'padding:3px 7px', 'font-size:12px', 'line-height:1.2', 'border-radius:7px', 'white-space:nowrap', 'flex:none']) {
+    assert.ok(button.includes(property), `the pill is missing ${property}`);
+  }
+  const pressed = phoneRule('.mobile-tf-btn[aria-pressed=true]');
+  for (const property of ['background:var(--bg-hover)', 'border-color:var(--accent)', 'color:var(--accent)', 'font-weight:700']) {
+    assert.ok(pressed.includes(property), `the pressed pill is missing ${property}`);
+  }
+  // Phone-only: the desktop strip keeps its checkboxes.
+  assert.equal(rules('.mobile-tf-btn', false).length, 0);
+  assert.ok(js.includes("'mobile-tf-btn'"), 'paintTimeframes builds the pills');
+  assert.ok(js.includes("setAttribute('aria-pressed'"), 'a pill reports whether it is the drawn one');
+});
+
+test('market.mjs draws the rendered timeframes, not the desktop list', () => {
+  const render = /async function render\(\) \{[\s\S]*?\n\}/.exec(js)?.[0] ?? '';
+  assert.ok(render.includes('const ordered = [...renderedTimeframes()]'), `render builds from renderedTimeframes(): ${render}`);
+  assert.ok(render.includes('panels = ordered.map('), 'one panel per rendered timeframe — exactly one on a phone');
+  assert.ok(js.includes('const renderedTimeframes = () => activeTimeframesFor('), 'the helper is defined once');
+  assert.ok(js.includes('mobile: isMobileChartMode(), mobileTf, desktopTimeframes: timeframes'),
+    'it reads the phone state and the desktop list');
+  // Both the network stream and the one-off probe ask for what is on screen.
+  const kline = /function klineStreamFor\(\) \{[\s\S]*?\n\}/.exec(js)?.[0] ?? '';
+  assert.ok(kline.includes('renderedTimeframes()'), `the kline stream follows the screen: ${kline}`);
+  const openSelection = /async function openSelection\([\s\S]*?\n\}/.exec(js)?.[0] ?? '';
+  assert.ok(openSelection.includes('renderedTimeframes()[0]'), 'the probe asks for the drawn timeframe');
+  // The phone choice lives in its own key and the breakpoint rebuilds both strip and charts.
+  assert.ok(js.includes("mobileQuery?.addEventListener?.('change', () => { paintTimeframes(); render(); })"));
 });
 
 test('the collapsed phone bar is 3 compact rows and 全平 sits beside 条件单', () => {
@@ -237,4 +295,43 @@ test('market.mjs closes the phone drawers whenever another surface takes over', 
   assert.ok(/if \(event\.target\.closest\?\.\('main, \.review'\)\) closeMobileDrawers\(\);/.test(js));
   assert.ok(/event\.target\.closest\?\.\('#m-mobile-sym, #m-mobile-tools, #market-aside, #m-form'\)/.test(js),
     'a tap inside a drawer never closes it');
+});
+
+// --- The phone's single timeframe (pure) ---------------------------------------------------------------------------
+
+test('the phone key is its own localStorage entry, apart from the desktop list', () => {
+  assert.equal(MOBILE_TF_KEY, 'jesse.market.mobileTf.v1');
+  // The desktop key keeps the multi-timeframe list; the phone never writes into it.
+  assert.notEqual(MOBILE_TF_KEY, 'jesse.market.timeframes.v1');
+});
+
+test('restoreMobileTimeframe keeps a drawable choice and otherwise inherits the desktop one', () => {
+  for (const tf of MARKET_TIMEFRAMES) assert.equal(restoreMobileTimeframe(tf, ['4h', '1h']), tf);
+  // A broken / missing / unknown saved value falls back to the desktop list's first timeframe…
+  for (const saved of [null, undefined, '', '2h', '15', 42, {}]) {
+    assert.equal(restoreMobileTimeframe(saved, ['4h', '1h', '15m', '5m']), '4h');
+  }
+  // …and to 15m when even that is unusable.
+  for (const desktop of [undefined, null, [], ['2h'], '4h']) {
+    assert.equal(restoreMobileTimeframe(null, desktop), '15m');
+  }
+  assert.equal(restoreMobileTimeframe(' 1h ', ['4h']), '1h', 'the saved value is trimmed');
+});
+
+test('activeTimeframesFor returns exactly one timeframe on a phone and the whole list on a desktop', () => {
+  const desktop = ['4h', '1h', '15m', '5m'];
+  assert.deepEqual(activeTimeframesFor({ mobile: true, mobileTf: '5m', desktopTimeframes: desktop }), ['5m']);
+  // An unusable phone value still yields one chart, not four.
+  assert.deepEqual(activeTimeframesFor({ mobile: true, mobileTf: 'nope', desktopTimeframes: desktop }), ['4h']);
+  assert.deepEqual(activeTimeframesFor({ mobile: false, mobileTf: '5m', desktopTimeframes: desktop }), desktop);
+  // Nothing is copied back into (or reordered in) the desktop array.
+  const copy = activeTimeframesFor({ mobile: true, mobileTf: '5m', desktopTimeframes: desktop });
+  copy[0] = '1D';
+  copy.push('1W');
+  assert.deepEqual(desktop, ['4h', '1h', '15m', '5m'], 'the desktop list is never mutated');
+  const desktopCopy = activeTimeframesFor({ mobile: false, desktopTimeframes: desktop });
+  desktopCopy.push('1D');
+  assert.deepEqual(desktop, ['4h', '1h', '15m', '5m'], 'the desktop answer is a copy too');
+  // A page with no saved list at all still draws one chart.
+  assert.deepEqual(activeTimeframesFor({ mobile: true }), ['15m']);
 });

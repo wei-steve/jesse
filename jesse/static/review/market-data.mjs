@@ -4,7 +4,7 @@
 // No DOM, no fetch, no websocket: tests/review-market-data.test.mjs runs every function in this file with node.
 import { BINANCE_SOURCE, DEFAULT_MARKET, DEFAULT_SOURCE, DEFAULT_YIELD_SYMBOLS, OKX_SOURCE, YIELD_SOURCE, MARKETS,
   aggregateCandles, barOpen, candleRequest, defaultSymbolOf, migrateSource, normalizeMarket, normalizeSymbol,
-  symbolOf } from './market-sources.mjs?v=20261126d';
+  symbolOf } from './market-sources.mjs?v=20261126e';
 
 // Binance USDTⓈ-M futures, public and CORS-open (`access-control-allow-origin: *`), so the browser talks to the
 // exchange directly: any USDT perpetual can be watched, nothing has to be imported into Jesse's database and no
@@ -638,6 +638,32 @@ export function restoreTimeframes(serialized) {
   try { value = JSON.parse(serialized); } catch { return [...DEFAULT_TIMEFRAMES]; }
   const list = orderTimeframes(value);
   return list.length ? list : [...DEFAULT_TIMEFRAMES];
+}
+
+// The phone shows ONE full-width chart and picks its timeframe from the top bar (T-mobile-single-chart), so its single
+// choice lives in its own key: the desktop's multi-timeframe list (`MARKET_KEYS.timeframes`) is never overwritten by a
+// tap on the phone's pills — the two screens keep their own picture of the same instrument.
+export const MOBILE_TF_KEY = 'jesse.market.mobileTf.v1';
+
+/**
+ * The timeframe the phone draws: the saved one while it is still one this page can draw, otherwise the desktop list's
+ * first timeframe (the phone opens on what is on the big screen), and `15m` when even that is unavailable.
+ */
+export function restoreMobileTimeframe(saved, desktopTimeframes) {
+  const value = String(saved ?? '').trim();
+  if (MARKET_TIMEFRAMES.includes(value)) return value;
+  const first = Array.isArray(desktopTimeframes) ? desktopTimeframes[0] : null;
+  return MARKET_TIMEFRAMES.includes(first) ? first : '15m';
+}
+
+/**
+ * The timeframes `render()` builds: exactly one while the page is on a phone (its own `mobileTf`), and the whole
+ * desktop selection otherwise. A copy is returned either way, so no caller can mutate the saved desktop list.
+ */
+export function activeTimeframesFor({ mobile, mobileTf, desktopTimeframes } = {}) {
+  const desktop = Array.isArray(desktopTimeframes) ? desktopTimeframes : [];
+  if (!mobile) return [...desktop];
+  return [restoreMobileTimeframe(mobileTf, desktop)];
 }
 
 /** `watch` / `products` / `notes`: which of the left column's tabs was open. */

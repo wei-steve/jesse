@@ -456,7 +456,7 @@ main[hidden]{display:none}
   .market .review{order:2}
   .market .positions-panel{display:none}
   .market.pos-open .positions-panel:not([hidden]){display:flex;position:fixed;left:0;right:0;bottom:var(--trade-bar-h,150px);z-index:49;max-height:45vh;overflow-y:auto;border-radius:12px 12px 0 0;border-bottom:0;box-shadow:0 -4px 18px rgba(0,0,0,.2)}
-  .market .chart-host{height:max(320px,calc(100svh - var(--trade-bar-h,190px) - 96px))}
+  .market .chart-host{height:max(300px,calc(100svh - var(--trade-bar-h,190px) - 104px))}
   .trade-summary{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;min-height:26px;border:0;background:transparent;padding:1px 2px;font-size:12px;font-weight:600;color:var(--text-secondary);font-variant-numeric:tabular-nums}
   .trade-summary:hover{background:transparent}
   .trade-summary.up .trade-summary-amt{color:var(--up)}
@@ -535,9 +535,10 @@ main[hidden]{display:none}
 .market-legend{top:30px}
 body.legend-off .market-legend{display:none}
 
-/* Phone: keep a blank page strip to the right of the chart cards, outside them, so a finger can start a page
-   scroll there without touching the price scale (which stretches the candles). */
-@media(max-width:700px){.market .chart-grid{margin-left:18px;margin-right:26px}}
+/* Phone (T-mobile-single-chart): ONE full-width chart, so the 44 px blank strip that used to sit beside the cards (a
+   place to start a page scroll without touching the price scale) is no longer needed — a single chart that fills the
+   screen has nothing to scroll beside. Its width goes back to the candles. */
+@media(max-width:700px){.market .chart-grid{margin-left:0;margin-right:0;gap:0}}
 
 
 /* 条件单 (C5): entry in the trade card, the order list, and the create dialog. Class names carry the cond-order- prefix
@@ -792,11 +793,14 @@ body.legend-off .market-legend{display:none}
   .market header.market-topbar{height:44px;min-height:44px;max-height:44px;flex-wrap:nowrap;row-gap:0;padding:0 8px;gap:6px;overflow:hidden}
   /* A logged-out page appends the login box to the same row; it needs a second line, so only then may the bar grow. */
   .market header.market-topbar:has(.login-form){height:auto;min-height:44px;max-height:none;flex-wrap:wrap;row-gap:4px;padding:6px 8px}
-  .market header.market-topbar .mt-brand{order:0;flex:none}
+  /* The brand text is dropped on a phone (T-mobile-single-chart): its ~26 px go to the instrument + price pill, whose
+     first letters used to be clipped. */
+  .market header.market-topbar .mt-brand{display:none}
   .market header.market-topbar .mt-brand h1,.market header.market-topbar .mt-brand p{display:none}
   .market header.market-topbar .brand{font-size:13px;padding:2px 6px;border-radius:6px}
-  /* 自选 pill: 当前品种 + 最新价 + ▾ (market.mjs keeps the text up to date). */
-  #m-mobile-sym{order:1;display:inline-flex;align-items:center;justify-content:center;flex:0 1 auto;min-width:0;max-width:46vw;height:30px;padding:0 8px;font-size:13px;font-weight:600;line-height:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-radius:8px;background:var(--bg-subtle);color:var(--text);font-variant-numeric:tabular-nums}
+  /* 自选 pill: 当前品种 + 最新价 + ▾ (market.mjs keeps the text up to date). Left-aligned and never ellipsised from the
+     left, so `BTC 60,691.5 ▾` always reads from its first letter. */
+  #m-mobile-sym{order:1;display:inline-flex;align-items:center;justify-content:flex-start;flex:none;min-width:0;max-width:none;height:30px;padding:0 7px;font-size:12px;font-weight:600;line-height:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-radius:8px;background:var(--bg-subtle);color:var(--text);font-variant-numeric:tabular-nums}
   #m-mobile-sym[aria-expanded=true]{border-color:var(--accent);background:var(--bg-hover);color:var(--accent)}
   .market header.market-topbar .bar-actions{order:4;margin-left:auto}
   .market header.market-topbar .nav-toggle{order:0;margin-left:auto}
@@ -812,6 +816,10 @@ body.legend-off .market-legend{display:none}
   /* The old phone rule broke 周期 onto its own full-width row; the scrolling bar keeps it inline. */
   .market header.market-topbar .market-timeframes{order:0;flex:0 0 auto;flex-wrap:nowrap;overflow:visible;padding-bottom:0}
   .market header.market-topbar .market-timeframes>*{flex:none}
+  /* The phone's single-choice 周期 胶囊 (paintTimeframes): a tap switches the one chart, the choice sticks in
+     localStorage `jesse.market.mobileTf.v1` and the desktop's multi-checkbox list is left alone. */
+  .mobile-tf-btn{border:1px solid var(--border-control);background:var(--bg-card);color:var(--text-muted);padding:3px 7px;font-size:12px;line-height:1.2;border-radius:7px;white-space:nowrap;flex:none}
+  .mobile-tf-btn[aria-pressed=true]{background:var(--bg-hover);border-color:var(--accent);color:var(--accent);font-weight:700}
   .market header.market-topbar .login-form{order:5;flex:1 1 100%;flex-wrap:wrap;white-space:normal}
   /* Phone: drop the 登录后可用… sentence so the login box stays one row in the bar. */
   .market header.market-topbar .login-form>span:first-child{display:none}
@@ -819,7 +827,8 @@ body.legend-off .market-legend{display:none}
   .market.mobile-watch-open .side-col aside{display:flex;position:fixed;top:44px;left:0;right:0;z-index:45;max-height:65vh;overflow:hidden;border-radius:0 0 12px 12px;box-shadow:0 10px 28px rgba(10,20,40,.28)}
   .market.mobile-watch-open #watchlist{flex-direction:column;overflow-x:hidden;overflow-y:auto;max-height:none}
   .market.mobile-watch-open .watch-row{width:100%;min-width:0}
-  /* The chart area: 6 px around it, and enough bottom padding that the fixed 下单 bar never covers the last chart. */
-  .market main{padding:6px 6px calc(var(--trade-bar-h,190px) + 10px);gap:8px}
+  /* The chart area: 4 px around it (the bar above and the trade bar below are its frame), and enough bottom padding
+     that the fixed 下单 bar never covers the last chart. */
+  .market main{padding:4px 4px calc(var(--trade-bar-h,190px) + 4px);gap:4px}
   .market .display-settings,.market .notice-drawer{max-height:60vh}
 }
