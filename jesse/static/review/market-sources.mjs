@@ -1,4 +1,4 @@
-import { calculateIndicator, formingTail, tailBars } from './indicators.mjs?v=20261126g';
+import { calculateIndicator, formingTail, tailBars } from './indicators.mjs?v=20261126h';
 // The 看行情 page's sources (market.mjs): an exchange-level list (Binance / OKX / Deepcoin) plus the two CNBC ones (the
 // US treasury yields and 美股 / 指数: QQQ and the Nasdaq futures / indices, or any US ticker CNBC quotes), each with the
 // contract / spot sub-markets it has, the instruments it defaults to, the exchange-side bar spelling of every
@@ -495,9 +495,10 @@ export function parseCnbcQuote(payload) {
 /**
  * CNBC's quote answer of 美股 / 指数 rows: `{symbol, price, change, changePct, extType}`. `price` is the extended-hours
  * print (盘前 / 盘后, `extType` `PRE_MKT` / `POST_MKT`) whenever CNBC has a finite `ExtendedMktQuote.last`, because that
- * is the quote the owner wants for QQQ before 09:30 and after 16:00 ET; otherwise it is the regular `last`. `change`
- * mirrors `changePct` (already a percent: `0.42` means +0.42%, `%` and thousands commas stripped) so a watchlist row
- * keeps the same `{symbol, price, change}` shape the yields use and the page formats it with signedPercent.
+ * is the quote the owner wants for QQQ before 09:30 and after 16:00 ET; otherwise it is the regular `last`. `changePct`
+ * is CNBC's percentage number (`0.42` means +0.42%, `%` and thousands commas stripped) and `change` is the matching
+ * fraction (`0.0042`) that `market.mjs`'s `signedPercent` expects — matching Binance / OKX / Deepcoin quotes so +0.42%
+ * never renders as +42.00%.
  */
 export function parseCnbcEquityQuotes(payload) {
   const raw = payload?.FormattedQuoteResult?.FormattedQuote;
@@ -513,8 +514,9 @@ export function parseCnbcEquityQuotes(payload) {
     if (!Number.isFinite(price) || price <= 0) continue;
     const extendedPct = cnbcNumber(extended?.change_pct);
     const pct = inExtended && Number.isFinite(extendedPct) ? extendedPct : cnbcNumber(row?.change_pct);
-    const change = Number.isFinite(pct) ? pct : null;
-    quotes.push({ symbol, price, change, changePct: change,
+    const changePct = Number.isFinite(pct) ? pct : null;
+    const change = changePct === null ? null : Number((changePct / 100).toPrecision(12));
+    quotes.push({ symbol, price, change, changePct,
       extType: inExtended ? String(extended?.type ?? '').trim().toUpperCase() : '' });
   }
   return quotes;

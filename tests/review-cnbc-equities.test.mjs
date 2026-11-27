@@ -165,16 +165,16 @@ test('a US quote becomes a price and a percent change', () => {
     cnbcQuote('QQQ', '633.93', '-0.65%'),
     cnbcQuote('SPY', '680.10', '+0.31%'),
   ] } }), [
-    { symbol: 'QQQ', price: 633.93, change: -0.65, changePct: -0.65, extType: '' },
-    { symbol: 'SPY', price: 680.1, change: 0.31, changePct: 0.31, extType: '' },
+    { symbol: 'QQQ', price: 633.93, change: -0.0065, changePct: -0.65, extType: '' },
+    { symbol: 'SPY', price: 680.1, change: 0.0031, changePct: 0.31, extType: '' },
   ]);
   // The comma of a thousands-separated index / future is text, not a decimal point.
   assert.deepEqual(parseCnbcEquityQuotes({ FormattedQuoteResult: { FormattedQuote: [
     cnbcQuote('@ND.1', '26,636.75', '+2.06%'),
-  ] } }), [{ symbol: 'NQ', price: 26636.75, change: 2.06, changePct: 2.06, extType: '' }]);
+  ] } }), [{ symbol: 'NQ', price: 26636.75, change: 0.0206, changePct: 2.06, extType: '' }]);
   // One symbol comes back as a single object, not an array.
   assert.deepEqual(parseCnbcEquityQuotes({ FormattedQuoteResult: { FormattedQuote: cnbcQuote('NVDA', '182.55', '-1.20%') } }),
-    [{ symbol: 'NVDA', price: 182.55, change: -1.2, changePct: -1.2, extType: '' }]);
+    [{ symbol: 'NVDA', price: 182.55, change: -0.012, changePct: -1.2, extType: '' }]);
   for (const broken of [null, {}, { FormattedQuoteResult: null }, { FormattedQuoteResult: { FormattedQuote: [] } },
     { status: 'ERROR' }]) {
     assert.deepEqual(parseCnbcEquityQuotes(broken), [], JSON.stringify(broken));
@@ -187,13 +187,13 @@ test('the extended-hours print is the price while CNBC has one', () => {
     cnbcQuote('QQQ', '633.93', '-0.65%', { type: 'POST_MKT', last: '636.61', change_pct: '+0.42%', changetype: 'UP' }),
     cnbcQuote('TSLA', '420.10', '+1.10%', { type: 'PRE_MKT', last: '425.30', change_pct: '+1.24%' }),
   ] } }), [
-    { symbol: 'QQQ', price: 636.61, change: 0.42, changePct: 0.42, extType: 'POST_MKT' },
-    { symbol: 'TSLA', price: 425.3, change: 1.24, changePct: 1.24, extType: 'PRE_MKT' },
+    { symbol: 'QQQ', price: 636.61, change: 0.0042, changePct: 0.42, extType: 'POST_MKT' },
+    { symbol: 'TSLA', price: 425.3, change: 0.0124, changePct: 1.24, extType: 'PRE_MKT' },
   ]);
   // An empty extended quote is no extended quote: the regular last and its change stay.
   assert.deepEqual(parseCnbcEquityQuotes({ FormattedQuoteResult: { FormattedQuote: [
     cnbcQuote('AAPL', '275.10', '-0.10%', { type: '', last: '', change_pct: '' }),
-  ] } }), [{ symbol: 'AAPL', price: 275.1, change: -0.1, changePct: -0.1, extType: '' }]);
+  ] } }), [{ symbol: 'AAPL', price: 275.1, change: -0.001, changePct: -0.1, extType: '' }]);
   // A quote with no usable last at all is dropped instead of drawn as 0.
   for (const broken of [cnbcQuote('MU', '--', '+0.10%'), cnbcQuote('MU', '', ''), cnbcQuote('MU', '0', '+0.10%')]) {
     assert.deepEqual(parseCnbcEquityQuotes({ FormattedQuoteResult: { FormattedQuote: [broken] } }), [], JSON.stringify(broken));
@@ -218,12 +218,12 @@ const body = (name, pattern = `function ${name}\\(`) =>
   new RegExp(`${pattern}[^]*?\\) \\{([\\s\\S]*?)\\n\\}`).exec(page)?.[1] ?? '';
 
 test('market.mjs imports the US source, its list and the CNBC predicate', () => {
-  assert.match(page, /from '\.\/market-sources\.mjs\?v=20261126g'/);
+  assert.match(page, /from '\.\/market-sources\.mjs\?v=20261126h'/);
   for (const name of ['US_EQUITY_SOURCE', 'US_EQUITY_INSTRUMENTS', 'isUsEquitySource', 'isCnbcSource',
     'parseCnbcEquityQuotes']) {
     assert.ok(page.includes(name), `${name} is imported`);
   }
-  assert.ok(page.includes("from './market-sources.mjs?v=20261126g';"));
+  assert.ok(page.includes("from './market-sources.mjs?v=20261126h';"));
 });
 
 test('every CNBC path is keyed on isCnbcSource instead of the yields alone', () => {
