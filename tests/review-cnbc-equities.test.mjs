@@ -317,12 +317,12 @@ const body = (name, pattern = `function ${name}\\(`) =>
   new RegExp(`${pattern}[^]*?\\) \\{([\\s\\S]*?)\\n\\}`).exec(page)?.[1] ?? '';
 
 test('market.mjs imports the US source, its list and the CNBC predicate', () => {
-  assert.match(page, /from '\.\/market-sources\.mjs\?v=20261126i'/);
+  assert.match(page, /from '\.\/market-sources\.mjs\?v=20261126j'/);
   for (const name of ['US_EQUITY_SOURCE', 'US_EQUITY_INSTRUMENTS', 'isUsEquitySource', 'isCnbcSource',
     'parseCnbcEquityQuotes']) {
     assert.ok(page.includes(name), `${name} is imported`);
   }
-  assert.ok(page.includes("from './market-sources.mjs?v=20261126i';"));
+  assert.ok(page.includes("from './market-sources.mjs?v=20261126j';"));
 });
 
 test('every CNBC path is keyed on isCnbcSource instead of the yields alone', () => {
@@ -430,12 +430,12 @@ test('the page stores the session with the quote and paints 休市 / 盘前 / �
 test('review.css gives the session capsule a compact chip, hidden in the 84px strip', () => {
   const css = readFileSync(new URL('../jesse/static/review/review.css', import.meta.url), 'utf8');
   const mkt = /^\.watch-mkt\{([^}]*)\}/m.exec(css)?.[1] ?? '';
-  for (const rule of ['display:inline-flex', 'font-size:9px', 'padding:1px 4px', 'border-radius:3px',
+  for (const rule of ['display:inline-flex', 'font-size:10px', 'font-weight:700', 'padding:1px 5px', 'border-radius:4px',
     'white-space:nowrap', 'flex-shrink:0']) {
     assert.ok(mkt.includes(rule), rule);
   }
   assert.match(css, /\.watch-mkt\[hidden\]\{display:none\}/);
-  assert.match(css, /\.watch-mkt\.closed\{color:var\(--text-muted\);background:var\(--border-soft\);border:1px solid var\(--border-control\)\}/);
-  assert.match(css, /\.watch-mkt\.ext\{color:var\(--warn\);background:var\(--bg-fresh\)\}/);
+  assert.match(css, /\.watch-mkt\.closed\{color:#111827;background:#f59e0b;border:1px solid #fbbf24\}/);
+  assert.match(css, /\.watch-mkt\.ext\{color:#fff;background:var\(--accent\);border:1px solid var\(--accent\)\}/);
   assert.match(css, /\.market\.aside-collapsed \.watch-mkt\{display:none\}/);
 });

@@ -221,12 +221,12 @@ main[hidden]{display:none}
 .watch-badge[hidden]{display:none}
 .watch-badge.up{color:var(--up);background:var(--bg-pos-long)}
 .watch-badge.down{color:var(--down);background:var(--bg-pos-short)}
-/* T-cnbc-market-status-badge: a CNBC instrument that is not live right now (休市) or is in 盘前 / 盘后. A capsule of its
-   own so it never hides the 20-day badge; muted for 休市, warm for an extended session. */
-.watch-mkt{display:inline-flex;align-items:center;font-size:9px;line-height:1.25;font-weight:600;padding:1px 4px;border-radius:3px;white-space:nowrap;flex-shrink:0}
+/* T-cnbc-market-status-badge: a CNBC instrument that is not live right now (休市) or is in 盘前 / 盘后. High-contrast
+   amber fill for 休市 and accent fill for 盘前 / 盘后 so closed rows stand out at a glance in both themes. */
+.watch-mkt{display:inline-flex;align-items:center;font-size:10px;line-height:1.25;font-weight:700;padding:1px 5px;border-radius:4px;white-space:nowrap;flex-shrink:0}
 .watch-mkt[hidden]{display:none}
-.watch-mkt.closed{color:var(--text-muted);background:var(--border-soft);border:1px solid var(--border-control)}
-.watch-mkt.ext{color:var(--warn);background:var(--bg-fresh)}
+.watch-mkt.closed{color:#111827;background:#f59e0b;border:1px solid #fbbf24}
+.watch-mkt.ext{color:#fff;background:var(--accent);border:1px solid var(--accent)}
 .watch-line{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:baseline;gap:6px;width:100%;font-variant-numeric:tabular-nums}
 .watch-line strong{font-size:13px;letter-spacing:.02em;white-space:nowrap}
 .watch-line .watch-last{font-size:13px;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
