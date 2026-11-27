@@ -13,9 +13,10 @@ import { mergeCandles, watchKey } from '../jesse/static/review/market-data.mjs';
 
 // --- Sources ------------------------------------------------------------------------------------------------------
 
-test('the dropdown offers the three exchanges plus the yields, Binance first', () => {
-  assert.deepEqual(MARKET_SOURCES.map(source => source.id), ['binance', 'okx', 'deepcoin', 'us-yields']);
-  assert.deepEqual(MARKET_SOURCES.map(source => source.label), ['Binance', 'OKX', 'Deepcoin', '美债收益率']);
+test('the dropdown offers the three exchanges plus the two CNBC sources, Binance first', () => {
+  // us-equities (T-cnbc-us-equities) is appended: 美债收益率 keeps its place in the list.
+  assert.deepEqual(MARKET_SOURCES.map(source => source.id), ['binance', 'okx', 'deepcoin', 'us-yields', 'us-equities']);
+  assert.deepEqual(MARKET_SOURCES.map(source => source.label), ['Binance', 'OKX', 'Deepcoin', '美债收益率', '美股 / 指数']);
   assert.equal(DEFAULT_SOURCE, 'binance');
   assert.equal(DEFAULT_MARKET, 'swap');
   // 合约 / 现货 are sub-tabs of the product list, not sources of their own any more.

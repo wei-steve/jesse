@@ -1,9 +1,9 @@
-import { calculateIndicator, formingTail, tailBars } from './indicators.mjs?v=20261126f';
-// The 看行情 page's sources (market.mjs): an exchange-level list (Binance / OKX / Deepcoin) plus the US treasury
-// yields, each with the contract / spot sub-markets it has, the instruments it defaults to, the exchange-side bar
-// spelling of every timeframe, the CNBC chart range of a yield panel, and the interval mapping of the Jesse proxy that
-// serves the data the browser cannot read. No DOM, no fetch: tests/review-market-sources.test.mjs runs every function
-// here with node.
+import { calculateIndicator, formingTail, tailBars } from './indicators.mjs?v=20261126g';
+// The 看行情 page's sources (market.mjs): an exchange-level list (Binance / OKX / Deepcoin) plus the two CNBC ones (the
+// US treasury yields and 美股 / 指数: QQQ and the Nasdaq futures / indices, or any US ticker CNBC quotes), each with the
+// contract / spot sub-markets it has, the instruments it defaults to, the exchange-side bar spelling of every
+// timeframe, the CNBC chart range of a CNBC panel, and the interval mapping of the Jesse proxy that serves the data the
+// browser cannot read. No DOM, no fetch: tests/review-market-sources.test.mjs runs every function here with node.
 //
 // Binance, OKX and CNBC are CORS-open and read by the browser itself; Deepcoin is not, so its candles and tickers come
 // from Jesse (`POST /review/market/candles`, `POST /review/market/tickers`, see jesse/services/market_sources.py). The
@@ -13,6 +13,9 @@ export const BINANCE_SOURCE = 'binance';
 export const OKX_SOURCE = 'okx';
 export const DEEPCOIN_SOURCE = 'deepcoin';
 export const YIELD_SOURCE = 'us-yields';
+// 美股 / 指数 (T-cnbc-us-equities): the same CORS-open CNBC endpoints as the yields, but prices and a percent change
+// instead of a yield and basis points. A real US chart, because Binance's QQQUSDT contract trades far from QQQ itself.
+export const US_EQUITY_SOURCE = 'us-equities';
 export const DEFAULT_SOURCE = BINANCE_SOURCE;
 export const DEFAULT_MARKET = 'swap';
 
@@ -34,6 +37,9 @@ export const MARKET_SOURCES = [
     defaultSymbols: { swap: 'BTC-USDT-SWAP', spot: 'BTC-USDT' }, exchanges: {} },
   { id: YIELD_SOURCE, label: '美债收益率', markets: [],
     defaultSymbols: {}, exchanges: {} },
+  // No 合约 / 现货 sub-tab: the default instrument hangs off the null market.
+  { id: US_EQUITY_SOURCE, label: '美股 / 指数', markets: [],
+    defaultSymbols: { [null]: 'QQQ' }, exchanges: {} },
 ];
 
 const sourceOf = id => MARKET_SOURCES.find(source => source.id === id) ?? null;
@@ -44,6 +50,7 @@ const LEGACY_SOURCES = {
   'binance-perp': { source: BINANCE_SOURCE, market: 'swap' },
   'binance-spot': { source: BINANCE_SOURCE, market: 'spot' },
   [YIELD_SOURCE]: { source: YIELD_SOURCE, market: null },
+  [US_EQUITY_SOURCE]: { source: US_EQUITY_SOURCE, market: null },
 };
 
 /** A saved / typed source id (legacy venue ids included) as `{source, market}`, or null when it names nothing. */
@@ -63,6 +70,9 @@ export const sourceLabel = id => sourceOf(id)?.label ?? id;
 export const marketsOf = id => sourceOf(id)?.markets ?? [];
 export const hasMarkets = id => marketsOf(id).length > 0;
 export const isYieldSource = id => id === YIELD_SOURCE;
+export const isUsEquitySource = id => id === US_EQUITY_SOURCE;
+/** Both CNBC-backed sources: one chart range in, one quote request out, no websocket, no exchange bar spelling. */
+export const isCnbcSource = id => id === YIELD_SOURCE || id === US_EQUITY_SOURCE;
 export const isCryptoSource = id => id === BINANCE_SOURCE || id === OKX_SOURCE || id === DEEPCOIN_SOURCE;
 export const BEIJING_OFFSET_SECONDS = 28800;
 export const WEEK_SECONDS = 7 * 86400;
@@ -138,6 +148,7 @@ export const normalizeMarket = (id, market) => {
 /** The instrument the page switches to when the source (or the sub-market) changes. */
 export function defaultSymbolOf(id, market = null) {
   if (isYieldSource(id)) return DEFAULT_YIELD_SYMBOL;
+  if (isUsEquitySource(id)) return DEFAULT_US_EQUITY_SYMBOL;
   const symbols = sourceOf(id)?.defaultSymbols ?? {};
   return symbols[market] ?? symbols[marketsOf(id)[0]] ?? DEFAULT_SYMBOL_FALLBACK;
 }
@@ -177,6 +188,7 @@ export function normalizeInstId(market, input) {
 /** A typed / saved instrument of one source (and market) in the shape that source's API wants, or ''. */
 export function symbolOf(source, market, input) {
   if (isYieldSource(source)) return normalizeYieldSymbol(input);
+  if (isUsEquitySource(source)) return normalizeUsEquitySymbol(input);
   if (source === BINANCE_SOURCE) return normalizeSymbol(input);
   if (source === OKX_SOURCE || source === DEEPCOIN_SOURCE) return normalizeInstId(market, input);
   return '';
@@ -185,7 +197,7 @@ export function symbolOf(source, market, input) {
 /** The name a list row shows: `BTC` for every exchange symbol, the code itself for a yield (US10Y). */
 export function instrumentName(source, symbol) {
   const text = String(symbol ?? '');
-  if (source === YIELD_SOURCE) return text;
+  if (isCnbcSource(source)) return text;
   if (source === BINANCE_SOURCE) return text.replace(/USDT$/, '');
   return text.replace(/-USDT(-SWAP)?$/, '') || text;
 }
@@ -243,8 +255,72 @@ export function normalizeYieldSymbol(input) {
   return YIELD_SYMBOLS.includes(code) ? code : '';
 }
 
-/** A yield code as CNBC spells it (`US02Y` -> `US2Y`), or '' when it is not one of the six. */
-export function cnbcSymbolOf(input) {
+// --- US equities / indices ----------------------------------------------------------------------------------------
+// The built-in list of the 美股 / 指数 tab: the page's own code, the CNBC spelling of it (a future or an index has its
+// own, a stock or an ETF is its ticker) and the name the product list writes in grey. QQQ comes first because the
+// owner's question was QQQ: CNBC's 1D / 5D ranges carry the full 04:00-20:00 ET session (pre- and post-market).
+export const US_EQUITY_INSTRUMENTS = [
+  { symbol: 'QQQ', cnbc: 'QQQ', name: 'QQQ', cn: '纳指100 ETF · 盘前/盘后' },
+  { symbol: 'NQ', cnbc: '@ND.1', name: 'NQ', cn: '纳斯达克100期货 · 23h' },
+  { symbol: 'NDX', cnbc: '.NDX', name: 'NDX', cn: '纳斯达克100指数' },
+  { symbol: 'IXIC', cnbc: '.IXIC', name: 'IXIC', cn: '纳斯达克综合指数' },
+  { symbol: 'SPY', cnbc: 'SPY', name: 'SPY', cn: '标普500 ETF · 盘前/盘后' },
+  { symbol: 'ES', cnbc: '@SP.1', name: 'ES', cn: '标普500期货 · 23h' },
+  { symbol: 'NVDA', cnbc: 'NVDA', name: 'NVDA', cn: '英伟达 · 盘前/盘后' },
+  { symbol: 'TSLA', cnbc: 'TSLA', name: 'TSLA', cn: '特斯拉 · 盘前/盘后' },
+  { symbol: 'AAPL', cnbc: 'AAPL', name: 'AAPL', cn: '苹果 · 盘前/盘后' },
+  { symbol: 'MSFT', cnbc: 'MSFT', name: 'MSFT', cn: '微软 · 盘前/盘后' },
+  { symbol: 'AMZN', cnbc: 'AMZN', name: 'AMZN', cn: '亚马逊 · 盘前/盘后' },
+  { symbol: 'META', cnbc: 'META', name: 'META', cn: 'Meta · 盘前/盘后' },
+  { symbol: 'GOOGL', cnbc: 'GOOGL', name: 'GOOGL', cn: '谷歌 · 盘前/盘后' },
+  { symbol: 'MU', cnbc: 'MU', name: 'MU', cn: '美光科技 · 盘前/盘后' },
+  { symbol: 'AMD', cnbc: 'AMD', name: 'AMD', cn: '超威半导体 · 盘前/盘后' },
+];
+// The four codes whose CNBC spelling differs from the page's own (`@ND.1` is the front Nasdaq-100 future, `.NDX` the
+// index, `.IXIC` the composite, `@SP.1` the front S&P future); every other code is its own ticker.
+const US_EQUITY_CNBC = { NQ: '@ND.1', NDX: '.NDX', IXIC: '.IXIC', ES: '@SP.1' };
+export const DEFAULT_US_EQUITY_SYMBOL = 'QQQ';
+
+/**
+ * `qqq` / `NQ` / `@nd.1` / `nvda` -> the page's own code (`QQQ`, `NQ`, `NQ`, `NVDA`); '' for anything that cannot be a
+ * US ticker. The built-in list wins first (so `.NDX` lands on `NDX`), then any code CNBC spells the same way, which is
+ * how a stock the list does not carry (`COIN`, `PLTR`) still opens.
+ */
+export function normalizeUsEquitySymbol(input) {
+  const raw = String(input ?? '').trim().toUpperCase();
+  if (!raw) return '';
+  const known = US_EQUITY_INSTRUMENTS.find(entry => entry.symbol === raw || entry.cnbc.toUpperCase() === raw);
+  if (known) return known.symbol;
+  return /^[A-Z0-9.@^-]{1,20}$/.test(raw) ? raw : '';
+}
+
+/** A page code as CNBC spells it (`NQ` -> `@ND.1`); a stock or an ETF is its own ticker. */
+const usEquityCnbcOf = code => US_EQUITY_CNBC[code] ?? code;
+
+/** The CNBC code of a quote / chart row back as the page's own (`@ND.1` -> `NQ`, `QQQ` -> `QQQ`). */
+export function cnbcToUsEquitySymbol(input) {
+  const code = String(input ?? '').trim().toUpperCase();
+  if (!code) return '';
+  const known = US_EQUITY_INSTRUMENTS.find(entry => entry.cnbc.toUpperCase() === code);
+  return known ? known.symbol : normalizeUsEquitySymbol(code);
+}
+
+/** The 中文名备注 of a US instrument (`QQQ` -> 纳指100 ETF · 盘前/盘后), '' for one the list does not carry. */
+export const usEquityCnName = input => {
+  const code = normalizeUsEquitySymbol(input);
+  return code ? (US_EQUITY_INSTRUMENTS.find(entry => entry.symbol === code)?.cn ?? '') : '';
+};
+
+/**
+ * What CNBC is asked for to read one instrument: a yield code as CNBC spells it (`US02Y` -> `US2Y`), a US equity code
+ * as CNBC spells it (`NQ` -> `@ND.1`). `source` picks the table; it defaults to the yields so every pre-T-cnbc-us-equities
+ * call keeps its meaning.
+ */
+export function cnbcSymbolOf(input, source = YIELD_SOURCE) {
+  if (isUsEquitySource(source)) {
+    const equity = normalizeUsEquitySymbol(input);
+    return equity ? usEquityCnbcOf(equity) : '';
+  }
   const code = normalizeYieldSymbol(input);
   return YIELD_INSTRUMENTS.find(entry => entry.symbol === code)?.cnbc ?? '';
 }
@@ -384,11 +460,22 @@ export function parseCnbcBars(payload) {
   return byTime([bars]);
 }
 
+/** A CNBC number (`"633.93"`, `"26,636.75"`, `"+0.42%"`) as a number: the comma and the percent sign are text, not
+ * part of the value. '' / null / a boolean are not the number 0, so they come back NaN and get dropped. */
+const cnbcNumber = value => {
+  if (value === null || value === undefined || typeof value === 'boolean') return NaN;
+  const text = String(value).replace(/[%,\s]/g, '');
+  if (!text) return NaN;
+  const num = Number(text);
+  return Number.isFinite(num) ? num : NaN;
+};
+
 /**
  * CNBC's quote answer (`FormattedQuoteResult.FormattedQuote[]`, one object when a single symbol was asked) as one row
  * per yield the page knows: `{symbol, price, change}`. The codes come back CNBC-spelled (`US2Y`), so they are mapped
  * back to the page's own (`US02Y`); `change` is already in percentage points (`-0.026` = -2.6 basis points) and a
- * missing one (a closed instrument) is null instead of 0.
+ * missing one (a closed instrument) is null instead of 0. The equities have their own reader below (percentage
+ * changes, an extended-hours print): the two answers are never parsed by the other's rules.
  */
 export function parseCnbcQuote(payload) {
   const raw = payload?.FormattedQuoteResult?.FormattedQuote;
@@ -401,6 +488,34 @@ export function parseCnbcQuote(payload) {
     if (!symbol || !Number.isFinite(price) || price <= 0) continue;
     const change = numeric(String(row?.change ?? '').replace('%', ''));
     quotes.push({ symbol, price, change: Number.isFinite(change) ? change : null });
+  }
+  return quotes;
+}
+
+/**
+ * CNBC's quote answer of 美股 / 指数 rows: `{symbol, price, change, changePct, extType}`. `price` is the extended-hours
+ * print (盘前 / 盘后, `extType` `PRE_MKT` / `POST_MKT`) whenever CNBC has a finite `ExtendedMktQuote.last`, because that
+ * is the quote the owner wants for QQQ before 09:30 and after 16:00 ET; otherwise it is the regular `last`. `change`
+ * mirrors `changePct` (already a percent: `0.42` means +0.42%, `%` and thousands commas stripped) so a watchlist row
+ * keeps the same `{symbol, price, change}` shape the yields use and the page formats it with signedPercent.
+ */
+export function parseCnbcEquityQuotes(payload) {
+  const raw = payload?.FormattedQuoteResult?.FormattedQuote;
+  const rows = Array.isArray(raw) ? raw : (raw && typeof raw === 'object' ? [raw] : []);
+  const quotes = [];
+  for (const row of rows) {
+    const symbol = cnbcToUsEquitySymbol(row?.symbol);
+    if (!symbol) continue;
+    const extended = row?.ExtendedMktQuote && typeof row.ExtendedMktQuote === 'object' ? row.ExtendedMktQuote : null;
+    const extendedPrice = cnbcNumber(extended?.last);
+    const inExtended = Number.isFinite(extendedPrice) && extendedPrice > 0;
+    const price = inExtended ? extendedPrice : cnbcNumber(row?.last);
+    if (!Number.isFinite(price) || price <= 0) continue;
+    const extendedPct = cnbcNumber(extended?.change_pct);
+    const pct = inExtended && Number.isFinite(extendedPct) ? extendedPct : cnbcNumber(row?.change_pct);
+    const change = Number.isFinite(pct) ? pct : null;
+    quotes.push({ symbol, price, change, changePct: change,
+      extType: inExtended ? String(extended?.type ?? '').trim().toUpperCase() : '' });
   }
   return quotes;
 }

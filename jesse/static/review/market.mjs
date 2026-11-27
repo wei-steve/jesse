@@ -1,30 +1,35 @@
 // Market page: a clean multi-timeframe chart screen (「看行情」), with no signals, orders, labels or backtest
-// content. Four sources (T-54): Binance (contract / spot), OKX (contract / spot), Deepcoin (contract / spot) and the
-// US treasury yields. Binance, OKX and CNBC (the yields, T-55) are CORS-open and read straight from the venue's public
-// REST API in the browser — nothing is imported into Jesse's database — and the exchanges' public websockets keep them
-// live: the forming bar, the last price, and the watchlist's quotes. Deepcoin sends no CORS headers, so its candles and
-// tickers come from Jesse's own proxy (`POST /review/market/candles`, `/market/tickers`) and are polled. The treasury
-// yields have no push at all: CNBC's one-minute series and its quote are polled every 15 seconds.
+// content. Five sources (T-54, T-cnbc-us-equities): Binance (contract / spot), OKX (contract / spot), Deepcoin
+// (contract / spot), the US treasury yields and 美股 / 指数 (QQQ with its pre- / post-market session, the Nasdaq-100
+// future and indices, any US ticker). Binance, OKX and CNBC (the yields and the US equities) are CORS-open and read
+// straight from the venue's public REST API in the browser — nothing is imported into Jesse's database — and the
+// exchanges' public websockets keep them live: the forming bar, the last price, and the watchlist's quotes. Deepcoin
+// sends no CORS headers, so its candles and tickers come from Jesse's own proxy (`POST /review/market/candles`,
+// `/market/tickers`) and are polled. The two CNBC sources have no push at all: their one-minute series and one quote
+// request are polled every 15 seconds.
 // The chart behaviour (range linking, price zoom, snapshots) and the overlays (the review page's display settings)
 // are reused from the review/finder modules instead of being reimplemented.
-import { t as createChart } from './lightweight-charts.mjs?v=20261126f';
-import { linkTimeRanges } from './data.mjs?v=20261126f';
-import { enablePriceZoom } from './pricezoom.mjs?v=20261126f';
-import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261126f';
-import { calculateIndicator, formingTail } from './indicators.mjs?v=20261126f';
-import { mountIndicatorEditor } from './controls.mjs?v=20261126f';
-import { legendItems } from './market-legend.mjs?v=20261126f';
+import { t as createChart } from './lightweight-charts.mjs?v=20261126g';
+import { linkTimeRanges } from './data.mjs?v=20261126g';
+import { enablePriceZoom } from './pricezoom.mjs?v=20261126g';
+import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261126g';
+import { calculateIndicator, formingTail } from './indicators.mjs?v=20261126g';
+import { mountIndicatorEditor } from './controls.mjs?v=20261126g';
+import { legendItems } from './market-legend.mjs?v=20261126g';
 import { klineStreamUrl, streamUrl, openTicker, openKlines, openMessages, okxCandleChannels, openOkxKlines,
-  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261126f';
+  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261126g';
 import { addSnapshotButton, addMaximizeButton, captureCard, captureCurrentTab, captureGrid, openAnnotator,
-  PageCaptureUnsupported, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261126f';
-import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261126f';
+  PageCaptureUnsupported, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261126g';
+import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261126g';
 import { BINANCE_SOURCE, DAY_BOUNDARY_KEY, DAY_BOUNDARY_UTC8, DEEPCOIN_SOURCE, MARKETS, MARKET_SOURCES, OKX_SOURCE,
-  YIELD_SOURCE, YIELD_INSTRUMENTS, DEFAULT_YIELD_SYMBOL, YIELD_POLL_RANGE, aggregateCandles, barOpen, candleRequest,
-  cnbcSymbolOf, dayOffsetSeconds, exchangeOf, instrumentName, isYieldSource, marketLabel, marketsOf, mergeYieldBars,
-  mergeYieldDailyClose, normalizeDayBoundary, normalizeMarket, normalizeYieldSymbol, parseCnbcBars, parseCnbcQuote,
-  parseMarketCandles, restoreDayBoundary, restoreSource, sessionIndicator, sessionTail, signedPoints, sourceLabel,
-  symbolOf, synthesizeTimeframeFromDaily, yieldRequest } from './market-sources.mjs?v=20261126f';
+  US_EQUITY_SOURCE, US_EQUITY_INSTRUMENTS, YIELD_SOURCE, YIELD_INSTRUMENTS, DEFAULT_YIELD_SYMBOL, YIELD_POLL_RANGE,
+  aggregateCandles, barOpen, candleRequest,
+  cnbcSymbolOf, dayOffsetSeconds, exchangeOf, hasMarkets, instrumentName, isCnbcSource, isUsEquitySource,
+  isYieldSource, marketLabel, marketsOf, mergeYieldBars,
+  mergeYieldDailyClose, normalizeDayBoundary, normalizeMarket, normalizeYieldSymbol, parseCnbcBars, parseCnbcEquityQuotes,
+  parseCnbcQuote, parseMarketCandles, restoreDayBoundary, restoreSource, sessionIndicator, sessionTail, signedPoints,
+  sourceLabel, symbolOf, synthesizeTimeframeFromDaily, yieldRequest }
+  from './market-sources.mjs?v=20261126g';
 import { BINANCE_EXCHANGE_INFO_URL, BINANCE_FAPI_MAX_LIMIT, BINANCE_PRODUCT_GROUPS, BINANCE_PRODUCT_SUBS, BREAKOUT_DAYS, MARKET_KEYS, MARKET_TIMEFRAMES, MAX_BARS, MAX_WATCHLIST, PRODUCT_PAGE, PROXY_CANDLES,
   PROXY_TICKERS, aggregateAnswer, addToWatchlist, breakoutStatus, cnbcChartUrl, cnbcQuoteUrl, closedCorrection, defaultSymbolFor, endTimeBefore,
   filterProducts, filterProductsByCategory, hoverTimeInWhitespace, isBreakoutWatched, klinesUrlFor, linkedBarTime, mergeCandles, miniTickerStreamUrl, minutesOf, nextTheme, pageSizeOf, parseBinanceCategories, parseKlines,
@@ -32,30 +37,30 @@ import { BINANCE_EXCHANGE_INFO_URL, BINANCE_FAPI_MAX_LIMIT, BINANCE_PRODUCT_GROU
   parseMiniTicker, parseOkxCandles, proxyTickerRows, removeFromWatchlist, moveWatchItem, orderTimeframes,
   resolveTheme, restoreAsideCollapsed, restoreAsideTab, restoreListMarket, restoreSelection, restoreTheme,
   restoreTimeframes, restoreWatchlist, sameWatchItem, shiftLogical, synthesizeBeijingDailyFrom8h, tickerRows,
-  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261126f';
+  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261126g';
 // 币安传统金融合约的中文名备注 (T-tradfi-cn-names): the list, the watchlist and the search box all read this one table.
-import { tradfiCnName } from './tradfi-names.mjs?v=20261126f';
+import { tradfiCnName } from './tradfi-names.mjs?v=20261126g';
 // Candle notes (double-click a bar): the same box, key, 「注」 markers and stored file as the factor finder; the shared
 // module is why a note written on one page shows up on the other.
 import { barLabel, barsFor, createBarNoteBox, createBookPicker, barNoteBody, barNoteKey, barNoteOf, filterNoteRows,
   noteDigest, noteIdentity, noteMarkers, noteRowsFrom, noteSummary, noteTimeText, noteWhere, rememberNote, snapshotOf
-  } from './bar-notes.mjs?v=20261126f';
+  } from './bar-notes.mjs?v=20261126g';
 // The open 备注本 (`storage/labels/<book>.jsonl`): the same notebook as the factor finder, kept in one localStorage key.
-import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261126f';
+import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261126g';
 // The owner's own Deepcoin fills (T-59): 「我的成交」 marks his 开多 / 平多 / 开空 / 平空 on the candles of any crypto
 // source. The instrument mapping, the per-candle buckets, the markers and their line under the chart are pure functions
 // in market-fills.mjs; this page owns the request and the polling.
 import { FILLS_ENDPOINT, FILLS_KEY, FILLS_NOT_CONFIGURED, FILLS_POLL_MS, FILLS_WAIT_ENDPOINT, applyFillsWait,
   bucketFills, configuredOf, fillGroupsText, fillLabelsFit, fillsHave, fillsProgressText, fillsRequest, fillsStatusLine,
   fillsStreamText, fillsWaitBackoff, fillsWaitBody, mergeFillRows, mergeMarkers, parseFills }
-  from './market-fills.mjs?v=20261126f';
+  from './market-fills.mjs?v=20261126g';
 // The 价位 marks (T-62): one small triangle / circle per order at its own average price, drawn as a series primitive so
 // a mark sits on the price instead of under the candle. Each timeframe keeps one of three states (2026-11-17): 无 (clean
 // candles), 箭头 (only the fill arrows) or 点位 (only the price marks; 1h / 4h / 1D start on the arrows).
 import { FILL_PRICES_KEY, FILL_PRICE_MODE_LABELS, FillPricesPrimitive, cycleFillPrices, fillArrowMarkers, fillPriceMarksOn,
-  fillPriceMode, nextFillPriceMode, orderMarks, orderMarksText, readFillPrices } from './fill-prices.mjs?v=20261126f';
+  fillPriceMode, nextFillPriceMode, orderMarks, orderMarksText, readFillPrices } from './fill-prices.mjs?v=20261126g';
 // Current-candle close countdown (T-64): sits on the price axis right below the 「实时」 label.
-import { CountdownPrimitive } from './bar-countdown.mjs?v=20261126f';
+import { CountdownPrimitive } from './bar-countdown.mjs?v=20261126g';
 // Deepcoin swap positions panel (T-70, T-72): live floating PnL in the bottom-left of the sidebar.
 import {
   PNL_MODE_KEY, readPnlMode, formatSignedPrice, POSITIONS_ENDPOINT, POSITIONS_POLL_MS, POSITIONS_STALE_MS, POSITIONS_TICKER_MS, aggregatePositions, createFillRefreshCoalescer, formatPositionsUpdatedText,
@@ -63,14 +68,14 @@ import {
   formatQty, formatSignedPct, formatSignedUsdt, mergeDeepcoinSubscriptionSymbols, positionBase,
   positionsNeedingTickerFallback, summarizePositions, newestPosition, closeNewestConfirmText, closeNewestReason,
   POSITIONS_WAIT_ENDPOINT, isNewerPositions, positionsWaitBackoff, positionsWaitBody, readPositionsWait,
-} from './market-positions.mjs?v=20261126f';
+} from './market-positions.mjs?v=20261126g';
 // Trade signal panel (T-73): right-column card below positions; relays intents via Jesse backend.
 import {
   TRADE_CLOCK_SYNC_MS, TRADE_DEBOUNCE_MS, TRADE_DEFAULT_MAX_QTY, TRADE_DEFAULT_QTY, TRADE_ENDPOINTS,
   TRADE_HEALTH_POLL_MS, TRADE_KEYS, TRADE_LOCK_MS, TRADE_SYMBOL, TRADE_TTL_MS,
   buildIntentBody, calcClockOffset, computeTradeButtonStates, tradeShortcutAction, ratioQty, restoreTradePanel, TRADE_BALANCE_ENDPOINT, TRADE_BALANCE_POLL_MS, TRADE_PANEL_KEY, createDebouncer, describeHealthState, effectiveReceiptState, evaluateTradeGate,
   formatTradeStatusText, parseMaxPositions, positionQtyString, loadPendingSignals, removePendingSignal, savePendingSignal, stepQty, validateTradeQty,
-} from './market-trade.mjs?v=20261126f';
+} from './market-trade.mjs?v=20261126g';
 // 条件单 (C5, phase 1: fixed-price orders, rehearsal only): pure helpers; the server owns every rule and engine.
 import {
   COND_ACTIONS, COND_CANCEL_CONFIRM_MS, COND_DEFAULT_HOURS, COND_ENDPOINTS, COND_LOCKED_NOTE, COND_MAX_HOURS,
@@ -85,7 +90,7 @@ import {
   condQuickShortcut, condQuickPlan, condQuickRoute, condQuickFallbackAction, condQuickPointerPrice, condQuickPlacement, formToPricePreview,
   condPrefillFromOrder, condPrefillFromPosition, pickHoveredCondLine, condLineHoverPlacement,
   CHART_INTERACTION,
-} from './market-cond.mjs?v=20261126f';
+} from './market-cond.mjs?v=20261126g';
 
 // The bottom bar's four action buttons confirm with one click; hovering 指标线 in the compact sheet explains what it needs
 // (the visible hint line is hidden there).
@@ -95,6 +100,8 @@ const $ = id => document.getElementById(id);
 const UP = '#16a082', DOWN = '#dd6070', SCALE_WIDTH = window.matchMedia?.('(max-width: 700px)').matches ? 54 : 72; // phone: the 72 px minimum left blank space beside the labels
 // Same light red as the finder's live price line (虚线, 轴标「实时」); darkened slightly in dark mode for crisp white label text.
 const livePriceColor = resolved => (resolved === 'dark' ? '#e06c7b' : '#f19aa4');
+// CNBC's extended-hours quote type: 盘前 / 盘后 when its price is the one shown (a regular-session quote has none).
+const extMarketLabel = extType => (extType === 'PRE_MKT' ? '盘前' : extType === 'POST_MKT' ? '盘后' : '');
 const THEME_META = {
   light: { icon: '☀', label: '浅色' },
   dark: { icon: '☾', label: '深色' },
@@ -406,7 +413,7 @@ function drawOverlay(panel) {
     if (INDICATORS[config.type].pane !== 'main') continue;
     const series = [];
     const lines = [];
-    for (const line of (source === YIELD_SOURCE || panel.tf === '1M' ? sessionIndicator : calculateIndicator)(panel.candles, config, panel.interval).series) {
+    for (const line of (isCnbcSource(source) || panel.tf === '1M' ? sessionIndicator : calculateIndicator)(panel.candles, config, panel.interval).series) {
       const created = panel.chart.addLineSeries({ color: line.color, lineWidth: 1.5, lineStyle: line.dashed ? 2 : 0,
         lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false });
       created.setData(line.data);
@@ -446,7 +453,7 @@ function paintIndicatorTail(panel, bar) {
   const before = closed.at(-1)?.time === bar.time ? closed.slice(0, -1) : closed;
   for (const group of panel.overlayGroups) {
     let tail;
-    try { tail = (source === YIELD_SOURCE || panel.tf === '1M' ? sessionTail : formingTail)(before, bar, group.config, panel.interval); } catch { continue; }
+    try { tail = (isCnbcSource(source) || panel.tf === '1M' ? sessionTail : formingTail)(before, bar, group.config, panel.interval); } catch { continue; }
     tail.forEach(({ point }, i) => {
       if (!point) return;
       try { group.series[i]?.update(point); } catch { /* chart rebuilt */ }
@@ -579,7 +586,7 @@ function paintForming(panel, candle) {
 // of the newest candle's close. Each live price therefore also moves the forming bar's close (and widens its
 // high/low); the next candle push still overwrites it with the exchange's own figures.
 function followLivePrice(price) {
-  if (source === YIELD_SOURCE || !Number.isFinite(price)) return;
+  if (isCnbcSource(source) || !Number.isFinite(price)) return;
   for (const panel of panels) {
     const bar = panel.forming;
     if (!bar || panel.empty || !panel.series) continue;
@@ -651,13 +658,13 @@ function makePanel(tf, answer) {
     candles: answer.closed, closes: new Map(answer.closed.map(candle => [candle.time, candle.close])),
     byTime: new Map(answer.closed.map(candle => [candle.time, candle])),
     overlaySeries: [], overlayGroups: [], forming: answer.forming, tailTimer: null,
-    // A yield panel keeps the series it is built from (CNBC's own bars) so the poll can rebuild its newest bars.
-    request: source === YIELD_SOURCE ? yieldRequest(tf) : null, raw: answer.raw ?? null,
+    // A CNBC panel keeps the series it is built from (the provider's own bars) so the poll can rebuild its newest bars.
+    request: isCnbcSource(source) ? yieldRequest(tf) : null, raw: answer.raw ?? null,
     // Weekly/monthly panels synthesize from daily bars (and Binance futures utc8 1D synthesizes from 8h bars).
     rawDaily: answer.rawDaily ?? null, formingDaily: answer.formingDaily ?? null,
     raw8h: answer.raw8h ?? null, forming8h: answer.forming8h ?? null,
     // CNBC hands back one range per panel: there is no earlier page to ask for.
-    loadingEarlier: false, noMore: source === YIELD_SOURCE, sized: false };
+    loadingEarlier: false, noMore: isCnbcSource(source), sized: false };
   if (!answer.closed.length) {
     card.classList.add('empty');
     host.textContent = `${tf} 周期没有拿到 K 线，稍后刷新试试。`;
@@ -829,7 +836,7 @@ function paintMeta(panel, time = null) {
 // of this timeframe per slot past the newest bar (the forming one included). null when the pointer is not on the plot,
 // or on a session market (the yields), whose bars are not one fixed step apart — those stay unlinked in that space.
 function whitespaceHoverTime(panel, x) {
-  if (panel.empty || source === YIELD_SOURCE || !Number.isFinite(x)) return null;
+  if (panel.empty || isCnbcSource(source) || !Number.isFinite(x)) return null;
   let logical;
   try { logical = panel.chart.timeScale().coordinateToLogical(x); } catch { return null; }
   return hoverTimeInWhitespace({ logical, lastIndex: panel.candles.length - 1 + (panel.forming ? 1 : 0),
@@ -905,37 +912,41 @@ async function pageSnapshot() {
 
 // ---- Data ------------------------------------------------------------------
 /**
- * What a yield chart says under it about the series it draws: CNBC's feed is Tradeweb's, its intraday history starts
- * with the `1D` / `5D` range that panel is built from, and the daily panel is three years of `6M` bars.
+ * What a CNBC chart says under it about the series it draws: the feed is Tradeweb's for a yield and CNBC's own for a US
+ * equity, its intraday history is the `1D` / `5D` range that panel is built from, and the daily panel is three years
+ * of `6M` bars.
  */
-function yieldNote(tf) {
+function cnbcNote(sourceId, tf) {
   const { range, base } = yieldRequest(tf);
-  if (base >= 1440) return '来源 CNBC（Tradeweb），日线，约 3 年';
-  return `来源 CNBC（Tradeweb），${base} 分钟级，约 ${range === '1D' ? '1 天' : '10 天'}盘中历史`;
+  const feed = isUsEquitySource(sourceId) ? 'CNBC' : 'CNBC（Tradeweb）';
+  if (base >= 1440) return `来源 ${feed}，日线，约 3 年`;
+  return `来源 ${feed}，${base} 分钟级，约 ${range === '1D' ? '1 天' : '10 天'}盘中历史`;
 }
 
 /**
- * A yield panel's bars from its source series: `aggregate` is the bucket width in minutes (aggregateCandles counts
+ * A CNBC panel's bars from its source series: `aggregate` is the bucket width in minutes (aggregateCandles counts
  * minutes). The last bucket is always the one still forming — the poll keeps moving it, and the indicator tail that
  * follows it — instead of a half-built bar being drawn as closed.
  */
-function yieldBarsOf(raw, aggregate, tf = '') {
+function cnbcBarsOf(raw, aggregate, tf = '') {
   if (isSynthesizedDailyTf(tf)) return synthesizeTimeframeFromDaily(raw, null, tf, YIELD_SOURCE, dayBoundary);
   const bars = aggregate > 1 ? aggregateCandles(raw, aggregate) : [...raw];
   return bars.length > 1 ? { closed: bars.slice(0, -1), forming: bars.at(-1) } : { closed: bars, forming: null };
 }
 
 /**
- * One CNBC chart series (`1D` one-minute, `5D` five-minute, `6M` daily), read by the browser: CNBC sends CORS headers,
- * so neither Jesse nor a login token is involved.
+ * One CNBC chart series (`1D` one-minute, `5D` five-minute, `6M` daily) of `sourceId`, read by the browser: CNBC sends
+ * CORS headers, so neither Jesse nor a login token is involved. A yield is asked for by its CNBC code (`US2Y`) and a US
+ * equity by its own (`NQ` -> `@ND.1`); the chart endpoint is the same for both.
  */
-async function fetchYieldSeries(symbolName, range) {
-  const code = cnbcSymbolOf(symbolName);
-  if (!code) throw new Error(`${symbolName} 不是 CNBC 有的美债品种。`);
+async function fetchCnbcSeries(sourceId, symbolName, range) {
+  const code = cnbcSymbolOf(symbolName, sourceId);
+  const what = isUsEquitySource(sourceId) ? '美股' : '美债';
+  if (!code) throw new Error(`${symbolName} 不是 CNBC 有的${what}品种。`);
   const response = await fetchPublic(cnbcChartUrl(code, range));
-  if (!response.ok) throw new Error(`CNBC 美债行情请求失败（HTTP ${response.status}），稍后再试。`);
+  if (!response.ok) throw new Error(`CNBC ${what}行情请求失败（HTTP ${response.status}），稍后再试。`);
   const bars = parseCnbcBars(await response.json());
-  if (!bars.length) throw new Error(`CNBC 没有返回 ${symbolName} 的美债行情，稍后再试。`);
+  if (!bars.length) throw new Error(`CNBC 没有返回 ${symbolName} 的${what}行情，稍后再试。`);
   return bars;
 }
 
@@ -999,14 +1010,14 @@ async function fetchBinanceFuturesDaily(symbolName, { limit = KLINE_LIMIT, endTi
 /**
  * One page of candles of one source. Binance answers in one REST page (fapi for the perpetual, api/v3 for spot), OKX
  * in its own envelope; Deepcoin comes from Jesse's proxy, which reads the venue and hands back the series the panel
- * needs (a bucketed panel asks for 1m and is aggregated here, so both pages agree on buckets). The treasury yields are
- * one CNBC chart range, kept whole as `raw` so the 15-second poll can rebuild the panel's newest bars from it.
+ * needs (a bucketed panel asks for 1m and is aggregated here, so both pages agree on buckets). The two CNBC sources are
+ * one chart range each, kept whole as `raw` so the 15-second poll can rebuild the panel's newest bars from it.
  */
 async function fetchCandles(sourceId, marketId, symbolName, tf, options = {}) {
-  if (sourceId === YIELD_SOURCE) {
+  if (isCnbcSource(sourceId)) {
     const request = yieldRequest(tf);
-    const raw = await fetchYieldSeries(symbolName, options.range ?? request.range);
-    return { raw, ...yieldBarsOf(raw, request.aggregate, tf), note: yieldNote(tf) };
+    const raw = await fetchCnbcSeries(sourceId, symbolName, options.range ?? request.range);
+    return { raw, ...cnbcBarsOf(raw, request.aggregate, tf), note: cnbcNote(sourceId, tf) };
   }
   const boundary = options.dayBoundary ?? dayBoundary;
   if (isSynthesizedDailyTf(tf)) {
@@ -1072,13 +1083,13 @@ function setBars(panel, next) {
 }
 
 /**
- * A yield panel redrawn from its source series after a poll: the buckets are rebuilt (the last one is still forming),
+ * A CNBC panel redrawn from its source series after a poll: the buckets are rebuilt (the last one is still forming),
  * the visible window stays where it is, and the indicator lines reach the new last bar.
  */
-function applyYieldBars(panel) {
+function applyCnbcBars(panel) {
   if (panel.empty || !panel.raw) return;
   if (panel.raw.length > MAX_BARS) panel.raw = panel.raw.slice(-MAX_BARS);
-  const { closed, forming } = yieldBarsOf(panel.raw, panel.request.aggregate, panel.tf);
+  const { closed, forming } = cnbcBarsOf(panel.raw, panel.request.aggregate, panel.tf);
   // setBars drops the forming bar the chart was drawing (it replaces the whole data set), so it is re-created below.
   clearTimeout(panel.tailTimer); panel.tailTimer = null; panel.forming = null;
   setBars(panel, closed);
@@ -1200,7 +1211,7 @@ async function render() {
   // The sockets (or, for a proxied source, the poll's own line) own the light red line, so the stream state is
   // settled first.
   syncStreams();
-  if (source === YIELD_SOURCE) paintYieldPrice(); else paintLivePrice();
+  if (isCnbcSource(source)) paintCnbcPrice(); else paintLivePrice();
   if (panels[0]) paintMeta(panels[0]);
   paintLastPrice();
   // 我的成交: the freshly built panels get the fills already read (a timeframe change keeps them), and the window of a
@@ -1221,16 +1232,19 @@ async function openSelection(nextSource, nextMarket, input) {
   if (!next) {
     status(isYieldSource(nextSource)
       ? '请选一个美债品种：US03M / US02Y / US05Y / US10Y / US20Y / US30Y。'
-      : (nextSource === BINANCE_SOURCE ? '请输入币种，例如 btc、BTCUSDT、BTC-USDT。'
-        : '请输入币种，例如 btc、BTC-USDT、BTC-USDT-SWAP。'), true);
+      : (isUsEquitySource(nextSource)
+        ? '请输入美股代码，例如 QQQ、NQ、NVDA、@ND.1。'
+        : (nextSource === BINANCE_SOURCE ? '请输入币种，例如 btc、BTCUSDT、BTC-USDT。'
+          : '请输入币种，例如 btc、BTC-USDT、BTC-USDT-SWAP。')), true);
     return false;
   }
   const same = nextSource === source && wantedMarket === market && next === symbol;
   const version = ++loadVersion;
   try {
-    // A yield is probed with the small `1D` range (a few hundred one-minute bars) instead of the panel's whole series.
+    // A yield / a US equity is probed with the small `1D` range (a few hundred one-minute bars) instead of the panel's
+    // whole series.
     await fetchCandles(nextSource, wantedMarket, next, renderedTimeframes()[0],
-      isYieldSource(nextSource) ? { range: YIELD_POLL_RANGE } : { limit: 5 });
+      isCnbcSource(nextSource) ? { range: YIELD_POLL_RANGE } : { limit: 5 });
   } catch (error) {
     if (version === loadVersion) { status(error.message, true); paintSource(); }
     return false;
@@ -1293,15 +1307,21 @@ function paintSource() {
   paintSymbolBox();
 }
 
-// The symbol control follows the browsing source: a text box for an exchange (with that venue's own spelling), the six
-// whitelisted codes for the yields (the upstream has nothing else, so typing is pointless there). While the dropdown
-// browses a venue the chart is not on, the box starts empty (yields: US10Y) so the next 查看 addresses that venue.
+// The symbol control follows the browsing source: a text box for an exchange (with that venue's own spelling), a text
+// box for 美股 / 指数 (any ticker CNBC quotes, plus the built-in QQQ / NQ / NVDA shortcuts), the six whitelisted codes for
+// the yields (the upstream has nothing else, so typing is pointless there). While the dropdown browses a venue the chart
+// is not on, the box starts empty (yields: US10Y) so the next 查看 addresses that venue.
 function paintSymbolBox() {
   const select = $('m-yield'), input = $('m-symbol');
   const yields = browseSource === YIELD_SOURCE;
   const onChart = browseSource === source;
   input.hidden = yields;
   $('m-yield-label').hidden = !yields;
+  if (isUsEquitySource(browseSource)) {
+    input.value = onChart ? symbol : '';
+    input.placeholder = '如 QQQ / NQ / NVDA / @ND.1';
+    return;
+  }
   if (!yields) {
     input.value = onChart ? symbol : '';
     input.placeholder = browseSource === BINANCE_SOURCE ? 'btc / BTCUSDT / BTC-USDT' : 'btc / BTC-USDT / BTC-USDT-SWAP';
@@ -1462,7 +1482,8 @@ function paintWatchlist() {
     // so the numbers of every row line up; under it the venue in small type, right-aligned.
     const tag = document.createElement('span');
     tag.className = 'watch-tag';
-    tag.textContent = mixed ? itemTag(item) : (item.market ? marketLabel(item.market) : '美债');
+    tag.textContent = mixed ? itemTag(item)
+      : (item.market ? marketLabel(item.market) : (item.source === YIELD_SOURCE ? '美债' : sourceLabel(item.source)));
     const badge = document.createElement('span');
     badge.className = 'watch-badge';
     badge.hidden = true;
@@ -1473,8 +1494,9 @@ function paintWatchlist() {
     badge.append(badgeArrow, badgeText);
     const sub = document.createElement('span');
     sub.className = 'watch-sub';
-    // 中文名备注 (T-tradfi-cn-names): a Binance TradFi contract carries a small grey name between the badge and the
-    // venue tag. It is one truncated line in the sub line, so adding it can never grow the row.
+    // 中文名备注 (T-tradfi-cn-names / T-cnbc-us-equities): a Binance TradFi contract or a US instrument carries a small
+    // grey name between the badge and the venue tag. It is one truncated line in the sub line, so adding it can never
+    // grow the row.
     const cnName = tradfiCnName(item.source, item.symbol);
     const cn = document.createElement('span');
     cn.className = 'watch-cn';
@@ -1637,11 +1659,19 @@ function addWatchItem(item) {
 // Every function below reads `browseSource` (T-source-keep-chart): the list is the browsing venue's, even while the
 // chart on screen belongs to another one. The watchlist, the candles, the fills and the conditional orders stay on the
 // chart's own `source`.
-/** The rows the second tab lists: the browsing venue's tickers, or the six yields when it is the treasury. */
+/** The rows the second tab lists: the browsing venue's tickers, the six yields, or the built-in US list. */
 function productList() {
   if (browseSource === YIELD_SOURCE) {
     return YIELD_INSTRUMENTS.map(({ symbol: code, name }) => {
       const quote = quotes.get(watchKey({ source: YIELD_SOURCE, market: null, symbol: code }));
+      return { symbol: code, name, last: quote?.price, change: quote?.change };
+    });
+  }
+  // 美股 / 指数: the built-in list (CNBC carries anything, but a list of every US ticker would be a product list the
+  // upstream does not serve); the price and the percent change come from the same quote request as the watchlist.
+  if (isUsEquitySource(browseSource)) {
+    return US_EQUITY_INSTRUMENTS.map(({ symbol: code, name }) => {
+      const quote = quotes.get(watchKey({ source: US_EQUITY_SOURCE, market: null, symbol: code }));
       return { symbol: code, name, last: quote?.price, change: quote?.change };
     });
   }
@@ -1671,7 +1701,8 @@ function paintProducts() {
   const search = $('product-search');
   if (search.value !== productQuery) search.value = productQuery;
   search.placeholder = isYieldSource(browseSource) ? '搜索，如 10y'
-    : (browseSource === BINANCE_SOURCE && listMarket === 'swap' ? '搜索代码或名称，如 nvda / 英伟达' : '搜索，如 sol');
+    : (isUsEquitySource(browseSource) ? '搜索代码或中文名，如 qqq / 纳指 / nvda'
+      : (browseSource === BINANCE_SOURCE && listMarket === 'swap' ? '搜索代码或名称，如 nvda / 英伟达' : '搜索，如 sol'));
 
   // Only Binance's contract list carries the venue's own labels; on spot and on the other venues both pill rows are
   // hidden and the picks fall back to 「全部」, so a leftover family filter cannot empty a list it does not describe.
@@ -1690,9 +1721,10 @@ function paintProducts() {
   const count = $('product-count');
   // The count follows the filters on screen (categories and search), which is what the row list above it holds.
   count.textContent = rows.length
-    ? `${rows.length.toLocaleString()} 个 USDT 产品`
-      + (productError ? ' · 报价刷新失败，稍后重试' : '')
-    : (productError ? '报价刷新失败，稍后重试' : (isYieldSource(browseSource) ? '' : '正在读取产品列表…'));
+    ? (isCnbcSource(browseSource)
+      ? `${rows.length.toLocaleString()} 个品种` + (productError ? ' · 报价刷新失败，稍后重试' : '')
+      : `${rows.length.toLocaleString()} 个 USDT 产品` + (productError ? ' · 报价刷新失败，稍后重试' : ''))
+    : (productError ? '报价刷新失败，稍后重试' : (isCnbcSource(browseSource) ? '' : '正在读取产品列表…'));
 }
 
 /** One pill of the category / sub-category rows. */
@@ -1805,10 +1837,13 @@ const productRequest = () => ({
 async function loadProducts() {
   if (asideTab !== 'products' || document.hidden) return;
   const request = productRequest();
-  if (request.source === YIELD_SOURCE) {
-    // The six yield rows are already in the watchlist quotes: one CNBC quote request refreshes all of them.
+  if (isCnbcSource(request.source)) {
+    // The yield / US rows are already in the watchlist quotes: one CNBC quote request refreshes all of them.
     paintProducts();
-    try { await refreshYieldQuotes(); productError = ''; } catch (error) { productError = error.message; }
+    try {
+      await (isUsEquitySource(request.source) ? refreshUsEquityQuotes() : refreshYieldQuotes());
+      productError = '';
+    } catch (error) { productError = error.message; }
     paintProducts();
     return;
   }
@@ -1861,6 +1896,17 @@ function paintLastPrice() {
     schedulePaintPositions();
     return;
   }
+  if (isUsEquitySource(source)) {
+    // 美股 / 指数: a price and a percent change (636.61 · +0.42%), plus 盘前 / 盘后 when CNBC's extended-hours quote is
+    // the one being shown (that is the whole point of reading QQQ here: the session outside 09:30-16:00 ET).
+    const session = extMarketLabel(quote?.extType);
+    $('m-last').textContent = Number.isFinite(price)
+      ? `${symbol} 最新 ${fmtPrice(price)}${Number.isFinite(quote?.change) ? ` · ${signedPercent(quote.change)}` : ''}`
+        + (session ? ` · ${session}` : '')
+      : symbol;
+    schedulePaintPositions();
+    return;
+  }
   $('m-last').textContent = Number.isFinite(price)
     ? `${symbol} 最新 ${fmtPrice(price)}${Number.isFinite(quote?.change) ? ` · 24h ${signedPercent(quote.change)}` : ''}`
     : symbol;
@@ -1870,7 +1916,7 @@ function paintLastPrice() {
 // The last traded price as a light red dashed line with an axis label on every chart (the finder's own line).
 function paintLivePrice() {
   const title = ''; // no 「实时」 tag: it covered the candles left of the axis
-  const countdownPrice = source === YIELD_SOURCE ? null : livePrice;
+  const countdownPrice = isCnbcSource(source) ? null : livePrice;
   for (const panel of panels) {
     if (panel.empty || !panel.series) continue;
     panel.countdownPrimitive?.setPrice(countdownPrice);
@@ -1885,9 +1931,9 @@ function paintLivePrice() {
   }
 }
 
-// A yield has no websocket: the line is the newest value the poll brought back — the last bar of a chart on screen,
-// or the quote when there is none.
-function paintYieldPrice() {
+// A CNBC source has no websocket: the line is the newest value the poll brought back — the last bar of a chart on
+// screen, or the quote when there is none.
+function paintCnbcPrice() {
   const newest = panels.filter(panel => !panel.empty)
     .map(panel => panel.forming ?? panel.candles.at(-1))
     .filter(Boolean)
@@ -1908,6 +1954,12 @@ function paintLiveNote() {
     // No websocket at all: CNBC's one-minute series is read on a timer.
     note.hidden = false;
     note.textContent = pollError ? '美债 · CNBC 轮询失败，稍后重试' : '美债 · CNBC 每 15 秒更新';
+    return;
+  }
+  if (isUsEquitySource(source)) {
+    // Same timer, same endpoints: the US equity / index series is one CNBC chart range per panel.
+    note.hidden = false;
+    note.textContent = pollError ? '美股 · CNBC 轮询失败，稍后重试' : '美股 · CNBC 每 15 秒更新';
     return;
   }
   const parts = [];
@@ -2189,9 +2241,11 @@ async function pollDeepcoin() {
 }
 
 // The product list and the Deepcoin watchlist quotes share one 10-second ticker read: every 10 seconds while the
-// list is open (the venue's REST list, not a socket per product), and for the Deepcoin rows of the watchlist.
+// list is open (the venue's REST list, not a socket per product), and for the Deepcoin rows of the watchlist. The two
+// CNBC lists have no ticker endpoint — their rows are read by the 15-second quote poll below.
 function syncTickerPolling() {
-  const wanted = (asideTab === 'products' && browseSource !== YIELD_SOURCE) || deepcoinRestRows().length > 0;
+  const wanted = (asideTab === 'products' && browseSource !== YIELD_SOURCE && hasMarkets(browseSource))
+    || deepcoinRestRows().length > 0;
   if (wanted && !tickerTimer) tickerTimer = setInterval(pollTickers, TICKER_POLL_MS);
   if (!wanted && tickerTimer) { clearInterval(tickerTimer); tickerTimer = null; }
 }
@@ -2204,7 +2258,7 @@ async function pollTickers() {
   if (document.hidden || tickerBusy) return;
   tickerBusy = true;
   try {
-    if (asideTab === 'products' && browseSource !== YIELD_SOURCE) await loadProducts();
+    if (asideTab === 'products' && browseSource !== YIELD_SOURCE && hasMarkets(browseSource)) await loadProducts();
     await refreshDeepcoinQuotes();
   } catch { /* the next tick tries again; the list keeps what it has */ }
   finally { tickerBusy = false; paintProducts(); }
@@ -2232,34 +2286,46 @@ async function refreshDeepcoinQuotes() {
   paintQuotes();
 }
 
-// Every 15 seconds read the yields from CNBC: the current session's one-minute bars for the panels on screen, and one
-// quote request for every yield row in the watchlist (and the six products, while that list is open). A hidden page
-// does not poll and coming back polls once.
+// Every 15 seconds read CNBC for the two sources that have no push (美债 / 美股 / 指数): the current session's
+// one-minute bars for the panels on screen, and one quote request per source for the rows in the watchlist (and the
+// product list, while it is open). A hidden page does not poll and coming back polls once.
 const yieldRows = () => watchlist.filter(item => item.source === YIELD_SOURCE);
+const usEquityRows = () => watchlist.filter(item => item.source === US_EQUITY_SOURCE);
+const cnbcRows = () => watchlist.filter(item => isCnbcSource(item.source));
 const yieldSymbolsToQuote = () => {
   const symbols = new Set(yieldRows().map(item => item.symbol));
-  if (asideTab === 'products' && source === YIELD_SOURCE) for (const code of YIELD_INSTRUMENTS) symbols.add(code.symbol);
+  if (asideTab === 'products' && browseSource === YIELD_SOURCE) for (const code of YIELD_INSTRUMENTS) symbols.add(code.symbol);
+  if (source === YIELD_SOURCE) symbols.add(symbol);
+  return [...symbols];
+};
+const usEquitySymbolsToQuote = () => {
+  const symbols = new Set(usEquityRows().map(item => item.symbol));
+  if (asideTab === 'products' && browseSource === US_EQUITY_SOURCE) for (const entry of US_EQUITY_INSTRUMENTS) symbols.add(entry.symbol);
+  if (source === US_EQUITY_SOURCE) symbols.add(symbol);
   return [...symbols];
 };
 
 function syncPolling() {
-  const wanted = source === YIELD_SOURCE || yieldRows().length > 0;
-  if (wanted && !pollTimer) pollTimer = setInterval(pollYields, POLL_MS);
+  const wanted = isCnbcSource(source) || cnbcRows().length > 0
+    || (asideTab === 'products' && isCnbcSource(browseSource));
+  if (wanted && !pollTimer) pollTimer = setInterval(pollCnbc, POLL_MS);
   if (!wanted && pollTimer) { clearInterval(pollTimer); pollTimer = null; }
-  if (wanted) pollYields();
+  if (wanted) pollCnbc();
 }
 
-async function pollYields() {
+async function pollCnbc() {
   if (document.hidden || pollBusy) return;
   pollBusy = true;
   const version = loadVersion;
   try {
-    await Promise.all([pollYieldPanels(version), refreshYieldQuotes()]);
+    // Both sources are polled whatever the chart shows: the watchlist of one can be on screen while the other one's
+    // chart is, and a quote request without symbols returns null without a request.
+    await Promise.all([pollCnbcPanels(version), refreshYieldQuotes(), refreshUsEquityQuotes()]);
     pollError = false;
   } catch { pollError = true; }
   finally {
     pollBusy = false;
-    if (source === YIELD_SOURCE && version === loadVersion) paintYieldPrice();
+    if (isCnbcSource(source) && version === loadVersion) paintCnbcPrice();
     paintLiveNote();
   }
 }
@@ -2268,16 +2334,16 @@ async function pollYields() {
  * One `1D` read (the session's one-minute bars) merged into every panel on screen: an intraday panel re-buckets the
  * newest bars from it (the last one stays forming), and the daily panel takes the newest minute as today's close.
  */
-async function pollYieldPanels(version) {
-  if (source !== YIELD_SOURCE || !panels.length) return;
-  const minutes = await fetchYieldSeries(symbol, YIELD_POLL_RANGE);
+async function pollCnbcPanels(version) {
+  if (!isCnbcSource(source) || !panels.length) return;
+  const minutes = await fetchCnbcSeries(source, symbol, YIELD_POLL_RANGE);
   if (version !== loadVersion) return;
   for (const panel of panels) {
     if (panel.empty || !panel.request || !panel.raw) continue;
     panel.raw = panel.request.base >= 1440
       ? mergeYieldDailyClose(panel.raw, minutes.at(-1))
       : mergeYieldBars(panel.raw, panel.request.base, minutes);
-    applyYieldBars(panel);
+    applyCnbcBars(panel);
   }
 }
 
@@ -2287,7 +2353,7 @@ async function pollYieldPanels(version) {
  * silently never updates.
  */
 async function refreshYieldQuotes() {
-  const url = cnbcQuoteUrl(yieldSymbolsToQuote().map(cnbcSymbolOf).filter(Boolean));
+  const url = cnbcQuoteUrl(yieldSymbolsToQuote().map(code => cnbcSymbolOf(code, YIELD_SOURCE)).filter(Boolean));
   if (!url) return;
   const response = await fetchPublic(url);
   if (!response.ok) throw new Error(`CNBC 美债报价请求失败（HTTP ${response.status}），稍后再试。`);
@@ -2296,11 +2362,29 @@ async function refreshYieldQuotes() {
       { symbol: quote.symbol, price: quote.price, change: quote.change });
   }
   paintQuotes();
-  if (asideTab === 'products' && source === YIELD_SOURCE) paintProducts();
+  if (asideTab === 'products' && browseSource === YIELD_SOURCE) paintProducts();
+}
+
+/**
+ * The same read for 美股 / 指数, with its own parser: a price (CNBC's extended-hours print while one is live) and a
+ * percentage change, never a yield's points. `extType` tells the header whether the price is a 盘前 / 盘后 one.
+ */
+async function refreshUsEquityQuotes() {
+  const symbols = usEquitySymbolsToQuote();
+  const url = cnbcQuoteUrl(symbols.map(code => cnbcSymbolOf(code, US_EQUITY_SOURCE)).filter(Boolean));
+  if (!url) return;
+  const response = await fetchPublic(url);
+  if (!response.ok) throw new Error(`CNBC 美股报价请求失败（HTTP ${response.status}），稍后再试。`);
+  for (const quote of parseCnbcEquityQuotes(await response.json())) {
+    quotes.set(watchKey({ source: US_EQUITY_SOURCE, market: null, symbol: quote.symbol }),
+      { symbol: quote.symbol, price: quote.price, change: quote.change, extType: quote.extType });
+  }
+  paintQuotes();
+  if (asideTab === 'products' && browseSource === US_EQUITY_SOURCE) paintProducts();
 }
 
 async function fetchBreakoutItem(item) {
-  if (item.source === YIELD_SOURCE) return fetchYieldSeries(item.symbol, '6M');
+  if (isCnbcSource(item.source)) return fetchCnbcSeries(item.source, item.symbol, '6M');
   const answer = await fetchCandles(item.source, item.market ?? 'swap', item.symbol, '1D', {
     limit: BREAKOUT_DAYS + 10, dayBoundary });
   if (answer.forming) return [...answer.closed, answer.forming];
@@ -2311,7 +2395,7 @@ async function fetchBreakoutItem(item) {
 async function refreshBreakoutBars({ onlyCrypto = false, onlyMissing = false } = {}) {
   const targets = watchlist.filter(item => {
     if (!isBreakoutWatched(item)) return false;
-    if (onlyCrypto && item.source === YIELD_SOURCE) return false;
+    if (onlyCrypto && isCnbcSource(item.source)) return false;
     if (onlyMissing && breakoutCache.has(watchKey(item))) return false;
     return true;
   });
@@ -2322,10 +2406,10 @@ async function refreshBreakoutBars({ onlyCrypto = false, onlyMissing = false } =
     const key = watchKey(item);
     try {
       const bars = await fetchBreakoutItem(item);
-      if (item.source !== YIELD_SOURCE && version !== breakoutVersion) return;
+      if (!isCnbcSource(item.source) && version !== breakoutVersion) return;
       breakoutCache.set(key, { bars, failures: 0 });
     } catch {
-      if (item.source !== YIELD_SOURCE && version !== breakoutVersion) return;
+      if (!isCnbcSource(item.source) && version !== breakoutVersion) return;
       const prev = breakoutCache.get(key);
       const failures = (prev?.failures ?? 0) + 1;
       breakoutCache.set(key, { bars: failures >= 3 ? null : (prev?.bars ?? null), failures });
@@ -2400,10 +2484,11 @@ async function loadNotes() {
 
 // ---- 我的成交 (T-59) --------------------------------------------------------
 // The owner's own Deepcoin trades, drawn on the candles of whatever crypto source is on screen: a BTC trade is the same
-// trade on Binance, OKX or Deepcoin, 合约 is the perpetual (SWAP) and 现货 the spot pair (SPOT). The treasury yields are
-// not a market he trades there, so nothing is requested for them. The fill requests and the API key stay on the Jesse
-// side (POST /review/market/fills); the browser only ever sees the parsed fills of the loaded history.
-const fillsCharts = () => !isYieldSource(source);
+// trade on Binance, OKX or Deepcoin, 合约 is the perpetual (SWAP) and 现货 the spot pair (SPOT). Neither CNBC source
+// (the treasury yields, 美股 / 指数) is a market he trades there, so nothing is requested for them. The fill requests
+// and the API key stay on the Jesse side (POST /review/market/fills); the browser only ever sees the parsed fills of
+// the loaded history.
+const fillsCharts = () => !isCnbcSource(source);
 
 /** The oldest candle loaded across the panels: the left edge of the window the fills are asked for. */
 function fillsWindowStart() {
@@ -2897,7 +2982,7 @@ async function switchDayBoundary(nextBoundary) {
   write(DAY_BOUNDARY_KEY, dayBoundary);
   paintDayBoundary();
   refreshBreakoutBars({ onlyCrypto: true });
-  if (source === YIELD_SOURCE) return;
+  if (isCnbcSource(source)) return;
   syncStreams();
   const affected = panels.filter(item => item.tf === '1D' || isSynthesizedDailyTf(item.tf));
   if (!affected.length) return;
@@ -3260,11 +3345,11 @@ function onVisibility() {
   positionsBurst.resume();
   const away = hiddenAt ? Date.now() - hiddenAt : 0;
   hiddenAt = 0;
-  // A hidden page stops polling the yields, so coming back reads them at once. The sockets keep the newest bars, but a
+  // A hidden page stops polling CNBC, so coming back reads it at once. The sockets keep the newest bars, but a
   // background tab may have been cut or throttled long enough to leave a hole: refetch the newest bars of every
   // timeframe when it was away for over a minute.
-  if (source === YIELD_SOURCE) pollYields();
-  else if (away > HIDDEN_REFRESH_MS) { refreshAll(); pollYields(); }
+  if (isCnbcSource(source)) pollCnbc();
+  else if (away > HIDDEN_REFRESH_MS) { refreshAll(); pollCnbc(); }
   if (watchlist.some(isBreakoutWatched) && Date.now() - breakoutLastAt >= BREAKOUT_REFRESH_MS) refreshBreakoutBars();
   if (asideTab === 'products') loadProducts();
   // Notes and the owner's fills may have arrived while this page was in the background.
@@ -5610,7 +5695,9 @@ function start() {
       return;
     }
     if (!isYieldSource(nextSource) && !symbolOf(nextSource, nextMarket, input)) {
-      status('请输入币种，例如 btc、BTC-USDT、BTC-USDT-SWAP。', true);
+      status(isUsEquitySource(nextSource)
+        ? '请输入美股代码，例如 QQQ、NQ、NVDA、@ND.1。'
+        : '请输入币种，例如 btc、BTC-USDT、BTC-USDT-SWAP。', true);
       return;
     }
     status('');

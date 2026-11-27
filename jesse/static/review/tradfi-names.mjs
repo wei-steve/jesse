@@ -1,7 +1,7 @@
 // Chinese names of Binance's TradFi contracts (T-tradfi-cn-names): the product list and the watchlist label `NVDA` as
 // 英伟达, and the search box then finds a contract by either its code or its name (`nvda` / `英伟达`). Pure data plus
 // one lookup, no DOM: tests/review-tradfi-names.test.mjs runs it with node.
-import { BINANCE_SOURCE } from './market-sources.mjs?v=20261126f';
+import { BINANCE_SOURCE, isUsEquitySource, usEquityCnName } from './market-sources.mjs?v=20261126g';
 
 /**
  * 传统金融品种的中文名，键是币安合约的 `baseAsset`（`NVDAUSDT` → `NVDA`）。
@@ -270,10 +270,12 @@ export const TRADFI_CN_NAMES = {
 };
 
 /**
- * 该品种的中文名备注，没有则返回 ''。只有币安挂传统金融合约，也只有它们在这里有名字：其它数据源以及普通加密
- * 货币（`BTCUSDT`、`ETHUSDT`）一律返回空串，页面上不会多出一行没用的备注。
+ * 该品种的中文名备注，没有则返回 ''。币安挂的传统金融合约在 TRADFI_CN_NAMES 里；美股 / 指数用 market-sources.mjs 的
+ * 内置表（QQQ → 纳指100 ETF · 盘前/盘后），同一行灰字。其它数据源以及普通加密货币（`BTCUSDT`、`ETHUSDT`）一律返回
+ * 空串，页面上不会多出一行没用的备注。
  */
 export function tradfiCnName(source, symbol) {
+  if (isUsEquitySource(source)) return usEquityCnName(symbol);
   if (source !== BINANCE_SOURCE) return '';
   const code = String(symbol ?? '').trim().toUpperCase().replace(/USDT$/, '');
   return code ? TRADFI_CN_NAMES[code] ?? '' : '';

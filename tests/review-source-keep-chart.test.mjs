@@ -115,8 +115,10 @@ test('the product list reads browseSource, never the chart source', () => {
 });
 
 test('the product list polling follows the browsing source', () => {
-  assert.ok(body('syncTickerPolling').includes("(asideTab === 'products' && browseSource !== YIELD_SOURCE)"));
-  assert.ok(body('pollTickers').includes("if (asideTab === 'products' && browseSource !== YIELD_SOURCE) await loadProducts();"));
+  // Only a venue with a ticker list (Binance / OKX / Deepcoin) polls every 10 s: the CNBC lists are read by the 15 s
+  // quote poll instead.
+  assert.ok(body('syncTickerPolling').includes("(asideTab === 'products' && browseSource !== YIELD_SOURCE && hasMarkets(browseSource))"));
+  assert.ok(body('pollTickers').includes("if (asideTab === 'products' && browseSource !== YIELD_SOURCE && hasMarkets(browseSource)) await loadProducts();"));
   const deepcoin = body('refreshDeepcoinQuotes', 'async function refreshDeepcoinQuotes\\(');
   assert.ok(deepcoin.includes("if (asideTab === 'products' && browseSource === DEEPCOIN_SOURCE && listMarket) markets.add(listMarket);"));
   assert.ok(deepcoin.includes('if (venueMarket === listMarket && browseSource === DEEPCOIN_SOURCE && asideTab === \'products\') {'));
@@ -128,7 +130,7 @@ test('the product list polling follows the browsing source', () => {
 test('the chart, the fills, the notes and the conditional orders stay on their own source', () => {
   // A switch of the dropdown must not repaint or reload any of these: only sourceLabel / the chart's state do.
   assert.ok(js.includes('const noteId = () => noteIdentity(source, market, symbol);'));
-  assert.ok(js.includes('const fillsCharts = () => !isYieldSource(source);'));
+  assert.ok(js.includes('const fillsCharts = () => !isCnbcSource(source);'));
   assert.ok(js.includes('const body = fillsRequest(source, market, symbol, begin, null, have);'));
   assert.ok(js.includes('const support = indicatorSourceCheck({ source, market, symbol });'));
   assert.ok(js.includes('const snapshot = snapshotOf(candles, time, panel.interval, isYieldSource(source) || panel.tf === \'1M\');'));
