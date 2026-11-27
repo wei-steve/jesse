@@ -62,7 +62,7 @@ test('market.mjs closes the menu on a click outside it and on Escape', () => {
 
 test('the review pages still share one REVIEW_VERSION', () => {
   const version = /const REVIEW_VERSION = '([^']+)'/.exec(read('index.html'))?.[1];
-  assert.equal(version, '20261126h');
+  assert.equal(version, '20261126i');
   assert.equal(/const REVIEW_VERSION = '([^']+)'/.exec(html)?.[1], version);
 });
 

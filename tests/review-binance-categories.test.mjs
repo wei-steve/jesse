@@ -200,7 +200,7 @@ test('review.css draws the compact pills and hides the two rows when they are of
 test('market.mjs reads the labels once and filters the Binance contract list by them', () => {
   const js = read('market.mjs');
   // The pure helpers come from the tested module instead of being re-implemented in the page.
-  assert.match(js, /from '\.\/market-data\.mjs\?v=20261126h'/);
+  assert.match(js, /from '\.\/market-data\.mjs\?v=20261126i'/);
   for (const name of ['BINANCE_EXCHANGE_INFO_URL', 'BINANCE_PRODUCT_GROUPS', 'BINANCE_PRODUCT_SUBS',
     'parseBinanceCategories', 'filterProductsByCategory']) {
     assert.ok(js.includes(name), `${name} is imported`);

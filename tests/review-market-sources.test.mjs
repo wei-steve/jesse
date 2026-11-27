@@ -271,10 +271,15 @@ test('CNBC quotes become the watchlist values, the change in percentage points',
     { symbol: 'DE10Y', last: '2.5%', change: '+0.01' },
     { symbol: 'US05Y', last: '--', change: '+0.01' },
   ] } };
-  assert.deepEqual(parseCnbcQuote(payload), [
-    { symbol: 'US02Y', price: 4.848, change: -0.026 },
-    { symbol: 'US10Y', price: 5.133, change: 0.012 },
-    { symbol: 'US30Y', price: 5.4, change: null },
+  // A fixed clock 8 s after those stamps: the three rows are trading (T-cnbc-market-status-badge), so each carries
+  // its session beside the quote. Without a stamp the plain `{symbol, price, change}` stays (the row below).
+  assert.deepEqual(parseCnbcQuote(payload, Date.parse('2026-11-16T11:12:00.000-0500')), [
+    { symbol: 'US02Y', price: 4.848, change: -0.026, marketState: 'open', marketLabel: '',
+      lastDate: '2026-11-16T11:11:36.000-0500' },
+    { symbol: 'US10Y', price: 5.133, change: 0.012, marketState: 'open', marketLabel: '',
+      lastDate: '2026-11-16T11:11:52.000-0500' },
+    { symbol: 'US30Y', price: 5.4, change: null, marketState: 'open', marketLabel: '',
+      lastDate: '2026-11-16T11:11:52.000-0500' },
   ]);
   // One symbol comes back as a single object, not an array.
   assert.deepEqual(parseCnbcQuote({ FormattedQuoteResult: { FormattedQuote:

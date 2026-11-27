@@ -1,4 +1,4 @@
-import { calculateIndicator, formingTail, tailBars } from './indicators.mjs?v=20261126h';
+import { calculateIndicator, formingTail, tailBars } from './indicators.mjs?v=20261126i';
 // The 看行情 page's sources (market.mjs): an exchange-level list (Binance / OKX / Deepcoin) plus the two CNBC ones (the
 // US treasury yields and 美股 / 指数: QQQ and the Nasdaq futures / indices, or any US ticker CNBC quotes), each with the
 // contract / spot sub-markets it has, the instruments it defaults to, the exchange-side bar spelling of every
@@ -471,13 +471,67 @@ const cnbcNumber = value => {
 };
 
 /**
+ * How old a CNBC `last_time` may be and still count as live trading. 30 minutes covers the ~10-minute delay of the
+ * futures prints (`@ND.1`) while a closed instrument's quote is hours or days old: on Thanksgiving `QQQ` still answers
+ * with the previous session's last price.
+ */
+export const CNBC_STALE_MS = 30 * 60 * 1000;
+// A browser clock a few minutes behind CNBC must not turn a live print into 休市. A timestamp further in the future is a
+// bad stamp rather than a clock difference, so it is not treated as fresh.
+const CNBC_CLOCK_SKEW_MS = 5 * 60 * 1000;
+
+/**
+ * Whether CNBC's `last_time` / `ExtendedMktQuote.last_time` is a live print: a full timestamp
+ * (`2026-11-26T22:35:58.000-0500`) no older than CNBC_STALE_MS. A closed instrument degrades the field to a plain date
+ * (`2026-11-25`, no `T`), which is never fresh; nor is an empty or unparseable string.
+ */
+export function isFreshCnbcTime(text, nowMs = Date.now()) {
+  if (typeof text !== 'string' || !text.includes('T')) return false;
+  const ts = Date.parse(text);
+  if (!Number.isFinite(ts)) return false;
+  if (ts - nowMs > CNBC_CLOCK_SKEW_MS) return false;
+  return nowMs - ts <= CNBC_STALE_MS;
+}
+
+/**
+ * Whether a CNBC quote row is trading right now, and in which session: `{state, label, lastDate}` where `state` is
+ * `open` / `pre` / `post` / `closed` and `label` is the Chinese tag the page prints ('' / 盘前 / 盘后 / 休市).
+ *
+ * CNBC's own stamps answer this without another request: a live instrument carries a fresh `last_time`, a closed one
+ * only a date (or an old stamp), and 盘前 / 盘后 is an `ExtendedMktQuote` whose `last_time` is fresh and whose `type` is
+ * `PRE_MKT` / `POST_MKT`. `lastDate` is the newest stamp CNBC has, for the row's 「上次报价」 tooltip.
+ */
+export function cnbcMarketState(row, nowMs = Date.now()) {
+  const extended = row?.ExtendedMktQuote && typeof row.ExtendedMktQuote === 'object' ? row.ExtendedMktQuote : null;
+  const lastDate = extended?.last_timedate || row?.last_timedate || row?.last_time || '';
+  const extendedLast = cnbcNumber(extended?.last);
+  if (Number.isFinite(extendedLast) && extendedLast > 0) {
+    // An extended print only means 盘前 / 盘后 while it is fresh: a stale one is the previous session's print, and then
+    // the row is as closed as its own `last_time` says.
+    if (isFreshCnbcTime(extended?.last_time, nowMs)) {
+      const extType = String(extended?.type ?? '').trim().toUpperCase();
+      if (extType === 'PRE_MKT') return { state: 'pre', label: '盘前', lastDate };
+      if (extType === 'POST_MKT') return { state: 'post', label: '盘后', lastDate };
+    }
+    return isFreshCnbcTime(row?.last_time, nowMs)
+      ? { state: 'open', label: '', lastDate }
+      : { state: 'closed', label: '休市', lastDate };
+  }
+  return isFreshCnbcTime(row?.last_time, nowMs)
+    ? { state: 'open', label: '', lastDate }
+    : { state: 'closed', label: '休市', lastDate };
+}
+
+/**
  * CNBC's quote answer (`FormattedQuoteResult.FormattedQuote[]`, one object when a single symbol was asked) as one row
  * per yield the page knows: `{symbol, price, change}`. The codes come back CNBC-spelled (`US2Y`), so they are mapped
  * back to the page's own (`US02Y`); `change` is already in percentage points (`-0.026` = -2.6 basis points) and a
  * missing one (a closed instrument) is null instead of 0. The equities have their own reader below (percentage
- * changes, an extended-hours print): the two answers are never parsed by the other's rules.
+ * changes, an extended-hours print): the two answers are never parsed by the other's rules. A row that carries
+ * `last_time` also gains `marketState` / `marketLabel` / `lastDate` (see `cnbcMarketState`); a row without it is left
+ * exactly as it was, so the older quote fixtures and callers keep their `{symbol, price, change}` shape.
  */
-export function parseCnbcQuote(payload) {
+export function parseCnbcQuote(payload, nowMs = Date.now()) {
   const raw = payload?.FormattedQuoteResult?.FormattedQuote;
   const rows = Array.isArray(raw) ? raw : (raw && typeof raw === 'object' ? [raw] : []);
   const quotes = [];
@@ -487,7 +541,12 @@ export function parseCnbcQuote(payload) {
     const price = numeric(String(row?.last ?? '').replace('%', ''));
     if (!symbol || !Number.isFinite(price) || price <= 0) continue;
     const change = numeric(String(row?.change ?? '').replace('%', ''));
-    quotes.push({ symbol, price, change: Number.isFinite(change) ? change : null });
+    const quote = { symbol, price, change: Number.isFinite(change) ? change : null };
+    if (typeof row?.last_time === 'string' && row.last_time.trim()) {
+      const { state, label, lastDate } = cnbcMarketState(row, nowMs);
+      Object.assign(quote, { marketState: state, marketLabel: label, lastDate });
+    }
+    quotes.push(quote);
   }
   return quotes;
 }
@@ -498,9 +557,10 @@ export function parseCnbcQuote(payload) {
  * is the quote the owner wants for QQQ before 09:30 and after 16:00 ET; otherwise it is the regular `last`. `changePct`
  * is CNBC's percentage number (`0.42` means +0.42%, `%` and thousands commas stripped) and `change` is the matching
  * fraction (`0.0042`) that `market.mjs`'s `signedPercent` expects — matching Binance / OKX / Deepcoin quotes so +0.42%
- * never renders as +42.00%.
+ * never renders as +42.00%. A row with a `last_time` also gains `marketState` / `marketLabel` / `lastDate` so the page
+ * can tag the instrument 休市 / 盘前 / 盘后 while it keeps showing the newest price CNBC has.
  */
-export function parseCnbcEquityQuotes(payload) {
+export function parseCnbcEquityQuotes(payload, nowMs = Date.now()) {
   const raw = payload?.FormattedQuoteResult?.FormattedQuote;
   const rows = Array.isArray(raw) ? raw : (raw && typeof raw === 'object' ? [raw] : []);
   const quotes = [];
@@ -516,8 +576,13 @@ export function parseCnbcEquityQuotes(payload) {
     const pct = inExtended && Number.isFinite(extendedPct) ? extendedPct : cnbcNumber(row?.change_pct);
     const changePct = Number.isFinite(pct) ? pct : null;
     const change = changePct === null ? null : Number((changePct / 100).toPrecision(12));
-    quotes.push({ symbol, price, change, changePct,
-      extType: inExtended ? String(extended?.type ?? '').trim().toUpperCase() : '' });
+    const quote = { symbol, price, change, changePct,
+      extType: inExtended ? String(extended?.type ?? '').trim().toUpperCase() : '' };
+    if (typeof row?.last_time === 'string' && row.last_time.trim()) {
+      const { state, label, lastDate } = cnbcMarketState(row, nowMs);
+      Object.assign(quote, { marketState: state, marketLabel: label, lastDate });
+    }
+    quotes.push(quote);
   }
   return quotes;
 }

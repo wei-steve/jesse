@@ -9,18 +9,18 @@
 // request are polled every 15 seconds.
 // The chart behaviour (range linking, price zoom, snapshots) and the overlays (the review page's display settings)
 // are reused from the review/finder modules instead of being reimplemented.
-import { t as createChart } from './lightweight-charts.mjs?v=20261126h';
-import { linkTimeRanges } from './data.mjs?v=20261126h';
-import { enablePriceZoom } from './pricezoom.mjs?v=20261126h';
-import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261126h';
-import { calculateIndicator, formingTail } from './indicators.mjs?v=20261126h';
-import { mountIndicatorEditor } from './controls.mjs?v=20261126h';
-import { legendItems } from './market-legend.mjs?v=20261126h';
+import { t as createChart } from './lightweight-charts.mjs?v=20261126i';
+import { linkTimeRanges } from './data.mjs?v=20261126i';
+import { enablePriceZoom } from './pricezoom.mjs?v=20261126i';
+import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261126i';
+import { calculateIndicator, formingTail } from './indicators.mjs?v=20261126i';
+import { mountIndicatorEditor } from './controls.mjs?v=20261126i';
+import { legendItems } from './market-legend.mjs?v=20261126i';
 import { klineStreamUrl, streamUrl, openTicker, openKlines, openMessages, okxCandleChannels, openOkxKlines,
-  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261126h';
+  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261126i';
 import { addSnapshotButton, addMaximizeButton, captureCard, captureCurrentTab, captureGrid, openAnnotator,
-  PageCaptureUnsupported, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261126h';
-import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261126h';
+  PageCaptureUnsupported, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261126i';
+import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261126i';
 import { BINANCE_SOURCE, DAY_BOUNDARY_KEY, DAY_BOUNDARY_UTC8, DEEPCOIN_SOURCE, MARKETS, MARKET_SOURCES, OKX_SOURCE,
   US_EQUITY_SOURCE, US_EQUITY_INSTRUMENTS, YIELD_SOURCE, YIELD_INSTRUMENTS, DEFAULT_YIELD_SYMBOL, YIELD_POLL_RANGE,
   aggregateCandles, barOpen, candleRequest,
@@ -29,7 +29,7 @@ import { BINANCE_SOURCE, DAY_BOUNDARY_KEY, DAY_BOUNDARY_UTC8, DEEPCOIN_SOURCE, M
   mergeYieldDailyClose, normalizeDayBoundary, normalizeMarket, normalizeYieldSymbol, parseCnbcBars, parseCnbcEquityQuotes,
   parseCnbcQuote, parseMarketCandles, restoreDayBoundary, restoreSource, sessionIndicator, sessionTail, signedPoints,
   sourceLabel, symbolOf, synthesizeTimeframeFromDaily, yieldRequest }
-  from './market-sources.mjs?v=20261126h';
+  from './market-sources.mjs?v=20261126i';
 import { BINANCE_EXCHANGE_INFO_URL, BINANCE_FAPI_MAX_LIMIT, BINANCE_PRODUCT_GROUPS, BINANCE_PRODUCT_SUBS, BREAKOUT_DAYS, MARKET_KEYS, MARKET_TIMEFRAMES, MAX_BARS, MAX_WATCHLIST, PRODUCT_PAGE, PROXY_CANDLES,
   PROXY_TICKERS, aggregateAnswer, addToWatchlist, breakoutStatus, cnbcChartUrl, cnbcQuoteUrl, closedCorrection, defaultSymbolFor, endTimeBefore,
   filterProducts, filterProductsByCategory, hoverTimeInWhitespace, isBreakoutWatched, klinesUrlFor, linkedBarTime, mergeCandles, miniTickerStreamUrl, minutesOf, nextTheme, pageSizeOf, parseBinanceCategories, parseKlines,
@@ -37,30 +37,30 @@ import { BINANCE_EXCHANGE_INFO_URL, BINANCE_FAPI_MAX_LIMIT, BINANCE_PRODUCT_GROU
   parseMiniTicker, parseOkxCandles, proxyTickerRows, removeFromWatchlist, moveWatchItem, orderTimeframes,
   resolveTheme, restoreAsideCollapsed, restoreAsideTab, restoreListMarket, restoreSelection, restoreTheme,
   restoreTimeframes, restoreWatchlist, sameWatchItem, shiftLogical, synthesizeBeijingDailyFrom8h, tickerRows,
-  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261126h';
+  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261126i';
 // 币安传统金融合约的中文名备注 (T-tradfi-cn-names): the list, the watchlist and the search box all read this one table.
-import { tradfiCnName } from './tradfi-names.mjs?v=20261126h';
+import { tradfiCnName } from './tradfi-names.mjs?v=20261126i';
 // Candle notes (double-click a bar): the same box, key, 「注」 markers and stored file as the factor finder; the shared
 // module is why a note written on one page shows up on the other.
 import { barLabel, barsFor, createBarNoteBox, createBookPicker, barNoteBody, barNoteKey, barNoteOf, filterNoteRows,
   noteDigest, noteIdentity, noteMarkers, noteRowsFrom, noteSummary, noteTimeText, noteWhere, rememberNote, snapshotOf
-  } from './bar-notes.mjs?v=20261126h';
+  } from './bar-notes.mjs?v=20261126i';
 // The open 备注本 (`storage/labels/<book>.jsonl`): the same notebook as the factor finder, kept in one localStorage key.
-import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261126h';
+import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261126i';
 // The owner's own Deepcoin fills (T-59): 「我的成交」 marks his 开多 / 平多 / 开空 / 平空 on the candles of any crypto
 // source. The instrument mapping, the per-candle buckets, the markers and their line under the chart are pure functions
 // in market-fills.mjs; this page owns the request and the polling.
 import { FILLS_ENDPOINT, FILLS_KEY, FILLS_NOT_CONFIGURED, FILLS_POLL_MS, FILLS_WAIT_ENDPOINT, applyFillsWait,
   bucketFills, configuredOf, fillGroupsText, fillLabelsFit, fillsHave, fillsProgressText, fillsRequest, fillsStatusLine,
   fillsStreamText, fillsWaitBackoff, fillsWaitBody, mergeFillRows, mergeMarkers, parseFills }
-  from './market-fills.mjs?v=20261126h';
+  from './market-fills.mjs?v=20261126i';
 // The 价位 marks (T-62): one small triangle / circle per order at its own average price, drawn as a series primitive so
 // a mark sits on the price instead of under the candle. Each timeframe keeps one of three states (2026-11-17): 无 (clean
 // candles), 箭头 (only the fill arrows) or 点位 (only the price marks; 1h / 4h / 1D start on the arrows).
 import { FILL_PRICES_KEY, FILL_PRICE_MODE_LABELS, FillPricesPrimitive, cycleFillPrices, fillArrowMarkers, fillPriceMarksOn,
-  fillPriceMode, nextFillPriceMode, orderMarks, orderMarksText, readFillPrices } from './fill-prices.mjs?v=20261126h';
+  fillPriceMode, nextFillPriceMode, orderMarks, orderMarksText, readFillPrices } from './fill-prices.mjs?v=20261126i';
 // Current-candle close countdown (T-64): sits on the price axis right below the 「实时」 label.
-import { CountdownPrimitive } from './bar-countdown.mjs?v=20261126h';
+import { CountdownPrimitive } from './bar-countdown.mjs?v=20261126i';
 // Deepcoin swap positions panel (T-70, T-72): live floating PnL in the bottom-left of the sidebar.
 import {
   PNL_MODE_KEY, readPnlMode, formatSignedPrice, POSITIONS_ENDPOINT, POSITIONS_POLL_MS, POSITIONS_STALE_MS, POSITIONS_TICKER_MS, aggregatePositions, createFillRefreshCoalescer, formatPositionsUpdatedText,
@@ -68,14 +68,14 @@ import {
   formatQty, formatSignedPct, formatSignedUsdt, mergeDeepcoinSubscriptionSymbols, positionBase,
   positionsNeedingTickerFallback, summarizePositions, newestPosition, closeNewestConfirmText, closeNewestReason,
   POSITIONS_WAIT_ENDPOINT, isNewerPositions, positionsWaitBackoff, positionsWaitBody, readPositionsWait,
-} from './market-positions.mjs?v=20261126h';
+} from './market-positions.mjs?v=20261126i';
 // Trade signal panel (T-73): right-column card below positions; relays intents via Jesse backend.
 import {
   TRADE_CLOCK_SYNC_MS, TRADE_DEBOUNCE_MS, TRADE_DEFAULT_MAX_QTY, TRADE_DEFAULT_QTY, TRADE_ENDPOINTS,
   TRADE_HEALTH_POLL_MS, TRADE_KEYS, TRADE_LOCK_MS, TRADE_SYMBOL, TRADE_TTL_MS,
   buildIntentBody, calcClockOffset, computeTradeButtonStates, tradeShortcutAction, ratioQty, restoreTradePanel, TRADE_BALANCE_ENDPOINT, TRADE_BALANCE_POLL_MS, TRADE_PANEL_KEY, createDebouncer, describeHealthState, effectiveReceiptState, evaluateTradeGate,
   formatTradeStatusText, parseMaxPositions, positionQtyString, loadPendingSignals, removePendingSignal, savePendingSignal, stepQty, validateTradeQty,
-} from './market-trade.mjs?v=20261126h';
+} from './market-trade.mjs?v=20261126i';
 // 条件单 (C5, phase 1: fixed-price orders, rehearsal only): pure helpers; the server owns every rule and engine.
 import {
   COND_ACTIONS, COND_CANCEL_CONFIRM_MS, COND_DEFAULT_HOURS, COND_ENDPOINTS, COND_LOCKED_NOTE, COND_MAX_HOURS,
@@ -90,7 +90,7 @@ import {
   condQuickShortcut, condQuickPlan, condQuickRoute, condQuickFallbackAction, condQuickPointerPrice, condQuickPlacement, formToPricePreview,
   condPrefillFromOrder, condPrefillFromPosition, pickHoveredCondLine, condLineHoverPlacement,
   CHART_INTERACTION,
-} from './market-cond.mjs?v=20261126h';
+} from './market-cond.mjs?v=20261126i';
 
 // The bottom bar's four action buttons confirm with one click; hovering 指标线 in the compact sheet explains what it needs
 // (the visible hint line is hidden there).
@@ -1494,6 +1494,11 @@ function paintWatchlist() {
     badge.append(badgeArrow, badgeText);
     const sub = document.createElement('span');
     sub.className = 'watch-sub';
+    // 休市 / 盘前 / 盘后 capsule (T-cnbc-market-status-badge): a CNBC instrument whose quote is not live right now says
+    // so next to the 20-day badge, so a frozen QQQ is never mistaken for a live one. `paintQuotes` fills it in.
+    const mkt = document.createElement('span');
+    mkt.className = 'watch-mkt';
+    mkt.hidden = true;
     // 中文名备注 (T-tradfi-cn-names / T-cnbc-us-equities): a Binance TradFi contract or a US instrument carries a small
     // grey name between the badge and the venue tag. It is one truncated line in the sub line, so adding it can never
     // grow the row.
@@ -1503,6 +1508,9 @@ function paintWatchlist() {
     cn.textContent = cnName;
     cn.hidden = !cnName;
     sub.append(badge, cn, tag);
+    // The session capsule sits right after the 20-day badge, before the 中文名, so the two badges never crowd the
+    // venue tag on the right of the sub line.
+    sub.insertBefore(mkt, cn);
     if (cnName) button.title = `${item.symbol}｜${cnName}（${itemTag(item)}）`;
     const line = document.createElement('span');
     line.className = 'watch-line';
@@ -1522,7 +1530,7 @@ function paintWatchlist() {
     handle.title = '按住上下拖动，调整自选顺序';
     handle.onpointerdown = event => startWatchDrag(event, row);
     row.append(handle, button, remove);
-    watchRows.set(watchKey(item), { row, price, change, badge, badgeArrow, badgeText, item });
+    watchRows.set(watchKey(item), { row, price, change, badge, badgeArrow, badgeText, mkt, item });
     return row;
   }));
   paintQuotes();
@@ -1556,6 +1564,17 @@ function paintBreakoutBadge(parts, quote) {
   parts.badge.hidden = false;
 }
 
+function paintMarketTag(parts, quote) {
+  if (!parts.mkt) return;
+  const label = quote?.marketLabel ?? '';
+  parts.mkt.textContent = label;
+  parts.mkt.hidden = !label;
+  // 休市 is the muted "this price is frozen" chip; 盘前 / 盘后 is the warm "trading, but not the regular session" one.
+  parts.mkt.className = `watch-mkt${quote?.marketState === 'closed' ? ' closed' : ' ext'}`;
+  if (!label) { parts.mkt.removeAttribute('title'); return; }
+  parts.mkt.title = `${label}（上次报价：${quote?.lastDate || '—'}）`;
+}
+
 function paintQuotes() {
   for (const [key, parts] of watchRows) {
     const quote = quotes.get(key);
@@ -1570,6 +1589,7 @@ function paintQuotes() {
     parts.price.className = `watch-last${dir}`;
     parts.change.className = `watch-change${dir}`;
     paintBreakoutBadge(parts, quote);
+    paintMarketTag(parts, quote);
   }
   paintLastPrice();
 }
@@ -1794,6 +1814,17 @@ function productRow(row) {
   button.setAttribute('aria-label', `看 ${row.symbol} 的行情`);
   const name = document.createElement('strong');
   name.textContent = row.name ?? instrumentName(browseSource, row.symbol);
+  // A CNBC row that is not trading right now carries the same 休市 / 盘前 / 盘后 capsule as the watchlist, right after the
+  // code and before the 中文名: the list is repainted by the 15-second quote poll, so the tag follows the session
+  // without its own request.
+  const marketQuote = isCnbcSource(browseSource) && item ? quotes.get(watchKey(item)) : null;
+  if (marketQuote?.marketLabel) {
+    const mkt = document.createElement('span');
+    mkt.className = `watch-mkt ${marketQuote.marketState === 'closed' ? 'closed' : 'ext'}`;
+    mkt.textContent = marketQuote.marketLabel;
+    mkt.title = `${marketQuote.marketLabel}（上次报价：${marketQuote.lastDate || '—'}）`;
+    name.append(mkt);
+  }
   // 中文名 below/next to the code, in small grey type: `NVDA 英伟达`. Inline inside the code line so the row keeps
   // its one-line height; the tooltip of the button says it too.
   const cn = tradfiCnName(browseSource, row.symbol);
@@ -1890,16 +1921,19 @@ function paintLastPrice() {
   const price = Number.isFinite(livePrice) ? livePrice : quote?.price ?? drawn;
   paintMobileSymbol(price);
   if (source === YIELD_SOURCE) {
+    // A closed yield (a holiday) says 休市 next to its points: the number is CNBC's last print, not a live one.
     $('m-last').textContent = Number.isFinite(price)
       ? `${symbol} 最新 ${fmtYield(price)}${Number.isFinite(quote?.change) ? ` · 今天 ${signedPoints(quote.change)}` : ''}`
+        + (quote?.marketLabel ? ` · ${quote.marketLabel}` : '')
       : symbol;
     schedulePaintPositions();
     return;
   }
   if (isUsEquitySource(source)) {
     // 美股 / 指数: a price and a percent change (636.61 · +0.42%), plus 盘前 / 盘后 when CNBC's extended-hours quote is
-    // the one being shown (that is the whole point of reading QQQ here: the session outside 09:30-16:00 ET).
-    const session = extMarketLabel(quote?.extType);
+    // the one being shown (that is the whole point of reading QQQ here: the session outside 09:30-16:00 ET), and 休市
+    // when the instrument is not trading at all (a holiday / the weekend: the price is the last one CNBC has).
+    const session = quote?.marketLabel || extMarketLabel(quote?.extType);
     $('m-last').textContent = Number.isFinite(price)
       ? `${symbol} 最新 ${fmtPrice(price)}${Number.isFinite(quote?.change) ? ` · ${signedPercent(quote.change)}` : ''}`
         + (session ? ` · ${session}` : '')
@@ -2359,7 +2393,8 @@ async function refreshYieldQuotes() {
   if (!response.ok) throw new Error(`CNBC 美债报价请求失败（HTTP ${response.status}），稍后再试。`);
   for (const quote of parseCnbcQuote(await response.json())) {
     quotes.set(watchKey({ source: YIELD_SOURCE, market: null, symbol: quote.symbol }),
-      { symbol: quote.symbol, price: quote.price, change: quote.change });
+      { symbol: quote.symbol, price: quote.price, change: quote.change,
+        marketState: quote.marketState, marketLabel: quote.marketLabel, lastDate: quote.lastDate });
   }
   paintQuotes();
   if (asideTab === 'products' && browseSource === YIELD_SOURCE) paintProducts();
@@ -2377,7 +2412,8 @@ async function refreshUsEquityQuotes() {
   if (!response.ok) throw new Error(`CNBC 美股报价请求失败（HTTP ${response.status}），稍后再试。`);
   for (const quote of parseCnbcEquityQuotes(await response.json())) {
     quotes.set(watchKey({ source: US_EQUITY_SOURCE, market: null, symbol: quote.symbol }),
-      { symbol: quote.symbol, price: quote.price, change: quote.change, extType: quote.extType });
+      { symbol: quote.symbol, price: quote.price, change: quote.change, extType: quote.extType,
+        marketState: quote.marketState, marketLabel: quote.marketLabel, lastDate: quote.lastDate });
   }
   paintQuotes();
   if (asideTab === 'products' && browseSource === US_EQUITY_SOURCE) paintProducts();

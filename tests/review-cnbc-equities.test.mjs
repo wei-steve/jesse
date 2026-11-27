@@ -5,7 +5,7 @@ import { MARKET_SOURCES, US_EQUITY_SOURCE, US_EQUITY_INSTRUMENTS, DEFAULT_US_EQU
   BINANCE_SOURCE, OKX_SOURCE, DEEPCOIN_SOURCE, MARKET_IDS, cnbcSymbolOf, cnbcToUsEquitySymbol, defaultSymbolOf,
   exchangeOf, hasMarkets, instrumentName, isCnbcSource, isUsEquitySource, isYieldSource, marketLabel, marketsOf,
   migrateSource, normalizeMarket, normalizeUsEquitySymbol, normalizeYieldSymbol, parseCnbcEquityQuotes, parseCnbcQuote,
-  restoreSource, sourceLabel, symbolOf, usEquityCnName } from '../jesse/static/review/market-sources.mjs';
+  restoreSource, sourceLabel, symbolOf, usEquityCnName, CNBC_STALE_MS, cnbcMarketState, isFreshCnbcTime } from '../jesse/static/review/market-sources.mjs';
 import { defaultSymbolFor, watchItem, watchKey } from '../jesse/static/review/market-data.mjs';
 
 // 美股 / 指数 (T-cnbc-us-equities): the same CORS-open CNBC endpoints the treasury yields already use, read by the
@@ -211,6 +211,105 @@ test('the yields\' parser still answers points, not percents', () => {
   ]);
 });
 
+// --- 休市 / 盘前 / 盘后 from CNBC's own stamps (T-cnbc-market-status-badge) ----------------------------------------------
+
+// 2026-11-26 22:40 ET, Thanksgiving night: the futures are trading, the cash market is not.
+const NOW = Date.parse('2026-11-26T22:40:00.000-0500');
+const ago = minutes => new Date(NOW - minutes * 60 * 1000).toISOString();
+
+// The CNBC quote rows exactly as measured: every value a string, `last_time` a full stamp while trading and a bare
+// date once the instrument is closed, `last_timedate` the human stamp the tooltip shows.
+const cnbcLive = (symbol, last, lastTime, lastDate = '11/26/26 EST') => ({ symbol, last, change_pct: '+0.42%',
+  last_time: lastTime, last_timedate: lastDate });
+const cnbcExt = (type, last, lastTime, lastDate = '11/26/26 EST') => ({ type, last, change_pct: '+0.42%',
+  last_time: lastTime, last_timedate: lastDate });
+
+test('a fresh CNBC stamp is a live instrument, whatever its source', () => {
+  // `@ND.1` is the Nasdaq future: its prints run ~10 minutes late and it trades through the holiday night.
+  assert.deepEqual(cnbcMarketState({ last_time: ago(0) }, NOW), { state: 'open', label: '', lastDate: ago(0) });
+  assert.equal(cnbcMarketState({ last_time: ago(10) }, NOW).state, 'open', 'a delayed futures print is still live');
+  assert.equal(cnbcMarketState({ last_time: ago(30) }, NOW).state, 'open', 'exactly CNBC_STALE_MS old is still live');
+  assert.equal(CNBC_STALE_MS, 30 * 60 * 1000);
+  // The tooltip's stamp prefers `last_timedate`, then falls back to `last_time`.
+  assert.equal(cnbcMarketState({ last_time: ago(1), last_timedate: '11/26/26 EST' }, NOW).lastDate, '11/26/26 EST');
+  assert.equal(cnbcMarketState({ last_time: '2026-11-26T22:35:58.000-0500' }, NOW).lastDate,
+    '2026-11-26T22:35:58.000-0500');
+});
+
+test('a bare date or a stamp older than 30 minutes is 休市', () => {
+  // A closed instrument's `last_time` degrades to the date alone (QQQ / .NDX / MSTR on Thanksgiving).
+  for (const lastTime of ['2026-11-25', '11/25/26', '']) {
+    assert.deepEqual(cnbcMarketState({ last_time: lastTime }, NOW),
+      { state: 'closed', label: '休市', lastDate: lastTime }, JSON.stringify(lastTime));
+  }
+  // 31 minutes is past the 30-minute window.
+  assert.equal(cnbcMarketState({ last_time: ago(31) }, NOW).state, 'closed');
+  // No stamps at all is as closed as an empty one.
+  for (const row of [undefined, null, {}, { last_time: null }]) {
+    assert.equal(cnbcMarketState(row, NOW).state, 'closed', JSON.stringify(row));
+  }
+});
+
+test('the freshness test reads timestamps, not dates', () => {
+  assert.equal(isFreshCnbcTime(ago(0), NOW), true);
+  assert.equal(isFreshCnbcTime(ago(CNBC_STALE_MS / 60000), NOW), true);
+  assert.equal(isFreshCnbcTime(ago(31), NOW), false);
+  for (const junk of ['2026-11-25', '', null, undefined, 0, {}, 'not a time', '2026-11-26T99:99']) {
+    assert.equal(isFreshCnbcTime(junk, NOW), false, JSON.stringify(junk));
+  }
+  // A browser clock a few minutes behind CNBC still sees a live print, but a far-future stamp is not trusted.
+  assert.equal(isFreshCnbcTime(new Date(NOW + 4 * 60 * 1000).toISOString(), NOW), true, '4 min ahead is clock drift');
+  assert.equal(isFreshCnbcTime(new Date(NOW + 60 * 60 * 1000).toISOString(), NOW), false, 'an hour ahead is a bad stamp');
+});
+
+test('a fresh extended-hours print is 盘前 / 盘后, a stale one is not a session', () => {
+  const pre = { last: '633.93', last_time: '2026-11-25', ExtendedMktQuote: cnbcExt('PRE_MKT', '640.10', ago(5)) };
+  assert.deepEqual(cnbcMarketState(pre, NOW), { state: 'pre', label: '盘前', lastDate: '11/26/26 EST' });
+  const post = { last: '633.93', last_time: '2026-11-25', ExtendedMktQuote: cnbcExt('POST_MKT', '636.61', ago(5)) };
+  assert.deepEqual(cnbcMarketState(post, NOW), { state: 'post', label: '盘后', lastDate: '11/26/26 EST' });
+  // Both stamps stale: the 盘后 print above is yesterday's, and the row is 休市.
+  const staleExt = { last: '633.93', last_time: '2026-11-25', ExtendedMktQuote: cnbcExt('POST_MKT', '636.61', ago(31)) };
+  assert.deepEqual(cnbcMarketState(staleExt, NOW), { state: 'closed', label: '休市', lastDate: '11/26/26 EST' });
+  // A stale 盘后 print beside a live regular one is the regular session, not an extended one.
+  const liveRegular = { last_time: ago(2), ExtendedMktQuote: cnbcExt('POST_MKT', '636.61', ago(60)) };
+  assert.equal(cnbcMarketState(liveRegular, NOW).state, 'open');
+  // An extended quote with no `last` is no extended quote: the regular stamp decides.
+  const emptyExt = { last_time: '2026-11-25', ExtendedMktQuote: cnbcExt('POST_MKT', '', ago(5)) };
+  assert.equal(cnbcMarketState(emptyExt, NOW).state, 'closed');
+  const noType = { last_time: ago(1), ExtendedMktQuote: cnbcExt('', '636.61', ago(5)) };
+  assert.equal(cnbcMarketState(noType, NOW).state, 'open', 'an unknown extended type falls back to the regular stamp');
+});
+
+test('the parsers carry the session with the quote, and only when CNBC sent a stamp', () => {
+  const payload = { FormattedQuoteResult: { FormattedQuote: [
+    // 美股 / 指数: the closed QQQ keeps its last price, now with 休市 on it.
+    { symbol: 'QQQ', last: '633.93', change_pct: '-0.65%', last_time: '2026-11-25', last_timedate: '11/25/26 EST' },
+    // The futures are live.
+    cnbcLive('@ND.1', '26,636.75', ago(10)),
+    // 盘后 on a stock.
+    { symbol: 'MSTR', last: '210.10', change_pct: '+0.10%', last_time: ago(4),
+      ExtendedMktQuote: cnbcExt('POST_MKT', '212.40', ago(3)) },
+  ] } };
+  assert.deepEqual(parseCnbcEquityQuotes(payload, NOW), [
+    { symbol: 'QQQ', price: 633.93, change: -0.0065, changePct: -0.65, extType: '',
+      marketState: 'closed', marketLabel: '休市', lastDate: '11/25/26 EST' },
+    { symbol: 'NQ', price: 26636.75, change: 0.0042, changePct: 0.42, extType: '',
+      marketState: 'open', marketLabel: '', lastDate: '11/26/26 EST' },
+    { symbol: 'MSTR', price: 212.4, change: 0.0042, changePct: 0.42, extType: 'POST_MKT',
+      marketState: 'post', marketLabel: '盘后', lastDate: '11/26/26 EST' },
+  ]);
+  // The yields' reader attaches the same three fields, its own shape otherwise untouched.
+  assert.deepEqual(parseCnbcQuote({ FormattedQuoteResult: { FormattedQuote: [
+    { symbol: 'US10Y', last: '5.133%', change: '+0.012', last_time: '2026-11-25', last_timedate: '11/25/26 EST' },
+  ] } }, NOW), [{ symbol: 'US10Y', price: 5.133, change: 0.012,
+    marketState: 'closed', marketLabel: '休市', lastDate: '11/25/26 EST' }]);
+  // A row CNBC sent no stamp for keeps the plain quote: the older fixtures and callers see exactly what they saw.
+  const bare = { FormattedQuoteResult: { FormattedQuote: [{ symbol: 'US10Y', last: '5.133%', change: '+0.012' }] } };
+  assert.deepEqual(parseCnbcQuote(bare, NOW), [{ symbol: 'US10Y', price: 5.133, change: 0.012 }]);
+  assert.deepEqual(parseCnbcEquityQuotes({ FormattedQuoteResult: { FormattedQuote: [{ symbol: 'SPY', last: '680.10', change_pct: '+0.31%' }] } }, NOW),
+    [{ symbol: 'SPY', price: 680.1, change: 0.0031, changePct: 0.31, extType: '' }]);
+});
+
 // --- The page's wiring (market.mjs) --------------------------------------------------------------------------------
 
 const page = readFileSync(new URL('../jesse/static/review/market.mjs', import.meta.url), 'utf8');
@@ -218,12 +317,12 @@ const body = (name, pattern = `function ${name}\\(`) =>
   new RegExp(`${pattern}[^]*?\\) \\{([\\s\\S]*?)\\n\\}`).exec(page)?.[1] ?? '';
 
 test('market.mjs imports the US source, its list and the CNBC predicate', () => {
-  assert.match(page, /from '\.\/market-sources\.mjs\?v=20261126h'/);
+  assert.match(page, /from '\.\/market-sources\.mjs\?v=20261126i'/);
   for (const name of ['US_EQUITY_SOURCE', 'US_EQUITY_INSTRUMENTS', 'isUsEquitySource', 'isCnbcSource',
     'parseCnbcEquityQuotes']) {
     assert.ok(page.includes(name), `${name} is imported`);
   }
-  assert.ok(page.includes("from './market-sources.mjs?v=20261126h';"));
+  assert.ok(page.includes("from './market-sources.mjs?v=20261126i';"));
 });
 
 test('every CNBC path is keyed on isCnbcSource instead of the yields alone', () => {
@@ -290,4 +389,53 @@ test('the topbar and the product list browse the US source like any other', () =
   assert.ok(load.includes('refreshUsEquityQuotes()'));
   // One 查看 / ☆ acts on the browsing source's shape (a US code is normalized, not completed into a pair).
   assert.ok(page.includes("status(isUsEquitySource(nextSource)\n        ? '请输入美股代码，例如 QQQ、NQ、NVDA、@ND.1。'"));
+});
+
+// --- The session capsule on screen (T-cnbc-market-status-badge) ----------------------------------------------------
+
+test('the page stores the session with the quote and paints 休市 / 盘前 / 盘后', () => {
+  // The 15-second poll keeps the state beside the price: a closed row still shows CNBC's last value.
+  for (const name of ['refreshYieldQuotes', 'refreshUsEquityQuotes']) {
+    const fn = body(name, `async function ${name}\\(`);
+    assert.ok(fn.includes('marketState: quote.marketState'), `${name} keeps the state`);
+    assert.ok(fn.includes('marketLabel: quote.marketLabel'), `${name} keeps the label`);
+    assert.ok(fn.includes('lastDate: quote.lastDate'), `${name} keeps the stamp`);
+  }
+  // A watchlist row owns the capsule, hidden until its own quote says otherwise.
+  const watch = body('paintWatchlist');
+  assert.ok(watch.includes("mkt.className = 'watch-mkt'"));
+  assert.ok(watch.includes('mkt.hidden = true'));
+  assert.ok(watch.includes('mkt, item }'), 'paintQuotes reaches the capsule through the row parts');
+  assert.ok(watch.includes('sub.insertBefore(mkt, cn)'), 'the capsule sits beside the 20-day badge');
+  // paintQuotes writes the label, the class and a 「上次报价」 tooltip.
+  const tag = body('paintMarketTag');
+  assert.ok(tag.includes("quote?.marketState === 'closed' ? ' closed' : ' ext'"));
+  assert.ok(tag.includes('parts.mkt.textContent = label'));
+  assert.ok(tag.includes('parts.mkt.hidden = !label'));
+  assert.ok(tag.includes('（上次报价：'));
+  assert.ok(body('paintQuotes').includes('paintMarketTag(parts, quote);'));
+  // The product list carries the same capsule next to a CNBC row's name (the poll repaints it).
+  const row = body('productRow');
+  assert.ok(row.includes('isCnbcSource(browseSource)'));
+  assert.ok(row.includes('quotes.get(watchKey(item))'));
+  assert.ok(row.includes("`watch-mkt ${marketQuote.marketState === 'closed' ? 'closed' : 'ext'}`"));
+  // The topbar says 休市 / 盘前 / 盘后 after the price of either CNBC source.
+  const last = body('paintLastPrice');
+  const yields = last.slice(last.indexOf('if (source === YIELD_SOURCE) {'), last.indexOf('if (isUsEquitySource(source)) {'));
+  assert.ok(yields.includes('quote?.marketLabel'), 'a closed yield says 休市 too');
+  assert.ok(last.includes('quote?.marketLabel || extMarketLabel(quote?.extType)'),
+    'a session CNBC reported wins over the extended-type shorthand');
+});
+
+test('review.css gives the session capsule a compact chip, hidden in the 84px strip', () => {
+  const css = readFileSync(new URL('../jesse/static/review/review.css', import.meta.url), 'utf8');
+  const mkt = /^\.watch-mkt\{([^}]*)\}/m.exec(css)?.[1] ?? '';
+  for (const rule of ['display:inline-flex', 'font-size:9px', 'padding:1px 4px', 'border-radius:3px',
+    'white-space:nowrap', 'flex-shrink:0']) {
+    assert.ok(mkt.includes(rule), rule);
+  }
+  assert.match(css, /\.watch-mkt\[hidden\]\{display:none\}/);
+  assert.match(css, /\.watch-mkt\.closed\{color:var\(--text-muted\);background:var\(--border-soft\);border:1px solid var\(--border-control\)\}/);
+  assert.match(css, /\.watch-mkt\.ext\{color:var\(--warn\);background:var\(--bg-fresh\)\}/);
+  assert.match(css, /\.market\.aside-collapsed \.watch-mkt\{display:none\}/);
 });
