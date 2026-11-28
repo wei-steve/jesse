@@ -439,3 +439,35 @@ test('formatTradeStatusText names the real cap only when one is passed', () => {
   assert.equal(formatTradeStatusText('queued', '', { maxQty: '0.3' }), '已接收');
   assert.equal(formatTradeStatusText('rejected', 'qty_over_limit', { maxQty: '' }), '已拒绝：数量超过单笔上限');
 });
+
+test('createBalanceLoader: a click during the background poll shares its request instead of getting nothing', async () => {
+  const { createBalanceLoader } = await import('../jesse/static/review/market-trade.mjs');
+  let calls = 0;
+  let release;
+  const load = createBalanceLoader(() => { calls++; return new Promise(resolve => { release = resolve; }); });
+  const poll = load();
+  const click = load(); // lands while the poll is still waiting (the old code returned null here)
+  assert.equal(calls, 1);
+  release({ configured: true, balance: { bal: '6700.5' } });
+  assert.deepEqual(await click, { balance: { bal: '6700.5' }, error: '' });
+  assert.deepEqual(await poll, { balance: { bal: '6700.5' }, error: '' });
+  // once settled, the next call asks Deepcoin again
+  const next = load();
+  assert.equal(calls, 2);
+  release({ configured: true, balance: { bal: '1' } });
+  assert.equal((await next).balance.bal, '1');
+});
+
+test('createBalanceLoader: failures resolve to a reason, never throw', async () => {
+  const { createBalanceLoader } = await import('../jesse/static/review/market-trade.mjs');
+  assert.deepEqual(await createBalanceLoader(async () => { throw new Error('超时'); })(), { balance: null, error: '超时' });
+  assert.equal((await createBalanceLoader(async () => ({ configured: false }))()).error, '后端没配置 Deepcoin 接口');
+  assert.equal((await createBalanceLoader(async () => ({ configured: true, balance: null }))()).error, 'Deepcoin 没返回 USDT 余额');
+});
+
+test('ratioFailureText: a failed read and a too-small balance are told apart', async () => {
+  const { ratioFailureText } = await import('../jesse/static/review/market-trade.mjs');
+  assert.equal(ratioFailureText({ balance: null, error: '超时' }, 'half'), '读取总资金失败（超时），数量未改，可稍后再点');
+  assert.equal(ratioFailureText({ balance: { bal: '450' }, error: '' }, 'fifth'), '总资金 450 U 不够1/5量（至少需 500U），数量未改');
+  assert.equal(ratioFailureText({ balance: { bal: '80' }, error: '' }, 'full'), '总资金 80 U 不够全量（至少需 100U），数量未改');
+});

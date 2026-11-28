@@ -545,6 +545,46 @@ export function ratioQty(balance, mode) {
   return formatScaledDecimal(hundredths * 10_000);
 }
 
+/**
+ * One balance request at a time, shared by every caller that asks while it is in flight.
+ *
+ * Before this, a ratio click that landed while the 15 s background poll was still waiting got nothing back (the
+ * "busy" guard returned the balance the click had just cleared) and the page said 「读不到总资金」 although Deepcoin
+ * was answering fine — worst on a slow link, where the poll stays in flight for seconds. Sharing the in-flight
+ * request is still "a balance read after the click" for practical purposes: the server caches it 5 s anyway.
+ *
+ * `request` resolves to the `/review/market/balance` answer. `load()` never throws; it resolves to
+ * `{ balance, error }` where `error` is '' on success and a short Chinese reason otherwise.
+ */
+export function createBalanceLoader(request) {
+  let inflight = null;
+  return function load() {
+    if (inflight) return inflight;
+    inflight = (async () => {
+      try {
+        const res = await request();
+        if (!res?.configured) return { balance: null, error: '后端没配置 Deepcoin 接口' };
+        if (res.balance?.bal == null) return { balance: null, error: 'Deepcoin 没返回 USDT 余额' };
+        return { balance: res.balance, error: '' };
+      } catch (error) {
+        return { balance: null, error: String(error?.message || error || '请求失败') };
+      } finally {
+        inflight = null;
+      }
+    })();
+    return inflight;
+  };
+}
+
+const RATIO_LABELS = { full: ['全量', 100], half: ['半量', 200], third: ['1/3量', 300], fifth: ['1/5量', 500] };
+
+/** Why a ratio click left the quantity alone: a failed read and a too-small balance are told apart. */
+export function ratioFailureText(result, mode) {
+  if (!result?.balance) return `读取总资金失败（${result?.error || '原因不明'}），数量未改，可稍后再点`;
+  const [label, need] = RATIO_LABELS[mode] || RATIO_LABELS.full;
+  return `总资金 ${result.balance.bal} U 不够${label}（至少需 ${need}U），数量未改`;
+}
+
 /** The panel remembered by `restorePanel` is only ever 'standard' or 'ratio'. */
 export function restoreTradePanel(storage) {
   try {
