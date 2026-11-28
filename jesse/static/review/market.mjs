@@ -9,18 +9,18 @@
 // request are polled every 15 seconds.
 // The chart behaviour (range linking, price zoom, snapshots) and the overlays (the review page's display settings)
 // are reused from the review/finder modules instead of being reimplemented.
-import { t as createChart } from './lightweight-charts.mjs?v=20261126k';
-import { linkTimeRanges } from './data.mjs?v=20261126k';
-import { enablePriceZoom } from './pricezoom.mjs?v=20261126k';
-import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261126k';
-import { calculateIndicator, formingTail } from './indicators.mjs?v=20261126k';
-import { mountIndicatorEditor } from './controls.mjs?v=20261126k';
-import { legendItems } from './market-legend.mjs?v=20261126k';
+import { t as createChart } from './lightweight-charts.mjs?v=20261128a';
+import { linkTimeRanges } from './data.mjs?v=20261128a';
+import { enablePriceZoom } from './pricezoom.mjs?v=20261128a';
+import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261128a';
+import { calculateIndicator, formingTail } from './indicators.mjs?v=20261128a';
+import { mountIndicatorEditor } from './controls.mjs?v=20261128a';
+import { legendItems } from './market-legend.mjs?v=20261128a';
 import { klineStreamUrl, streamUrl, openTicker, openKlines, openMessages, okxCandleChannels, openOkxKlines,
-  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261126k';
+  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261128a';
 import { addSnapshotButton, addMaximizeButton, captureCard, captureCurrentTab, captureGrid, openAnnotator,
-  PageCaptureUnsupported, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261126k';
-import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261126k';
+  PageCaptureUnsupported, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261128a';
+import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261128a';
 import { BINANCE_SOURCE, DAY_BOUNDARY_KEY, DAY_BOUNDARY_UTC8, DEEPCOIN_SOURCE, MARKETS, MARKET_SOURCES, OKX_SOURCE,
   US_EQUITY_SOURCE, US_EQUITY_INSTRUMENTS, YIELD_SOURCE, YIELD_INSTRUMENTS, DEFAULT_YIELD_SYMBOL, YIELD_POLL_RANGE,
   aggregateCandles, barOpen, candleRequest,
@@ -29,7 +29,7 @@ import { BINANCE_SOURCE, DAY_BOUNDARY_KEY, DAY_BOUNDARY_UTC8, DEEPCOIN_SOURCE, M
   mergeYieldDailyClose, normalizeDayBoundary, normalizeMarket, normalizeYieldSymbol, parseCnbcBars, parseCnbcEquityQuotes,
   parseCnbcQuote, parseMarketCandles, restoreDayBoundary, restoreSource, sessionIndicator, sessionTail, signedPoints,
   sourceLabel, symbolOf, synthesizeTimeframeFromDaily, yieldRequest }
-  from './market-sources.mjs?v=20261126k';
+  from './market-sources.mjs?v=20261128a';
 import { BINANCE_EXCHANGE_INFO_URL, BINANCE_FAPI_MAX_LIMIT, BINANCE_PRODUCT_GROUPS, BINANCE_PRODUCT_SUBS, BREAKOUT_DAYS, MARKET_KEYS, MARKET_TIMEFRAMES, MAX_BARS, MAX_WATCHLIST, PRODUCT_PAGE, PROXY_CANDLES,
   PROXY_TICKERS, aggregateAnswer, addToWatchlist, breakoutStatus, cnbcChartUrl, cnbcQuoteUrl, closedCorrection, defaultSymbolFor, endTimeBefore,
   filterProducts, filterProductsByCategory, hoverTimeInWhitespace, isBreakoutWatched, klinesUrlFor, linkedBarTime, mergeCandles, miniTickerStreamUrl, minutesOf, nextTheme, pageSizeOf, parseBinanceCategories, parseKlines,
@@ -37,30 +37,30 @@ import { BINANCE_EXCHANGE_INFO_URL, BINANCE_FAPI_MAX_LIMIT, BINANCE_PRODUCT_GROU
   parseMiniTicker, parseOkxCandles, proxyTickerRows, removeFromWatchlist, moveWatchItem, orderTimeframes,
   resolveTheme, restoreAsideCollapsed, restoreAsideTab, restoreListMarket, restoreSelection, restoreTheme,
   restoreTimeframes, restoreWatchlist, sameWatchItem, shiftLogical, synthesizeBeijingDailyFrom8h, tickerRows,
-  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261126k';
+  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261128a';
 // 币安传统金融合约的中文名备注 (T-tradfi-cn-names): the list, the watchlist and the search box all read this one table.
-import { tradfiCnName } from './tradfi-names.mjs?v=20261126k';
+import { tradfiCnName } from './tradfi-names.mjs?v=20261128a';
 // Candle notes (double-click a bar): the same box, key, 「注」 markers and stored file as the factor finder; the shared
 // module is why a note written on one page shows up on the other.
 import { barLabel, barsFor, createBarNoteBox, createBookPicker, barNoteBody, barNoteKey, barNoteOf, filterNoteRows,
   noteDigest, noteIdentity, noteMarkers, noteRowsFrom, noteSummary, noteTimeText, noteWhere, rememberNote, snapshotOf
-  } from './bar-notes.mjs?v=20261126k';
+  } from './bar-notes.mjs?v=20261128a';
 // The open 备注本 (`storage/labels/<book>.jsonl`): the same notebook as the factor finder, kept in one localStorage key.
-import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261126k';
+import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261128a';
 // The owner's own Deepcoin fills (T-59): 「我的成交」 marks his 开多 / 平多 / 开空 / 平空 on the candles of any crypto
 // source. The instrument mapping, the per-candle buckets, the markers and their line under the chart are pure functions
 // in market-fills.mjs; this page owns the request and the polling.
 import { FILLS_ENDPOINT, FILLS_KEY, FILLS_NOT_CONFIGURED, FILLS_POLL_MS, FILLS_WAIT_ENDPOINT, applyFillsWait,
   bucketFills, configuredOf, fillGroupsText, fillLabelsFit, fillsHave, fillsProgressText, fillsRequest, fillsStatusLine,
   fillsStreamText, fillsWaitBackoff, fillsWaitBody, mergeFillRows, mergeMarkers, parseFills }
-  from './market-fills.mjs?v=20261126k';
+  from './market-fills.mjs?v=20261128a';
 // The 价位 marks (T-62): one small triangle / circle per order at its own average price, drawn as a series primitive so
 // a mark sits on the price instead of under the candle. Each timeframe keeps one of three states (2026-11-17): 无 (clean
 // candles), 箭头 (only the fill arrows) or 点位 (only the price marks; 1h / 4h / 1D start on the arrows).
 import { FILL_PRICES_KEY, FILL_PRICE_MODE_LABELS, FillPricesPrimitive, cycleFillPrices, fillArrowMarkers, fillPriceMarksOn,
-  fillPriceMode, nextFillPriceMode, orderMarks, orderMarksText, readFillPrices } from './fill-prices.mjs?v=20261126k';
+  fillPriceMode, nextFillPriceMode, orderMarks, orderMarksText, readFillPrices } from './fill-prices.mjs?v=20261128a';
 // Current-candle close countdown (T-64): sits on the price axis right below the 「实时」 label.
-import { CountdownPrimitive } from './bar-countdown.mjs?v=20261126k';
+import { CountdownPrimitive } from './bar-countdown.mjs?v=20261128a';
 // Deepcoin swap positions panel (T-70, T-72): live floating PnL in the bottom-left of the sidebar.
 import {
   PNL_MODE_KEY, readPnlMode, formatSignedPrice, POSITIONS_ENDPOINT, POSITIONS_POLL_MS, POSITIONS_STALE_MS, POSITIONS_TICKER_MS, aggregatePositions, createFillRefreshCoalescer, formatPositionsUpdatedText,
@@ -68,7 +68,7 @@ import {
   formatQty, formatSignedPct, formatSignedUsdt, mergeDeepcoinSubscriptionSymbols, positionBase,
   positionsNeedingTickerFallback, summarizePositions, newestPosition, closeNewestConfirmText, closeNewestReason,
   POSITIONS_WAIT_ENDPOINT, isNewerPositions, positionsWaitBackoff, positionsWaitBody, readPositionsWait,
-} from './market-positions.mjs?v=20261126k';
+} from './market-positions.mjs?v=20261128a';
 // Trade signal panel (T-73): right-column card below positions; relays intents via Jesse backend.
 import {
   TRADE_CLOCK_SYNC_MS, TRADE_DEBOUNCE_MS, TRADE_DEFAULT_MAX_QTY, TRADE_DEFAULT_QTY, TRADE_ENDPOINTS,
@@ -76,7 +76,7 @@ import {
   buildIntentBody, calcClockOffset, computeTradeButtonStates, tradeShortcutAction, ratioQty, restoreTradePanel, TRADE_BALANCE_ENDPOINT, TRADE_BALANCE_POLL_MS, TRADE_PANEL_KEY, createDebouncer, describeHealthState, effectiveReceiptState, evaluateTradeGate,
   formatTradeStatusText, parseMaxPositions, positionQtyString, loadPendingSignals, removePendingSignal, savePendingSignal, stepQty, validateTradeQty,
   extractServerMaxQty, syncServerMaxQty,
-} from './market-trade.mjs?v=20261126k';
+} from './market-trade.mjs?v=20261128a';
 // 条件单 (C5, phase 1: fixed-price orders, rehearsal only): pure helpers; the server owns every rule and engine.
 import {
   COND_ACTIONS, COND_CANCEL_CONFIRM_MS, COND_DEFAULT_HOURS, COND_ENDPOINTS, COND_LOCKED_NOTE, COND_MAX_HOURS,
@@ -91,7 +91,7 @@ import {
   condQuickShortcut, condQuickPlan, condQuickRoute, condQuickFallbackAction, condQuickPointerPrice, condQuickPlacement, formToPricePreview,
   condPrefillFromOrder, condPrefillFromPosition, pickHoveredCondLine, condLineHoverPlacement,
   CHART_INTERACTION,
-} from './market-cond.mjs?v=20261126k';
+} from './market-cond.mjs?v=20261128a';
 
 // The bottom bar's four action buttons confirm with one click; hovering 指标线 in the compact sheet explains what it needs
 // (the visible hint line is hidden there).
@@ -3077,6 +3077,14 @@ function paintHeight() {
 }
 
 // ---- Deepcoin positions panel (T-70) ----------------------------------------
+/**
+ * True while the Deepcoin public ticker socket (watchlist rows + every open position's instrument) is up. The socket
+ * reports 'connected' / 'reconnecting' (openSocket in live-price.mjs); comparing against 'open' instead made every
+ * fresh Deepcoin quote count as stale, so the positions' 价差 / 浮盈 sat on the REST ticker read and only moved when a
+ * positions answer arrived (~20 s).
+ */
+const deepcoinQuotesConnected = () => quoteSockets.get('deepcoin')?.state === 'connected';
+
 function schedulePaintPositions() {
   if (positionsPaintTimer || !positionsConfigured) return;
   positionsPaintTimer = setTimeout(() => {
@@ -3099,7 +3107,7 @@ function paintPositions() {
     updatedEl.classList.toggle('error', Boolean(positionError));
   }
   const liveInstId = source === DEEPCOIN_SOURCE && market === 'swap' ? symbol : '';
-  const wsConnected = quoteSockets.get('deepcoin')?.state === 'open';
+  const wsConnected = deepcoinQuotesConnected();
   const { rows, total, avgDiff } = summarizePositions(positionRows, {
     quotes,
     tickers: positionTickers,
@@ -3108,6 +3116,9 @@ function paintPositions() {
     wsConnected,
     now: Date.now(),
   });
+  // With the socket down or silent, keep the REST price moving every POSITIONS_TICKER_MS instead of only after the next
+  // positions answer; refreshPositionTickers throttles itself and returns at once while the WS quotes are fresh.
+  refreshPositionTickers().catch(() => {});
   const listEl = $('positions-list');
   if (positionError && !rows.length) {
     const err = document.createElement('div');
@@ -3231,7 +3242,7 @@ function paintPositions() {
 
 async function refreshPositionTickers() {
   if (tickersBusy || document.hidden || !positionRows.length) return;
-  const wsConnected = quoteSockets.get('deepcoin')?.state === 'open';
+  const wsConnected = deepcoinQuotesConnected();
   if (!positionsNeedingTickerFallback(positionRows, quotes, { wsConnected, now: Date.now() }).length) return;
   if (Date.now() - lastPositionTickerAt < POSITIONS_TICKER_MS) return;
   lastPositionTickerAt = Date.now();
