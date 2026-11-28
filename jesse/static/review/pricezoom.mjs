@@ -50,6 +50,10 @@ export function enablePriceZoom(chart, series, host) {
   // automatic range (it may be stale after a library price-scale drag, during which the provider is not used).
   let span = null, fit = false, offset = 0, autoSpan = 0, pinMid = null;
   let suspended = false;
+  // Fraction of the plot height kept free at the bottom of the main scale for the open-interest bands (market page);
+  // added on top of every margin set below, so a stretch or auto-fit does not push candles into the bands.
+  let bottomReserve = 0;
+  const reserved = margins => (bottomReserve > 0 ? { top: margins.top, bottom: margins.bottom + bottomReserve } : margins);
   const candlesOnly = () => fit || span !== null;
   const stretched = () => span !== null;
   // The price scale fits the union of every series' automatic range, so MA overlays and the thick ride line
@@ -60,7 +64,10 @@ export function enablePriceZoom(chart, series, host) {
     if (!add) continue;
     chart[method] = (options = {}) => add({
       ...options,
-      autoscaleInfoProvider: original => (candlesOnly() ? null : (options.autoscaleInfoProvider ?? (o => o()))(original)),
+      // A series on a scale of its own (the open-interest bands) cannot widen the candles' scale, and a null provider
+      // would leave its own scale without a range, so it keeps its default autoscale.
+      autoscaleInfoProvider: options.priceScaleId && options.priceScaleId !== 'right' ? options.autoscaleInfoProvider
+        : original => (candlesOnly() ? null : (options.autoscaleInfoProvider ?? (o => o()))(original)),
     });
   }
   const button = document.createElement('button');
@@ -87,7 +94,7 @@ export function enablePriceZoom(chart, series, host) {
         return { ...info, priceRange: spanRange(info.priceRange, span, offset), margins };
       },
     });
-    chart.priceScale('right').applyOptions({ autoScale: true, scaleMargins: stretched() ? STRETCH_MARGINS : fit ? FIT_MARGINS : normalMargins });
+    chart.priceScale('right').applyOptions({ autoScale: true, scaleMargins: reserved(stretched() ? STRETCH_MARGINS : fit ? FIT_MARGINS : normalMargins) });
     // On touch screens the page normally scrolls on an up/down swipe; while stretched the swipe moves the
     // candles instead (the library sets touch-action: none when vertTouchDrag is on).
     if (!suspended) chart.applyOptions({ handleScroll: { vertTouchDrag: stretched() } });
@@ -171,6 +178,7 @@ export function enablePriceZoom(chart, series, host) {
     setFit(true);
   }, { capture: true });
   return {
+    setBottomReserve(fraction) { bottomReserve = fraction; apply(); },
     suspend() {
       suspended = true;
       drag = null;

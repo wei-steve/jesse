@@ -1,11 +1,12 @@
-import { TIMEFRAMES, INDICATORS, MA_LINE_COUNT, STORAGE_KEY, timeframeLabel, configuredIntervals, chooseIntervals, validateIndicator } from './settings.mjs?v=20261128b';
-import { indicatorTitle } from './indicators.mjs?v=20261128b';
+import { TIMEFRAMES, INDICATORS, MA_LINE_COUNT, STORAGE_KEY, timeframeLabel, configuredIntervals, chooseIntervals, validateIndicator } from './settings.mjs?v=20261128c';
+import { indicatorTitle } from './indicators.mjs?v=20261128c';
 
 const $ = id => document.getElementById(id);
 const parameterLabels = { period: '周期', deviation: '标准差倍数', fast: '快线周期', slow: '慢线周期', signal: '信号周期' };
 
 export function mountIndicatorEditor(preferences, { storageKey = STORAGE_KEY, changed = () => {}, types = null } = {}) {
-  const allowedTypes = (Array.isArray(types) && types.length ? types : Object.keys(INDICATORS))
+  // `external` types (open interest) belong to the market page, which names them in `types` itself.
+  const allowedTypes = (Array.isArray(types) && types.length ? types : Object.keys(INDICATORS).filter(type => !INDICATORS[type].external))
     .filter(type => Object.hasOwn(INDICATORS, type));
   let editing = null;
   function message(text) { $('settings-message').textContent = text; }
@@ -56,6 +57,7 @@ export function mountIndicatorEditor(preferences, { storageKey = STORAGE_KEY, ch
   function list() {
     $('indicator-list').replaceChildren();
     for (const [index, config] of preferences.indicators.entries()) {
+      if (INDICATORS[config.type].external && !allowedTypes.includes(config.type)) continue; // not this page's to list
       const row = document.createElement('div'); row.className = 'indicator-row';
       const swatch = document.createElement('span');
       if (config.type === 'MAGROUP') {

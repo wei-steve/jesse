@@ -317,12 +317,12 @@ const body = (name, pattern = `function ${name}\\(`) =>
   new RegExp(`${pattern}[^]*?\\) \\{([\\s\\S]*?)\\n\\}`).exec(page)?.[1] ?? '';
 
 test('market.mjs imports the US source, its list and the CNBC predicate', () => {
-  assert.match(page, /from '\.\/market-sources\.mjs\?v=20261128b'/);
+  assert.match(page, /from '\.\/market-sources\.mjs\?v=20261128c'/);
   for (const name of ['US_EQUITY_SOURCE', 'US_EQUITY_INSTRUMENTS', 'isUsEquitySource', 'isCnbcSource',
     'parseCnbcEquityQuotes']) {
     assert.ok(page.includes(name), `${name} is imported`);
   }
-  assert.ok(page.includes("from './market-sources.mjs?v=20261128b';"));
+  assert.ok(page.includes("from './market-sources.mjs?v=20261128c';"));
 });
 
 test('every CNBC path is keyed on isCnbcSource instead of the yields alone', () => {

@@ -1,4 +1,4 @@
-import { validateIndicator, INDICATORS } from './settings.mjs?v=20261128b';
+import { validateIndicator, INDICATORS } from './settings.mjs?v=20261128c';
 
 // EMA starts from the first close, as in the installed Jesse Rust kernel.
 // RSI and ATR use Wilder smoothing; MACD histogram is DIF−DEA, not 2×.
@@ -60,6 +60,7 @@ function segmentValues(bars, config) {
 export function indicatorTitle(input) {
   const config = validateIndicator(input);
   if (config.type === 'MAGROUP') return `${config.mode === 'EMA' ? 'EMA' : 'MA'}(${config.lines.filter(l => l.enabled).map(l => l.period).join(',')})`;
+  if (INDICATORS[config.type].external) return INDICATORS[config.type].label;
   return config.type === 'VOLUME' ? '成交量' : `${config.type}(${Object.keys(INDICATORS[config.type].defaults).map(k => config[k]).join(',')})`;
 }
 

@@ -1,6 +1,6 @@
 // Open interest (持仓量) of Binance and OKX perpetuals for the market page's optional sub-panes. Pure functions plus
 // fetchers that never touch the DOM: `fetch`, `WebSocket` and the clock are injected so node tests can drive them.
-import { BINANCE_SOURCE, OKX_SOURCE, DEEPCOIN_SOURCE, normalizeSymbol, instrumentName } from './market-sources.mjs?v=20261128b';
+import { BINANCE_SOURCE, OKX_SOURCE, DEEPCOIN_SOURCE, normalizeSymbol, instrumentName } from './market-sources.mjs?v=20261128c';
 
 // Period lengths (minutes) both venues' history endpoints accept. Binance rejects 3m (returns []), OKX rejects 1m, so
 // 5 minutes is the finest sample either venue keeps.
@@ -197,4 +197,29 @@ export function startBinanceOiPoll(symbol, { onValue, onError, getJson, everyMs 
   const timer = setInterval(tick, everyMs);
   tick();
   return () => { stopped = true; clearInterval(timer); };
+}
+
+// How far back the legend's change figure looks: 1 hour, the span the owner reads the trend over.
+export const OI_CHANGE_SECONDS = 3600;
+
+/** `98,770` for big figures, two decimals below 1,000 (small coins), '' for a missing value. */
+export function formatOiValue(value) {
+  if (!Number.isFinite(value)) return '';
+  return value.toLocaleString('en-US', { maximumFractionDigits: value >= 1000 ? 0 : 2 });
+}
+
+/**
+ * Percent change of `value` (at `time`) against the newest sample at or before one hour earlier, or null when there
+ * is none close enough. Samples are one OI period apart, so "close enough" is one period, but never more than the
+ * hour itself: a 1D-period history has no sample that can honestly stand for "an hour ago".
+ */
+export function oiChangeSince(samples, time, value, periodMinutes, seconds = OI_CHANGE_SECONDS) {
+  const reference = time - seconds;
+  const tolerance = Math.min(periodMinutes * 60, seconds);
+  let found = null;
+  for (let i = (samples?.length ?? 0) - 1; i >= 0; i--) {
+    if (samples[i].time <= reference) { found = samples[i]; break; }
+  }
+  if (!found || reference - found.time > tolerance || !(found.value > 0) || !Number.isFinite(value)) return null;
+  return (value - found.value) / found.value * 100;
 }

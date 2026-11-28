@@ -861,3 +861,6 @@ body.legend-off .market-legend{display:none}
   .market main{padding:4px 4px calc(var(--trade-bar-h,190px) + 4px);gap:4px}
   .market .display-settings,.market .notice-drawer{max-height:60vh}
 }
+
+/* Open-interest bands inside the market charts: a faint separator on top of each band, its note (login needed...) under it. */
+.oi-band{position:absolute;left:0;z-index:3;pointer-events:none;border-top:1px solid var(--border-dashed);padding:1px 6px;font-size:10px;line-height:1.4;color:var(--text-meta)}

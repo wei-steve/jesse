@@ -23,6 +23,10 @@ export const INDICATORS = {
   MACD: { label: 'MACD', pane: 'extra', defaults: { fast: 12, slow: 26, signal: 9 }, color: '#377cc6' },
   ATR: { label: 'ATR 平均真实波幅', pane: 'extra', defaults: { period: 14 }, color: '#da9441' },
   VOLUME: { label: '成交量', pane: 'extra', defaults: {}, color: '#16a082' },
+  // Open interest is fetched live by the market page only (market-oi.mjs). `external` types have no calculation over
+  // candles: the review page and the finder must never list them or call calculateIndicator on them.
+  OI_BINANCE: { label: 'Binance 持仓量', pane: 'extra', external: true, defaults: {}, color: '#f0b90b' },
+  OI_OKX: { label: 'OKX 持仓量', pane: 'extra', external: true, defaults: {}, color: '#5b8def' },
 };
 
 export function timeframeLabel(minutes) {
