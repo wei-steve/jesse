@@ -6,6 +6,7 @@ import {
   computeTradeButtonStates,
   createDebouncer,
   describeHealthState,
+  extractServerMaxQty,
   formatTradeReason,
   formatTradeStatusText,
   loadPendingSignals,
@@ -16,6 +17,7 @@ import {
   removePendingSignal,
   savePendingSignal,
   stepQty,
+  syncServerMaxQty,
   TRADE_PENDING_KEY,
   validateTradeQty,
 } from '../jesse/static/review/market-trade.mjs';
@@ -380,4 +382,60 @@ test('close_position: intent body carries the card identity; qty string has no f
   assert.equal(computeTradeButtonStates({ ...base, health: { ok: false, blocking: [{ code: 'chrome_down', text: 'x' }] } }).closePositionDisabled, true);
   assert.equal(computeTradeButtonStates({ ...base, health: { ok: false, blocking: [{ code: 'lev_long_not_max', text: 'x' }] } }).closePositionDisabled, false);
   assert.equal(computeTradeButtonStates({ ...base, health: { ok: true }, loggedIn: false }).closePositionDisabled, true);
+});
+
+test('extractServerMaxQty: normalizes a positive cap, null for missing / zero / negative / garbage', async () => {
+  const { extractServerMaxQty } = await import('../jesse/static/review/market-trade.mjs');
+  assert.equal(extractServerMaxQty({ limits: { max_qty: '0.3' } }), '0.3');
+  assert.equal(extractServerMaxQty({ limits: { max_qty: '0.30' } }), '0.3');
+  assert.equal(extractServerMaxQty({ limits: { max_qty: 0.5 } }), '0.5');
+  assert.equal(extractServerMaxQty({ limits: { max_qty: '0' } }), null);
+  assert.equal(extractServerMaxQty({ limits: { max_qty: '-0.1' } }), null);
+  assert.equal(extractServerMaxQty({ limits: { max_qty: 'abc' } }), null);
+  assert.equal(extractServerMaxQty({ limits: { max_qty: '' } }), null);
+  assert.equal(extractServerMaxQty({ limits: {} }), null);
+  assert.equal(extractServerMaxQty({}), null);
+  assert.equal(extractServerMaxQty(null), null);
+});
+
+test('syncServerMaxQty: the receiver is authoritative unless the owner is typing or a set_limit is in flight', async () => {
+  const { syncServerMaxQty } = await import('../jesse/static/review/market-trade.mjs');
+  const health = qty => ({ limits: { max_qty: qty } });
+
+  // Receiver restarted and reports its default 0.3 while the page cached 0.8 -> follow the receiver.
+  assert.deepEqual(syncServerMaxQty({ currentMaxQty: '0.8', health: health('0.3'), now: 1000 }),
+    { maxQty: '0.3', changed: true, clearPending: true });
+
+  // The owner just sent set_limit; the receiver has not applied it yet, so the box keeps 0.8.
+  assert.deepEqual(syncServerMaxQty({ currentMaxQty: '0.8', health: health('0.3'), now: 1000, pendingUntil: 2000 }),
+    { maxQty: '0.8', changed: false, clearPending: false });
+
+  // ...but once the receiver caught up inside that window, the window is settled.
+  assert.deepEqual(syncServerMaxQty({ currentMaxQty: '0.8', health: health('0.80'), now: 1000, pendingUntil: 2000 }),
+    { maxQty: '0.8', changed: false, clearPending: true });
+
+  // Typing in the box is never overwritten.
+  assert.deepEqual(syncServerMaxQty({ currentMaxQty: '0.8', health: health('0.3'), now: 5000, pendingUntil: 0, isEditing: true }),
+    { maxQty: '0.8', changed: false, clearPending: false });
+
+  // No limits in the health answer: nothing to sync.
+  assert.deepEqual(syncServerMaxQty({ currentMaxQty: '0.8', health: { ok: true }, now: 5000 }),
+    { maxQty: '0.8', changed: false, clearPending: false });
+  assert.deepEqual(syncServerMaxQty({ currentMaxQty: '0.8', health: null }),
+    { maxQty: '0.8', changed: false, clearPending: false });
+});
+
+test('formatTradeStatusText names the real cap only when one is passed', () => {
+  // Default output is untouched (the page passes maxQty only on a qty_over_limit rejection).
+  assert.equal(formatTradeStatusText('rejected', 'qty_over_limit'), '已拒绝：数量超过单笔上限');
+  assert.equal(formatTradeStatusText('rejected', 'rejected:qty_over_limit'),
+    '已拒绝：数量超过单笔上限');
+  assert.equal(formatTradeStatusText('rejected', 'qty_over_limit', { maxQty: '0.3' }),
+    '已拒绝：数量超过当前单笔上限 0.3 BTC，请先调高单笔上限');
+  assert.equal(formatTradeStatusText('rejected', 'rejected:qty_over_limit', { maxQty: '0.3' }),
+    '已拒绝：数量超过当前单笔上限 0.3 BTC，请先调高单笔上限');
+  // A cap must never leak into other reasons or into an empty reason.
+  assert.equal(formatTradeStatusText('rejected', 'rate_limited', { maxQty: '0.3' }), '已拒绝：已达每分钟开仓数上限');
+  assert.equal(formatTradeStatusText('queued', '', { maxQty: '0.3' }), '已接收');
+  assert.equal(formatTradeStatusText('rejected', 'qty_over_limit', { maxQty: '' }), '已拒绝：数量超过单笔上限');
 });

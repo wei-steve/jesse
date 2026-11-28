@@ -160,6 +160,37 @@ export function tradeQtyEqual(pageQty, uiQty) {
   return a !== null && b !== null && a === b;
 }
 
+/**
+ * The receiver's own single-order cap, read from a health or intent response (`limits.max_qty`).
+ * Returns a normalized decimal string ("0.30" -> "0.3") or null when absent / not a positive number.
+ */
+export function extractServerMaxQty(source) {
+  const scaled = parseDecimalScaled(source?.limits?.max_qty);
+  if (scaled === null || scaled <= 0) return null;
+  return formatScaledDecimal(scaled);
+}
+
+/**
+ * Keep the page's 单笔上限 in step with the receiver. The receiver falls back to its default cap whenever it restarts,
+ * so the page's cached value (localStorage) can be stale and every open above the real cap comes back
+ * `qty_over_limit` with nothing on screen saying why.
+ *
+ * `pendingUntil` covers the window right after the owner sends `set_limit`: the receiver has not applied it yet, so a
+ * health read made in that window must not snap the box back. `isEditing` never fights the owner's typing.
+ * `clearPending` tells the caller the pending window is settled and may be dropped.
+ */
+export function syncServerMaxQty({ currentMaxQty = '', health = null, now = Date.now(), pendingUntil = 0, isEditing = false } = {}) {
+  const keep = { maxQty: currentMaxQty, changed: false, clearPending: false };
+  if (isEditing) return keep;
+  const serverMax = extractServerMaxQty(health);
+  if (serverMax === null) return keep;
+  if (tradeQtyEqual(currentMaxQty, serverMax)) {
+    return { maxQty: serverMax, changed: String(currentMaxQty) !== serverMax, clearPending: true };
+  }
+  if (now < pendingUntil) return keep;
+  return { maxQty: serverMax, changed: true, clearPending: true };
+}
+
 const TRADE_CHECK_ROWS = [
   { key: 'symbol', label: '币种', code: 'symbol_mismatch' },
   { key: 'qty', label: '数量', code: null },
@@ -413,11 +444,18 @@ const STATUS_LABELS = {
   unknown: '状态未知，请到 Deepcoin 确认',
 };
 
-/** Format a status bar message for a signal status + optional reason/detail. */
-export function formatTradeStatusText(status, reason = '', { dryRun = false } = {}) {
+/**
+ * Format a status bar message for a signal status + optional reason/detail.
+ * `maxQty` only sharpens `qty_over_limit` (the owner needs to see the real cap); every other case is unchanged.
+ */
+export function formatTradeStatusText(status, reason = '', { dryRun = false, maxQty = '' } = {}) {
   const base = STATUS_LABELS[status] || String(status || '');
   const prefix = dryRun && status === 'done' ? '演练完成' : base;
-  const reasonText = formatTradeReason(reason);
+  const key = String(reason || '').trim().replace(/^rejected:/, '');
+  const cap = String(maxQty ?? '').trim();
+  const reasonText = key === 'qty_over_limit' && cap
+    ? `数量超过当前单笔上限 ${cap} BTC，请先调高单笔上限`
+    : formatTradeReason(reason);
   if (!reasonText) return prefix;
   return `${prefix}：${reasonText}`;
 }

@@ -9,18 +9,18 @@
 // request are polled every 15 seconds.
 // The chart behaviour (range linking, price zoom, snapshots) and the overlays (the review page's display settings)
 // are reused from the review/finder modules instead of being reimplemented.
-import { t as createChart } from './lightweight-charts.mjs?v=20261126j';
-import { linkTimeRanges } from './data.mjs?v=20261126j';
-import { enablePriceZoom } from './pricezoom.mjs?v=20261126j';
-import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261126j';
-import { calculateIndicator, formingTail } from './indicators.mjs?v=20261126j';
-import { mountIndicatorEditor } from './controls.mjs?v=20261126j';
-import { legendItems } from './market-legend.mjs?v=20261126j';
+import { t as createChart } from './lightweight-charts.mjs?v=20261126k';
+import { linkTimeRanges } from './data.mjs?v=20261126k';
+import { enablePriceZoom } from './pricezoom.mjs?v=20261126k';
+import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261126k';
+import { calculateIndicator, formingTail } from './indicators.mjs?v=20261126k';
+import { mountIndicatorEditor } from './controls.mjs?v=20261126k';
+import { legendItems } from './market-legend.mjs?v=20261126k';
 import { klineStreamUrl, streamUrl, openTicker, openKlines, openMessages, okxCandleChannels, openOkxKlines,
-  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261126j';
+  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261126k';
 import { addSnapshotButton, addMaximizeButton, captureCard, captureCurrentTab, captureGrid, openAnnotator,
-  PageCaptureUnsupported, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261126j';
-import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261126j';
+  PageCaptureUnsupported, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261126k';
+import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261126k';
 import { BINANCE_SOURCE, DAY_BOUNDARY_KEY, DAY_BOUNDARY_UTC8, DEEPCOIN_SOURCE, MARKETS, MARKET_SOURCES, OKX_SOURCE,
   US_EQUITY_SOURCE, US_EQUITY_INSTRUMENTS, YIELD_SOURCE, YIELD_INSTRUMENTS, DEFAULT_YIELD_SYMBOL, YIELD_POLL_RANGE,
   aggregateCandles, barOpen, candleRequest,
@@ -29,7 +29,7 @@ import { BINANCE_SOURCE, DAY_BOUNDARY_KEY, DAY_BOUNDARY_UTC8, DEEPCOIN_SOURCE, M
   mergeYieldDailyClose, normalizeDayBoundary, normalizeMarket, normalizeYieldSymbol, parseCnbcBars, parseCnbcEquityQuotes,
   parseCnbcQuote, parseMarketCandles, restoreDayBoundary, restoreSource, sessionIndicator, sessionTail, signedPoints,
   sourceLabel, symbolOf, synthesizeTimeframeFromDaily, yieldRequest }
-  from './market-sources.mjs?v=20261126j';
+  from './market-sources.mjs?v=20261126k';
 import { BINANCE_EXCHANGE_INFO_URL, BINANCE_FAPI_MAX_LIMIT, BINANCE_PRODUCT_GROUPS, BINANCE_PRODUCT_SUBS, BREAKOUT_DAYS, MARKET_KEYS, MARKET_TIMEFRAMES, MAX_BARS, MAX_WATCHLIST, PRODUCT_PAGE, PROXY_CANDLES,
   PROXY_TICKERS, aggregateAnswer, addToWatchlist, breakoutStatus, cnbcChartUrl, cnbcQuoteUrl, closedCorrection, defaultSymbolFor, endTimeBefore,
   filterProducts, filterProductsByCategory, hoverTimeInWhitespace, isBreakoutWatched, klinesUrlFor, linkedBarTime, mergeCandles, miniTickerStreamUrl, minutesOf, nextTheme, pageSizeOf, parseBinanceCategories, parseKlines,
@@ -37,30 +37,30 @@ import { BINANCE_EXCHANGE_INFO_URL, BINANCE_FAPI_MAX_LIMIT, BINANCE_PRODUCT_GROU
   parseMiniTicker, parseOkxCandles, proxyTickerRows, removeFromWatchlist, moveWatchItem, orderTimeframes,
   resolveTheme, restoreAsideCollapsed, restoreAsideTab, restoreListMarket, restoreSelection, restoreTheme,
   restoreTimeframes, restoreWatchlist, sameWatchItem, shiftLogical, synthesizeBeijingDailyFrom8h, tickerRows,
-  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261126j';
+  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261126k';
 // 币安传统金融合约的中文名备注 (T-tradfi-cn-names): the list, the watchlist and the search box all read this one table.
-import { tradfiCnName } from './tradfi-names.mjs?v=20261126j';
+import { tradfiCnName } from './tradfi-names.mjs?v=20261126k';
 // Candle notes (double-click a bar): the same box, key, 「注」 markers and stored file as the factor finder; the shared
 // module is why a note written on one page shows up on the other.
 import { barLabel, barsFor, createBarNoteBox, createBookPicker, barNoteBody, barNoteKey, barNoteOf, filterNoteRows,
   noteDigest, noteIdentity, noteMarkers, noteRowsFrom, noteSummary, noteTimeText, noteWhere, rememberNote, snapshotOf
-  } from './bar-notes.mjs?v=20261126j';
+  } from './bar-notes.mjs?v=20261126k';
 // The open 备注本 (`storage/labels/<book>.jsonl`): the same notebook as the factor finder, kept in one localStorage key.
-import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261126j';
+import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261126k';
 // The owner's own Deepcoin fills (T-59): 「我的成交」 marks his 开多 / 平多 / 开空 / 平空 on the candles of any crypto
 // source. The instrument mapping, the per-candle buckets, the markers and their line under the chart are pure functions
 // in market-fills.mjs; this page owns the request and the polling.
 import { FILLS_ENDPOINT, FILLS_KEY, FILLS_NOT_CONFIGURED, FILLS_POLL_MS, FILLS_WAIT_ENDPOINT, applyFillsWait,
   bucketFills, configuredOf, fillGroupsText, fillLabelsFit, fillsHave, fillsProgressText, fillsRequest, fillsStatusLine,
   fillsStreamText, fillsWaitBackoff, fillsWaitBody, mergeFillRows, mergeMarkers, parseFills }
-  from './market-fills.mjs?v=20261126j';
+  from './market-fills.mjs?v=20261126k';
 // The 价位 marks (T-62): one small triangle / circle per order at its own average price, drawn as a series primitive so
 // a mark sits on the price instead of under the candle. Each timeframe keeps one of three states (2026-11-17): 无 (clean
 // candles), 箭头 (only the fill arrows) or 点位 (only the price marks; 1h / 4h / 1D start on the arrows).
 import { FILL_PRICES_KEY, FILL_PRICE_MODE_LABELS, FillPricesPrimitive, cycleFillPrices, fillArrowMarkers, fillPriceMarksOn,
-  fillPriceMode, nextFillPriceMode, orderMarks, orderMarksText, readFillPrices } from './fill-prices.mjs?v=20261126j';
+  fillPriceMode, nextFillPriceMode, orderMarks, orderMarksText, readFillPrices } from './fill-prices.mjs?v=20261126k';
 // Current-candle close countdown (T-64): sits on the price axis right below the 「实时」 label.
-import { CountdownPrimitive } from './bar-countdown.mjs?v=20261126j';
+import { CountdownPrimitive } from './bar-countdown.mjs?v=20261126k';
 // Deepcoin swap positions panel (T-70, T-72): live floating PnL in the bottom-left of the sidebar.
 import {
   PNL_MODE_KEY, readPnlMode, formatSignedPrice, POSITIONS_ENDPOINT, POSITIONS_POLL_MS, POSITIONS_STALE_MS, POSITIONS_TICKER_MS, aggregatePositions, createFillRefreshCoalescer, formatPositionsUpdatedText,
@@ -68,14 +68,15 @@ import {
   formatQty, formatSignedPct, formatSignedUsdt, mergeDeepcoinSubscriptionSymbols, positionBase,
   positionsNeedingTickerFallback, summarizePositions, newestPosition, closeNewestConfirmText, closeNewestReason,
   POSITIONS_WAIT_ENDPOINT, isNewerPositions, positionsWaitBackoff, positionsWaitBody, readPositionsWait,
-} from './market-positions.mjs?v=20261126j';
+} from './market-positions.mjs?v=20261126k';
 // Trade signal panel (T-73): right-column card below positions; relays intents via Jesse backend.
 import {
   TRADE_CLOCK_SYNC_MS, TRADE_DEBOUNCE_MS, TRADE_DEFAULT_MAX_QTY, TRADE_DEFAULT_QTY, TRADE_ENDPOINTS,
   TRADE_HEALTH_POLL_MS, TRADE_KEYS, TRADE_LOCK_MS, TRADE_SYMBOL, TRADE_TTL_MS,
   buildIntentBody, calcClockOffset, computeTradeButtonStates, tradeShortcutAction, ratioQty, restoreTradePanel, TRADE_BALANCE_ENDPOINT, TRADE_BALANCE_POLL_MS, TRADE_PANEL_KEY, createDebouncer, describeHealthState, effectiveReceiptState, evaluateTradeGate,
   formatTradeStatusText, parseMaxPositions, positionQtyString, loadPendingSignals, removePendingSignal, savePendingSignal, stepQty, validateTradeQty,
-} from './market-trade.mjs?v=20261126j';
+  extractServerMaxQty, syncServerMaxQty,
+} from './market-trade.mjs?v=20261126k';
 // 条件单 (C5, phase 1: fixed-price orders, rehearsal only): pure helpers; the server owns every rule and engine.
 import {
   COND_ACTIONS, COND_CANCEL_CONFIRM_MS, COND_DEFAULT_HOURS, COND_ENDPOINTS, COND_LOCKED_NOTE, COND_MAX_HOURS,
@@ -90,7 +91,7 @@ import {
   condQuickShortcut, condQuickPlan, condQuickRoute, condQuickFallbackAction, condQuickPointerPrice, condQuickPlacement, formToPricePreview,
   condPrefillFromOrder, condPrefillFromPosition, pickHoveredCondLine, condLineHoverPlacement,
   CHART_INTERACTION,
-} from './market-cond.mjs?v=20261126j';
+} from './market-cond.mjs?v=20261126k';
 
 // The bottom bar's four action buttons confirm with one click; hovering 指标线 in the compact sheet explains what it needs
 // (the visible hint line is hidden there).
@@ -4890,6 +4891,10 @@ let tradeSeq = 0;
 let tradeLiveMode = false; // Always false on page load; NEVER persisted.
 let tradeQty = read(TRADE_KEYS.qty) || TRADE_DEFAULT_QTY;
 let tradeMaxQty = read(TRADE_KEYS.maxQty) || TRADE_DEFAULT_MAX_QTY;
+// After sending `set_limit` the receiver needs a moment to apply it; a health read inside this window must not snap the
+// 单笔上限 box back to the receiver's old value.
+const TRADE_LIMIT_SYNC_GRACE_MS = 5000;
+let tradeMaxQtyPendingUntil = 0;
 let tradeMaxPos = parseMaxPositions(read(TRADE_KEYS.maxPos)).value; // 同币种最多持仓数, null = no limit
 let tradePanelMode = restoreTradePanel(typeof localStorage === 'undefined' ? null : localStorage);
 // Phone: whether the bottom 下单 bar is folded to its one-line strip (`'1'`), read by bindTradePanel.
@@ -5277,6 +5282,7 @@ async function sendTradeSignal(type, { side, qty, maxQty, avgPx, liqPx } = {}) {
   }
 
   if (type === 'set_limit' && !res?.ok) {
+    tradeMaxQtyPendingUntil = 0;
     const serverMax = res?.limits?.max_qty ?? res?.limits?.hard_max_qty;
     if (serverMax) {
       tradeMaxQty = String(serverMax);
@@ -5299,7 +5305,19 @@ async function sendTradeSignal(type, { side, qty, maxQty, avgPx, liqPx } = {}) {
   if (!res?.ok || receipt.status === 'rejected') {
     if (trackStatus) removePendingSignal(sessionStorage, id);
     if (trackStatus || res?.reason) {
-      setTradeStatus(formatTradeStatusText(receipt.status || 'rejected', receipt.reason, { dryRun }), 'error');
+      if (String(receipt.reason || '').replace(/^rejected:/, '') === 'qty_over_limit') {
+        // Stop guessing: take whatever cap the receiver reports (intent answer first, else the last health read).
+        const serverMax = extractServerMaxQty(res) || extractServerMaxQty(tradeHealth);
+        if (serverMax) {
+          tradeMaxQtyPendingUntil = 0;
+          tradeMaxQty = serverMax;
+          write(TRADE_KEYS.maxQty, tradeMaxQty);
+          paintTradePanel();
+        }
+        setTradeStatus(formatTradeStatusText(receipt.status || 'rejected', receipt.reason, { dryRun, maxQty: serverMax || tradeMaxQty }), 'error');
+      } else {
+        setTradeStatus(formatTradeStatusText(receipt.status || 'rejected', receipt.reason, { dryRun }), 'error');
+      }
     }
     return;
   }
@@ -5385,6 +5403,20 @@ async function loadTradeHealth() {
     if (Number.isFinite(Number(res?.server_ms)) && (tradeLastClockSyncAt === 0 || recvMs - tradeLastClockSyncAt >= TRADE_CLOCK_SYNC_MS)) {
       tradeClockOffsetMs = calcClockOffset({ serverMs: res.server_ms, clientRecvMs: recvMs, rttMs: clientRtt });
       tradeLastClockSyncAt = recvMs;
+    }
+    // The receiver resets its cap to the default on restart, so the box follows the receiver unless the owner is typing
+    // or a `set_limit` just went out.
+    const synced = syncServerMaxQty({
+      currentMaxQty: tradeMaxQty,
+      health: res,
+      now: recvMs,
+      pendingUntil: tradeMaxQtyPendingUntil,
+      isEditing: document.activeElement === $('trade-max-qty'),
+    });
+    if (synced.clearPending) tradeMaxQtyPendingUntil = 0;
+    if (synced.changed) {
+      tradeMaxQty = synced.maxQty;
+      write(TRADE_KEYS.maxQty, tradeMaxQty);
     }
     paintTradePanel();
     if (!wasConfigured) {
@@ -5511,8 +5543,14 @@ function bindTradePanel() {
     if (v.valid) {
       write(TRADE_KEYS.qty, v.qtyStr);
       sendQtyDebounced.call(v.qtyStr);
+      // A previous over-limit complaint is about a quantity that just became valid; clear it instead of leaving a stale
+      // red line under a now-accepted quantity.
+      if (String($('trade-status')?.textContent || '').includes('超过当前单笔上限')) setTradeStatus('');
     } else {
       sendQtyDebounced.cancel();
+      if (v.reason === 'qty_over_limit') {
+        setTradeStatus(`数量 ${v.qtyStr} 超过当前单笔上限 ${tradeMaxQty} BTC，未同步到下单器，请先调高单笔上限`, 'error');
+      }
     }
     paintTradePanel();
   };
@@ -5550,6 +5588,8 @@ function bindTradePanel() {
     tradeMaxQty = v.maxQtyStr;
     write(TRADE_KEYS.maxQty, tradeMaxQty);
     paintTradePanel();
+    // Give the receiver this long to apply the new cap before health polling is allowed to overwrite the box again.
+    tradeMaxQtyPendingUntil = Date.now() + TRADE_LIMIT_SYNC_GRACE_MS;
     sendTradeSignal('set_limit', { maxQty: tradeMaxQty });
   };
   $('trade-max-pos').onchange = () => {
