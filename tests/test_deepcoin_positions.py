@@ -283,3 +283,23 @@ def test_relay_only_allows_whitelisted_public_market_urls():
                 'https://fapi.binance.com:8443/fapi/v1/klines', 'file:///etc/passwd', ''):
         with pytest.raises(m.MarketSourceError):
             m.relay_get(bad)
+
+
+def test_relay_allows_only_the_open_interest_history_paths(monkeypatch):
+    import pytest
+    from jesse.services import market_sources as m
+
+    class Reply:
+        status_code = 200
+        def json(self): return {'ok': True}
+    seen = []
+    monkeypatch.setattr(m.requests, 'get', lambda url, **kw: seen.append(url) or Reply())
+    for good in ('https://www.okx.com/api/v5/rubik/stat/contracts/open-interest-history?instId=BTC-USDT-SWAP&period=5m',
+                 'https://fapi.binance.com/futures/data/openInterestHist?symbol=BTCUSDT&period=5m'):
+        assert m.relay_get(good) == (200, {'ok': True})
+    assert len(seen) == 2
+    for bad in ('https://www.okx.com/api/v5/rubik/stat/other', 'https://fapi.binance.com/futures/data/takerlongshortRatio',
+                'https://www.okx.com/api/v5/account/balance'):
+        with pytest.raises(m.MarketSourceError):
+            m.relay_get(bad)
+    assert len(seen) == 2

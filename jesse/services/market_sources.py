@@ -484,6 +484,10 @@ RELAY_ALLOWED = (
     ('fapi.binance.com', '/fapi/v1/'),
     ('api.binance.com', '/api/v3/'),
     ('www.okx.com', '/api/v5/market/'),
+    # Open-interest history (持仓量): OKX sends no CORS headers, so only the relay can read it; the Binance one is a
+    # fallback for phones whose mobile data cannot reach fapi.binance.com directly.
+    ('www.okx.com', '/api/v5/rubik/stat/contracts/open-interest-history'),
+    ('fapi.binance.com', '/futures/data/openInterestHist'),
     ('ts-api.cnbc.com', '/harmony/app/charts'),
     ('quote.cnbc.com', '/quote-html-webservice/restQuote/'),
 )
