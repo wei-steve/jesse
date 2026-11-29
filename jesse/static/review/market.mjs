@@ -9,20 +9,20 @@
 // request are polled every 15 seconds.
 // The chart behaviour (range linking, price zoom, snapshots) and the overlays (the review page's display settings)
 // are reused from the review/finder modules instead of being reimplemented.
-import { t as createChart } from './lightweight-charts.mjs?v=20261128d';
-import { linkTimeRanges } from './data.mjs?v=20261128d';
-import { enablePriceZoom } from './pricezoom.mjs?v=20261128d';
-import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261128d';
-import { calculateIndicator, formingTail } from './indicators.mjs?v=20261128d';
-import { mountIndicatorEditor } from './controls.mjs?v=20261128d';
-import { legendItems } from './market-legend.mjs?v=20261128d';
-import { alignOiToBars, fetchOiHistory, formatOiValue, oiBaseOf, oiChangeSince, oiInstrument, oiPeriodFor, openOkxOiStream,
-  startBinanceOiPoll, OI_SOURCES } from './market-oi.mjs?v=20261128d';
+import { t as createChart } from './lightweight-charts.mjs?v=20261128e';
+import { linkTimeRanges } from './data.mjs?v=20261128e';
+import { enablePriceZoom } from './pricezoom.mjs?v=20261128e';
+import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261128e';
+import { calculateIndicator, formingTail } from './indicators.mjs?v=20261128e';
+import { mountIndicatorEditor } from './controls.mjs?v=20261128e';
+import { legendItems } from './market-legend.mjs?v=20261128e';
+import { alignOiToBars, fetchOiHistory, formatOiValue, formatOiCompact, oiBaseOf, oiChangeSince, oiInstrument, oiPeriodFor, openOkxOiStream,
+  startBinanceOiPoll, OI_SOURCES } from './market-oi.mjs?v=20261128e';
 import { klineStreamUrl, streamUrl, openTicker, openKlines, openMessages, okxCandleChannels, openOkxKlines,
-  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261128d';
+  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261128e';
 import { addSnapshotButton, addMaximizeButton, captureCard, captureCurrentTab, captureGrid, openAnnotator,
-  PageCaptureUnsupported, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261128d';
-import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261128d';
+  PageCaptureUnsupported, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261128e';
+import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261128e';
 import { BINANCE_SOURCE, DAY_BOUNDARY_KEY, DAY_BOUNDARY_UTC8, DEEPCOIN_SOURCE, MARKETS, MARKET_SOURCES, OKX_SOURCE,
   US_EQUITY_SOURCE, US_EQUITY_INSTRUMENTS, YIELD_SOURCE, YIELD_INSTRUMENTS, DEFAULT_YIELD_SYMBOL, YIELD_POLL_RANGE,
   aggregateCandles, barOpen, candleRequest,
@@ -31,7 +31,7 @@ import { BINANCE_SOURCE, DAY_BOUNDARY_KEY, DAY_BOUNDARY_UTC8, DEEPCOIN_SOURCE, M
   mergeYieldDailyClose, normalizeDayBoundary, normalizeMarket, normalizeYieldSymbol, parseCnbcBars, parseCnbcEquityQuotes,
   parseCnbcQuote, parseMarketCandles, restoreDayBoundary, restoreSource, sessionIndicator, sessionTail, signedPoints,
   sourceLabel, symbolOf, synthesizeTimeframeFromDaily, yieldRequest }
-  from './market-sources.mjs?v=20261128d';
+  from './market-sources.mjs?v=20261128e';
 import { BINANCE_EXCHANGE_INFO_URL, BINANCE_FAPI_MAX_LIMIT, BINANCE_PRODUCT_GROUPS, BINANCE_PRODUCT_SUBS, BREAKOUT_DAYS, MARKET_KEYS, MARKET_TIMEFRAMES, MAX_BARS, MAX_WATCHLIST, PRODUCT_PAGE, PROXY_CANDLES,
   PROXY_TICKERS, aggregateAnswer, addToWatchlist, breakoutStatus, cnbcChartUrl, cnbcQuoteUrl, closedCorrection, defaultSymbolFor, endTimeBefore,
   filterProducts, filterProductsByCategory, hoverTimeInWhitespace, isBreakoutWatched, klinesUrlFor, linkedBarTime, mergeCandles, miniTickerStreamUrl, minutesOf, nextTheme, pageSizeOf, parseBinanceCategories, parseKlines,
@@ -39,30 +39,30 @@ import { BINANCE_EXCHANGE_INFO_URL, BINANCE_FAPI_MAX_LIMIT, BINANCE_PRODUCT_GROU
   parseMiniTicker, parseOkxCandles, proxyTickerRows, removeFromWatchlist, moveWatchItem, orderTimeframes,
   resolveTheme, restoreAsideCollapsed, restoreAsideTab, restoreListMarket, restoreSelection, restoreTheme,
   restoreTimeframes, restoreWatchlist, sameWatchItem, shiftLogical, synthesizeBeijingDailyFrom8h, tickerRows,
-  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261128d';
+  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261128e';
 // 币安传统金融合约的中文名备注 (T-tradfi-cn-names): the list, the watchlist and the search box all read this one table.
-import { tradfiCnName } from './tradfi-names.mjs?v=20261128d';
+import { tradfiCnName } from './tradfi-names.mjs?v=20261128e';
 // Candle notes (double-click a bar): the same box, key, 「注」 markers and stored file as the factor finder; the shared
 // module is why a note written on one page shows up on the other.
 import { barLabel, barsFor, createBarNoteBox, createBookPicker, barNoteBody, barNoteKey, barNoteOf, filterNoteRows,
   noteDigest, noteIdentity, noteMarkers, noteRowsFrom, noteSummary, noteTimeText, noteWhere, rememberNote, snapshotOf
-  } from './bar-notes.mjs?v=20261128d';
+  } from './bar-notes.mjs?v=20261128e';
 // The open 备注本 (`storage/labels/<book>.jsonl`): the same notebook as the factor finder, kept in one localStorage key.
-import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261128d';
+import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261128e';
 // The owner's own Deepcoin fills (T-59): 「我的成交」 marks his 开多 / 平多 / 开空 / 平空 on the candles of any crypto
 // source. The instrument mapping, the per-candle buckets, the markers and their line under the chart are pure functions
 // in market-fills.mjs; this page owns the request and the polling.
 import { FILLS_ENDPOINT, FILLS_KEY, FILLS_NOT_CONFIGURED, FILLS_POLL_MS, FILLS_WAIT_ENDPOINT, applyFillsWait,
   bucketFills, configuredOf, fillGroupsText, fillLabelsFit, fillsHave, fillsProgressText, fillsRequest, fillsStatusLine,
   fillsStreamText, fillsWaitBackoff, fillsWaitBody, mergeFillRows, mergeMarkers, parseFills }
-  from './market-fills.mjs?v=20261128d';
+  from './market-fills.mjs?v=20261128e';
 // The 价位 marks (T-62): one small triangle / circle per order at its own average price, drawn as a series primitive so
 // a mark sits on the price instead of under the candle. Each timeframe keeps one of three states (2026-11-17): 无 (clean
 // candles), 箭头 (only the fill arrows) or 点位 (only the price marks; 1h / 4h / 1D start on the arrows).
 import { FILL_PRICES_KEY, FILL_PRICE_MODE_LABELS, FillPricesPrimitive, cycleFillPrices, fillArrowMarkers, fillPriceMarksOn,
-  fillPriceMode, nextFillPriceMode, orderMarks, orderMarksText, readFillPrices } from './fill-prices.mjs?v=20261128d';
+  fillPriceMode, nextFillPriceMode, orderMarks, orderMarksText, readFillPrices } from './fill-prices.mjs?v=20261128e';
 // Current-candle close countdown (T-64): sits on the price axis right below the 「实时」 label.
-import { CountdownPrimitive } from './bar-countdown.mjs?v=20261128d';
+import { CountdownPrimitive } from './bar-countdown.mjs?v=20261128e';
 // Deepcoin swap positions panel (T-70, T-72): live floating PnL in the bottom-left of the sidebar.
 import {
   PNL_MODE_KEY, readPnlMode, formatSignedPrice, POSITIONS_ENDPOINT, POSITIONS_POLL_MS, POSITIONS_STALE_MS, POSITIONS_TICKER_MS, aggregatePositions, createFillRefreshCoalescer, formatPositionsUpdatedText,
@@ -70,7 +70,7 @@ import {
   formatQty, formatSignedPct, formatSignedUsdt, mergeDeepcoinSubscriptionSymbols, positionBase,
   positionsNeedingTickerFallback, summarizePositions, newestPosition, closeNewestConfirmText, closeNewestReason,
   POSITIONS_WAIT_ENDPOINT, isNewerPositions, positionsWaitBackoff, positionsWaitBody, readPositionsWait,
-} from './market-positions.mjs?v=20261128d';
+} from './market-positions.mjs?v=20261128e';
 // Trade signal panel (T-73): right-column card below positions; relays intents via Jesse backend.
 import {
   TRADE_CLOCK_SYNC_MS, TRADE_DEBOUNCE_MS, TRADE_DEFAULT_MAX_QTY, TRADE_DEFAULT_QTY, TRADE_ENDPOINTS,
@@ -78,7 +78,7 @@ import {
   buildIntentBody, calcClockOffset, computeTradeButtonStates, tradeShortcutAction, ratioQty, ratioFailureText, createBalanceLoader, restoreTradePanel, TRADE_BALANCE_ENDPOINT, TRADE_BALANCE_POLL_MS, TRADE_PANEL_KEY, createDebouncer, describeHealthState, effectiveReceiptState, evaluateTradeGate,
   formatTradeStatusText, parseMaxPositions, positionQtyString, loadPendingSignals, removePendingSignal, savePendingSignal, stepQty, validateTradeQty,
   extractServerMaxQty, syncServerMaxQty,
-} from './market-trade.mjs?v=20261128d';
+} from './market-trade.mjs?v=20261128e';
 // 条件单 (C5, phase 1: fixed-price orders, rehearsal only): pure helpers; the server owns every rule and engine.
 import {
   COND_ACTIONS, COND_CANCEL_CONFIRM_MS, COND_DEFAULT_HOURS, COND_ENDPOINTS, COND_LOCKED_NOTE, COND_MAX_HOURS,
@@ -93,7 +93,7 @@ import {
   condQuickShortcut, condQuickPlan, condQuickRoute, condQuickFallbackAction, condQuickPointerPrice, condQuickPlacement, formToPricePreview,
   condPrefillFromOrder, condPrefillFromPosition, pickHoveredCondLine, condLineHoverPlacement,
   CHART_INTERACTION,
-} from './market-cond.mjs?v=20261128d';
+} from './market-cond.mjs?v=20261128e';
 
 // The bottom bar's four action buttons confirm with one click; hovering 指标线 in the compact sheet explains what it needs
 // (the visible hint line is hidden there).
@@ -413,7 +413,7 @@ if (initialPreferences.seeded) write(MARKET_STORAGE_KEY, JSON.stringify(preferen
 function drawOverlay(panel) {
   clearOverlay(panel);
   for (const config of preferences.indicators) {
-    if (INDICATORS[config.type].external || INDICATORS[config.type].pane !== 'main') continue; // OI bands: syncOi
+    if (INDICATORS[config.type].external || INDICATORS[config.type].pane !== 'main') continue; // OI panes: syncOi
     const series = [];
     const lines = [];
     for (const line of (isCnbcSource(source) || panel.tf === '1M' ? sessionIndicator : calculateIndicator)(panel.candles, config, panel.interval).series) {
@@ -436,7 +436,7 @@ function drawOverlay(panel) {
     panel.overlayGroups.push({ config, series, lines });
   }
   paintAllCondLines(); // an indicator order's trigger line moves with the lines just rebuilt
-  syncOi(panel); // the open-interest bands follow the same indicator list
+  syncOi(panel); // the open-interest panes follow the same indicator list
 }
 
 function clearOverlay(panel) {
@@ -482,11 +482,15 @@ function paintIndicatorTail(panel, bar) {
 }
 
 // ---- Open interest (持仓量) bands ---------------------------------------------------------------------------------
-// One line series per enabled OI indicator, in the candle chart itself: lightweight-charts v4 has no panes, so each
-// series sits on a price scale of its own (`oi-<venue>`) whose margins squeeze it into a band at the bottom of the
-// plot. Time axis, zoom and crosshair therefore line up with the candles for free. Data comes from market-oi.mjs.
-const OI_BAND = 0.18; // each band's share of the plot height: two bands leave the candles about half of the chart
-const OI_BAND_PAD = 0.01; // breathing room inside a band, so the line does not touch the separator or the time axis
+// Every enabled OI indicator is a sub-chart of its own: lightweight-charts v4 has no panes, so each one is a second,
+// small chart stacked at the bottom of the `.chart-host`, with its own right axis in OI units. The host's
+// padding-bottom makes room (the autoSize candle chart measures the content box and shrinks); the visible logical range
+// and the crosshair are mirrored from the candle chart, and every pane holds exactly one point per candle bar, so
+// logical indices match. Data comes from market-oi.mjs.
+const OI_PANE_SHARE = 0.22; // a pane's share of the host height: two panes still leave the candles about half
+const OI_PANE_MIN = 64; // px: below this the axis labels and the title line no longer fit
+const OI_PANE_MAX = 120; // px: on a maximised chart a pane stays a strip, not a second main chart
+const OI_PANE_TOP_MARGIN = 0.3; // fraction of the pane kept free above the line for the title line
 const OI_VENUES = [['binance', 'OI_BINANCE'], ['okx', 'OI_OKX']]; // top-to-bottom order of the bands
 const OI_LIVE_KEEP_S = 60; // live ticks are kept as history samples at most once a minute (3 s ticks would bloat the cache)
 const OI_RETRY_MS = 30000; // after a failed history request, wait this long before asking again (no retry storm)
@@ -575,20 +579,99 @@ async function ensureOiHistory(panel, venue, inst) {
   if (grew) ensureOiHistory(panel, venue, inst);
 }
 
-function placeOiBands(panel) {
-  let plotHeight = 0;
-  try { plotHeight = panel.host.clientHeight - panel.chart.timeScale().height(); } catch { return; }
-  for (const item of panel.oi?.values() ?? []) item.band.style.top = `${Math.max(0, plotHeight * item.top)}px`;
+// Height of one pane for a host of `hostHeight` px (see OI_PANE_*).
+const oiPaneHeight = hostHeight => Math.min(OI_PANE_MAX, Math.max(OI_PANE_MIN, Math.round(hostHeight * OI_PANE_SHARE)));
+// Height the candle chart really gets: the host minus the room given to the panes (manual chart.resize calls need it).
+const mainChartHeight = panel => panel.host.clientHeight - (panel.oiReserve ?? 0);
+
+// Stacks the panes from the bottom of the host upwards and gives the candle chart the rest through padding-bottom.
+function layoutOi(panel) {
+  const items = [...(panel.oi?.values() ?? [])];
+  const height = oiPaneHeight(panel.host.clientHeight);
+  panel.oiReserve = items.length * height;
+  panel.host.style.paddingBottom = items.length ? `${panel.oiReserve}px` : '';
+  items.forEach((item, index) => {
+    item.el.style.height = `${height}px`;
+    item.el.style.bottom = `${(items.length - 1 - index) * height}px`;
+  });
+  // The candle chart's own ResizeObserver (autoSize) follows the padding on its own; the panes follow the host width.
+  for (const item of items) { try { if (panel.host.clientWidth) item.chart.resize(panel.host.clientWidth, height); } catch { /* chart rebuilt */ } }
+  syncOiRange(panel);
+}
+
+// The panes show the candle chart's visible logical range: the same index is the same bar in both.
+function syncOiRange(panel, range = null) {
+  if (!panel.oi?.size) return;
+  let visible = range;
+  try { visible ??= panel.chart.timeScale().getVisibleLogicalRange(); } catch { return; }
+  if (!visible) return;
+  for (const item of panel.oi.values()) { try { item.chart.timeScale().setVisibleLogicalRange(visible); } catch { /* chart rebuilt */ } }
+}
+
+// The candle chart's crosshair drives the panes: a vertical line at `time` on every pane that has a value there. A pane
+// the pointer is on keeps its own (free) horizontal line.
+function syncOiCrosshair(panel, time) {
+  for (const item of panel.oi?.values() ?? []) {
+    if (item.hot) continue;
+    const value = time === null ? undefined : item.values.get(time);
+    try {
+      if (Number.isFinite(value)) item.chart.setCrosshairPosition(value, time, item.series);
+      else item.chart.clearCrosshairPosition();
+    } catch { /* chart rebuilt */ }
+  }
 }
 
 function removeOiItem(panel, venue) {
   const item = panel.oi.get(venue);
-  try { panel.chart.removeSeries(item.series); } catch { /* chart rebuilt */ }
-  item.band.remove();
+  try { item.chart.remove(); } catch { /* already gone */ }
+  item.el.remove();
   panel.oi.delete(venue);
 }
 
-// Creates / removes / restyles the bands of `panel` to match the indicator list, lays them out, fills them and asks for
+function createOiPane(panel, entry) {
+  const theme = chartThemeOptions(resolvedTheme());
+  const el = document.createElement('div');
+  el.className = 'oi-pane';
+  const title = document.createElement('div');
+  title.className = 'oi-pane-title';
+  panel.host.append(el);
+  const chart = createChart(el, {
+    autoSize: false, // sized by layoutOi: the pane's own box is not what the library would measure first
+    width: Math.max(1, panel.host.clientWidth), height: OI_PANE_MIN,
+    layout: { ...theme.layout, fontSize: 10 },
+    grid: theme.grid,
+    // Same minimum axis width as the candle chart, so both plots start and end at the same x.
+    rightPriceScale: { ...theme.rightPriceScale, minimumWidth: SCALE_WIDTH, scaleMargins: { top: OI_PANE_TOP_MARGIN, bottom: 0.1 } },
+    // The candles' time axis is the only one; the pane just follows it.
+    timeScale: { visible: false, ...theme.timeScale, minBarSpacing: 0.05 },
+    localization: { locale: 'zh-CN', priceFormatter: formatOiCompact },
+    handleScroll: false, handleScale: false,
+    crosshair: { mode: 0, ...theme.crosshair },
+  });
+  const series = chart.addLineSeries({ color: entry.color, lineWidth: 1.5, priceLineVisible: false, lastValueVisible: true });
+  el.append(title);
+  const item = { venue: entry.venue, inst: entry.inst, base: entry.base, chart, series, el, title, hot: false,
+    values: new Map(), last: null, color: entry.color, formingTime: null };
+  // The pointer on a pane drives the candle chart and the other panels (it is `from` in syncCrosshair); the flag keeps
+  // the programmatic crosshair moves that come back from that sync from being taken for the pointer.
+  el.addEventListener('pointerenter', () => { item.hot = true; });
+  el.addEventListener('pointerleave', () => {
+    item.hot = false;
+    try { chart.clearCrosshairPosition(); } catch { /* chart rebuilt */ }
+  });
+  chart.subscribeCrosshairMove(event => {
+    if (!item.hot || syncing || !event.point || typeof event.time !== 'number') return;
+    syncCrosshair(panel, event.time, null);
+    // The candle chart gets the vertical line at that bar too (its own handler is not called for pane moves).
+    const close = panel.closes.get(event.time) ?? (panel.forming?.time === event.time ? panel.forming.close : undefined);
+    if (!Number.isFinite(close)) return;
+    syncing = true;
+    try { panel.chart.setCrosshairPosition(close, event.time, panel.series); } finally { syncing = false; }
+  });
+  return item;
+}
+
+// Creates / removes / restyles the panes of `panel` to match the indicator list, lays them out, fills them and asks for
 // the history they lack.
 function syncOi(panel) {
   if (panel.empty || !panel.chart) return;
@@ -598,36 +681,24 @@ function syncOi(panel) {
     const wanted = on.find(entry => entry.venue === venue);
     if (!wanted || wanted.inst !== panel.oi.get(venue).inst) removeOiItem(panel, venue);
   }
-  on.forEach((entry, index) => {
-    let item = panel.oi.get(entry.venue);
-    if (!item) {
-      const series = panel.chart.addLineSeries({ priceScaleId: `oi-${entry.venue}`, color: entry.color, lineWidth: 1.5,
-        lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false });
-      const band = document.createElement('div');
-      band.className = 'oi-band';
-      band.style.right = `${SCALE_WIDTH}px`;
-      panel.host.append(band);
-      item = { venue: entry.venue, inst: entry.inst, base: entry.base, series, band, values: new Map(), last: null, color: entry.color };
-      panel.oi.set(entry.venue, item);
-    } else if (item.color !== entry.color) { item.series.applyOptions({ color: entry.color }); item.color = entry.color; }
-    // Band `index` of `on.length`, stacked from the bottom of the plot upwards.
-    const below = on.length - 1 - index;
-    item.top = 1 - (below + 1) * OI_BAND;
-    panel.chart.priceScale(`oi-${entry.venue}`).applyOptions({
-      scaleMargins: { top: item.top + OI_BAND_PAD, bottom: below * OI_BAND + OI_BAND_PAD } });
-  });
-  // The candles' own scale gives up the bottom of the plot to the bands (and takes it back when there are none).
-  panel.priceZoom?.setBottomReserve(on.length * OI_BAND);
-  if (on.length && !panel.oiObserver) {
-    panel.oiObserver = new ResizeObserver(() => placeOiBands(panel));
-    panel.oiObserver.observe(panel.host);
+  for (const entry of on) {
+    const item = panel.oi.get(entry.venue);
+    if (!item) panel.oi.set(entry.venue, createOiPane(panel, entry));
+    else if (item.color !== entry.color) { item.series.applyOptions({ color: entry.color }); item.color = entry.color; }
   }
-  placeOiBands(panel);
+  // Pane order follows OI_VENUES (Map insertion order may differ after a re-add).
+  panel.oi = new Map(OI_VENUES.flatMap(([venue]) => (panel.oi.has(venue) ? [[venue, panel.oi.get(venue)]] : [])));
+  if (on.length && !panel.oiObserver) {
+    // Border box: the host's content box changes with our own padding, its outer size only with the layout.
+    panel.oiObserver = new ResizeObserver(() => layoutOi(panel));
+    panel.oiObserver.observe(panel.host, { box: 'border-box' });
+  } else if (!on.length && panel.oiObserver) { panel.oiObserver.disconnect(); panel.oiObserver = null; }
+  layoutOi(panel);
   paintOiData(panel);
   for (const entry of on) ensureOiHistory(panel, entry.venue, entry.inst);
 }
 
-// The band's line: history aligned to this panel's candles, plus the live value on the forming bar.
+// The pane's line: history aligned to this panel's candles (one point per bar), plus the live value on the forming bar.
 function paintOiData(panel) {
   for (const [venue, item] of panel.oi ?? []) {
     const period = oiPeriodFor(panel.interval);
@@ -635,11 +706,16 @@ function paintOiData(panel) {
     const points = alignOiToBars(entry.samples, panel.candles, panel.interval);
     item.values = new Map(points.filter(point => Number.isFinite(point.value)).map(point => [point.time, point.value]));
     item.last = [...item.values].at(-1) ?? null;
+    item.formingTime = null;
+    // The forming bar gets a (value-less) point too, so the pane has as many bars as the candle chart until a live value arrives.
+    if (panel.forming && !(panel.forming.time <= (points.at(-1)?.time ?? -Infinity))) points.push({ time: panel.forming.time });
     try { item.series.setData(points); } catch { continue; /* chart rebuilt */ }
-    item.band.textContent = venue === 'okx' && !tokenOf() ? OKX_LOGIN_NOTE
+    item.note = venue === 'okx' && !tokenOf() ? OKX_LOGIN_NOTE
       : (entry.error && !entry.samples.length ? `${OI_SOURCES[venue].label}历史读取失败：${entry.error}` : '');
     paintOiForming(panel, venue);
+    syncOiRange(panel);
   }
+  paintOiTitles(panel, panel.hoverTime ?? null);
 }
 
 // The newest live value goes on the bar that is still forming.
@@ -652,6 +728,7 @@ function paintOiForming(panel, only = null) {
     try { item.series.update(point); } catch { continue; /* chart rebuilt */ }
     item.values.set(point.time, point.value);
     item.last = [point.time, point.value];
+    if (item.formingTime !== point.time) { item.formingTime = point.time; syncOiRange(panel); } // a new bar moved the candles' window
   }
 }
 
@@ -687,10 +764,11 @@ function syncOiLive() {
   }
 }
 
-// Legend rows: 「Binance 持仓量 98,770 BTC · 1h +0.35%」, the value of the hovered bar or else the newest one.
-function oiLegendNodes(panel, time) {
-  const nodes = [];
+// Title line of each pane: 「Binance 持仓量 98,770 BTC · 1h +0.35%」, the value of the hovered bar or else the newest one;
+// a login / error note replaces it while there is one.
+function paintOiTitles(panel, time) {
   for (const [venue, item] of panel.oi ?? []) {
+    if (item.note) { item.title.textContent = item.note; continue; }
     const latest = oiLatest[venue]?.inst === item.inst ? oiLatest[venue] : null;
     const hovered = time !== null;
     const value = hovered ? item.values.get(time) : (latest?.value ?? item.last?.[1]);
@@ -698,17 +776,9 @@ function oiLegendNodes(panel, time) {
     const at = hovered ? time + panel.interval * 60 : (latest?.time ?? (item.last ? item.last[0] + panel.interval * 60 : null));
     const entry = oiEntry(venue, item.inst, oiPeriodFor(panel.interval));
     const change = Number.isFinite(value) && at !== null ? oiChangeSince(entry.samples, at, value, oiPeriodFor(panel.interval)) : null;
-    const el = document.createElement('span');
-    el.className = 'market-legend-item';
-    const swatch = document.createElement('span');
-    swatch.className = 'market-legend-swatch';
-    swatch.style.background = item.color;
-    const text = `${OI_SOURCES[venue].label} ${Number.isFinite(value) ? `${formatOiValue(value)} ${item.base}` : '—'}`
+    item.title.textContent = `${OI_SOURCES[venue].label} ${Number.isFinite(value) ? `${formatOiValue(value)} ${item.base}` : '—'}`
       + (change === null ? '' : ` · 1h ${change >= 0 ? '+' : ''}${change.toFixed(2)}%`);
-    el.append(swatch, document.createTextNode(text));
-    nodes.push(el);
   }
-  return nodes;
 }
 
 const LEGEND_KEY = 'market.legendHidden';
@@ -739,8 +809,8 @@ document.body.classList.toggle('legend-off', legendHidden());
 function paintLegend(panel, time = null) {
   if (!panel?.legend || panel.empty) return;
   const groups = legendItems(panel.overlayGroups, time);
-  const oiNodes = oiLegendNodes(panel, time);
-  if (!groups.length && !oiNodes.length) { panel.legend.replaceChildren(); return; }
+  paintOiTitles(panel, time);
+  if (!groups.length) { panel.legend.replaceChildren(); return; }
   const format = source === YIELD_SOURCE ? fmtYield : fmtPrice;
   const nodes = [];
   for (const group of groups) {
@@ -772,7 +842,6 @@ function paintLegend(panel, time = null) {
     }
     nodes.push(groupEl);
   }
-  nodes.push(...oiNodes);
   panel.legend.replaceChildren(...nodes);
 }
 
@@ -989,6 +1058,7 @@ function makePanel(tf, answer) {
   // Dragged to the left edge: pull the page of bars before the oldest one. `sized` guards the first, unsized layout,
   // which reports a range from bar 0 and would fetch history nobody asked for.
   panel.chart.timeScale().subscribeVisibleLogicalRangeChange(range => {
+    if (range) syncOiRange(panel, range); // the OI panes follow, sized or not
     if (!panel.sized || !range) return;
     // The window's width in bars is the zoom to keep for this timeframe (scrolling alone leaves it unchanged).
     rememberViewBars(panel.tf, range.to - range.from);
@@ -1021,6 +1091,7 @@ function destroyPanels() {
     clearCondLines(panel);
     panel.observer?.disconnect();
     panel.oiObserver?.disconnect();
+    for (const item of panel.oi?.values() ?? []) { try { item.chart.remove(); } catch { /* already gone */ } }
     try { if (panel.fillPrimitive) panel.series?.detachPrimitive(panel.fillPrimitive); } catch { /* already gone */ }
     panel.fillPrimitive = null;
     try { if (panel.countdownPrimitive) panel.series?.detachPrimitive(panel.countdownPrimitive); } catch { /* already gone */ }
@@ -1095,6 +1166,7 @@ function syncCrosshair(from, time, price = null, hover = null) {
     from.hoverTime = time;
     paintMeta(from, time);
     paintLegend(from, time);
+    syncOiCrosshair(from, time);
     for (const panel of panels) {
       if (panel === from || panel.empty) continue;
       // A timeframe that has no bar at that moment yet (it is past its own newest bar) keeps its vertical line on its
@@ -1102,6 +1174,7 @@ function syncCrosshair(from, time, price = null, hover = null) {
       const t = moment === null ? null : linkedBarTime(panel, barOpen(moment, panel.tf, source, dayBoundary));
       panel.hoverTime = t;
       paintLegend(panel, t);
+      syncOiCrosshair(panel, t);
       const close = t === null ? undefined : panel.closes.get(t) ?? (panel.forming?.time === t ? panel.forming.close : undefined);
       const value = Number.isFinite(price) ? price : close;
       if (t !== null && Number.isFinite(value)) panel.chart.setCrosshairPosition(value, t, panel.series);
@@ -1616,7 +1689,7 @@ function setAsideCollapsed(next) {
     window.dispatchEvent(new Event('resize'));
     for (const panel of panels) {
       if (panel.empty || !panel.chart || !panel.host?.clientWidth) continue;
-      panel.chart.resize(panel.host.clientWidth, panel.host.clientHeight);
+      panel.chart.resize(panel.host.clientWidth, mainChartHeight(panel));
     }
   });
 }
@@ -5704,7 +5777,7 @@ function bindTradePanel() {
     ? 0
     : Math.ceil(barPanel.getBoundingClientRect().height));
   const resizeCharts = () => {
-    for (const panel of panels) panel.chart?.resize(panel.host.clientWidth, panel.host.clientHeight);
+    for (const panel of panels) panel.chart?.resize(panel.host.clientWidth, mainChartHeight(panel));
   };
   // Phone (T-mobile-trade-collapse): 收起 ▾ folds the bar to a ~36 px strip (mode badge, 汇总, health dot, 下单 ▴), and the
   // ~150 px it gives back go straight into the K-line chart. The choice survives a reload in its own localStorage key.
@@ -5912,6 +5985,7 @@ function applyTheme() {
   for (const panel of panels) {
     if (panel.empty || !panel.chart) continue;
     panel.chart.applyOptions(chartOpts);
+    for (const item of panel.oi?.values() ?? []) { try { item.chart.applyOptions(chartOpts); } catch { /* chart rebuilt */ } }
     if (panel.livePriceLine) panel.livePriceLine.applyOptions({ color: priceColor });
     if (panel.countdownPrimitive) {
       panel.countdownPrimitive.color = priceColor;
@@ -5943,7 +6017,7 @@ function start() {
   // Crossing the 700 px breakpoint (a rotated phone, a resized window) rebuilds what the screen draws: the strip turns
   // from pills into the desktop checkboxes (or back) and the charts follow the matching timeframe list.
   mobileQuery?.addEventListener?.('change', () => { paintTimeframes(); render(); });
-  // Main-chart types plus the two open-interest bands (they live inside the candle chart; see syncOi).
+  // Main-chart types plus the two open-interest indicators (sub-charts under the candles; see syncOi).
   const mainTypes = Object.keys(INDICATORS).filter(type => INDICATORS[type].pane === 'main' || INDICATORS[type].external);
   mountIndicatorEditor(preferences, { storageKey: MARKET_STORAGE_KEY, types: mainTypes, changed: refreshIndicators });
   $('open-settings').onclick = () => {

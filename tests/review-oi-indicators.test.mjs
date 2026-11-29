@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { INDICATORS, validateIndicator } from '../jesse/static/review/settings.mjs?v=20261128d';
-import { formatOiValue, oiChangeSince } from '../jesse/static/review/market-oi.mjs?v=20261128d';
+import { INDICATORS, validateIndicator } from '../jesse/static/review/settings.mjs?v=20261128e';
+import { formatOiValue, formatOiCompact, oiChangeSince } from '../jesse/static/review/market-oi.mjs?v=20261128e';
 
 const read = name => readFileSync(new URL(`../jesse/static/review/${name}`, import.meta.url), 'utf8');
 
@@ -22,10 +22,17 @@ test('review page and finder skip external types and never calculate them', () =
   assert.match(read('controls.mjs'), /!INDICATORS\[type\]\.external/);
 });
 
-test('market page draws OI on price scales of its own and runs one live feed per venue', () => {
+test('market page draws each OI indicator in a sub-chart of its own and runs one live feed per venue', () => {
   const source = read('market.mjs');
-  assert.match(source, /priceScaleId: `oi-\$\{entry\.venue\}`/);
-  assert.match(source, /scaleMargins/);
+  assert.match(source, /function createOiPane[\s\S]*?createChart\(el,/); // an independent small chart per indicator
+  assert.ok(!source.includes('priceScaleId: `oi-')); // nothing OI-related lives in the candle chart any more
+  assert.ok(!source.includes('OI_BAND') && !source.includes('setBottomReserve'));
+  assert.match(source, /setVisibleLogicalRange\(visible\)/); // the panes follow the candle chart's range
+  assert.match(source, /priceFormatter: formatOiCompact/);
+  assert.match(source, /paddingBottom/);
+  assert.match(source, /syncCrosshair\(panel, event\.time, null\)/); // the pointer on a pane drives the other charts
+  assert.match(source, /function loadOiHistory\(/); // not async: see the freeze fixed in 00f089e2
+  assert.ok(!/async function loadOiHistory/.test(source));
   assert.ok(source.includes('startBinanceOiPoll(') && source.includes('openOkxOiStream('));
   assert.match(source, /INDICATORS\[type\]\.external\)/); // the editor lists the OI types
   assert.match(source, /relayPublic\(url\)/); // OKX history goes through the relay only
@@ -41,4 +48,12 @@ test('legend helpers', () => {
   assert.ok(Math.abs(oiChangeSince(samples, 7200, 121, 60) - 10) < 1e-9); // 3600 -> 121 vs 110
   assert.equal(oiChangeSince(samples, 8000, 121, 5), null); // newest earlier sample is too old for a 5 minute period
   assert.equal(oiChangeSince([], 100, 1, 5), null);
+});
+
+test('compact axis format', () => {
+  assert.equal(formatOiCompact(98770.4), '98.77K');
+  assert.equal(formatOiCompact(1234567), '1.23M');
+  assert.equal(formatOiCompact(2.1e9), '2.10B');
+  assert.equal(formatOiCompact(12.345), '12.35');
+  assert.equal(formatOiCompact(NaN), '');
 });

@@ -405,7 +405,7 @@ test('market.mjs folds the bar, remembers it, and resizes the charts on every he
   assert.ok(bind.includes('collapseBtn.onclick = () => setTradeCollapsed(!tradeBarCollapsed);'));
   // …and the charts are redrawn at the bar's new height (the phone chart height is a calc() of --trade-bar-h, so a
   // ResizeObserver on the chart host does not fire by itself).
-  assert.ok(bind.includes('panel.chart?.resize(panel.host.clientWidth, panel.host.clientHeight)'));
+  assert.ok(bind.includes('panel.chart?.resize(panel.host.clientWidth, mainChartHeight(panel))'));
   assert.ok(bind.includes('requestAnimationFrame(resizeCharts)'));
   assert.ok(bind.includes("document.documentElement.style.setProperty('--trade-bar-h', `${measureBarHeight()}px`)"),
     'the fold re-measures the bar height');

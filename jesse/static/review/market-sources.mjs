@@ -1,4 +1,4 @@
-import { calculateIndicator, formingTail, tailBars } from './indicators.mjs?v=20261128d';
+import { calculateIndicator, formingTail, tailBars } from './indicators.mjs?v=20261128e';
 // The 看行情 page's sources (market.mjs): an exchange-level list (Binance / OKX / Deepcoin) plus the two CNBC ones (the
 // US treasury yields and 美股 / 指数: QQQ and the Nasdaq futures / indices, or any US ticker CNBC quotes), each with the
 // contract / spot sub-markets it has, the instruments it defaults to, the exchange-side bar spelling of every

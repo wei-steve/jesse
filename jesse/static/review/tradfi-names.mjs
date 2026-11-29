@@ -1,7 +1,7 @@
 // Chinese names of Binance's TradFi contracts (T-tradfi-cn-names): the product list and the watchlist label `NVDA` as
 // 英伟达, and the search box then finds a contract by either its code or its name (`nvda` / `英伟达`). Pure data plus
 // one lookup, no DOM: tests/review-tradfi-names.test.mjs runs it with node.
-import { BINANCE_SOURCE, isUsEquitySource, usEquityCnName } from './market-sources.mjs?v=20261128d';
+import { BINANCE_SOURCE, isUsEquitySource, usEquityCnName } from './market-sources.mjs?v=20261128e';
 
 /**
  * 传统金融品种的中文名，键是币安合约的 `baseAsset`（`NVDAUSDT` → `NVDA`）。

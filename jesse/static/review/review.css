@@ -862,5 +862,6 @@ body.legend-off .market-legend{display:none}
   .market .display-settings,.market .notice-drawer{max-height:60vh}
 }
 
-/* Open-interest bands inside the market charts: a faint separator on top of each band, its note (login needed...) under it. */
-.oi-band{position:absolute;left:0;z-index:3;pointer-events:none;border-top:1px solid var(--border-dashed);padding:1px 6px;font-size:10px;line-height:1.4;color:var(--text-meta)}
+/* Open-interest sub-charts: a small chart stacked at the bottom of the chart host (market.mjs layoutOi sets height, bottom and the host's padding-bottom); the title line sits top-left over it. */
+.oi-pane{position:absolute;left:0;right:0;z-index:3;border-top:1px solid var(--border-dashed);background:var(--bg-card)}
+.oi-pane-title{position:absolute;top:2px;left:6px;right:60px;z-index:4;pointer-events:none;font-size:10px;line-height:1.4;color:var(--text-meta);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}

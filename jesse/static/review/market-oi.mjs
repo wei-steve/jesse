@@ -1,6 +1,6 @@
 // Open interest (持仓量) of Binance and OKX perpetuals for the market page's optional sub-panes. Pure functions plus
 // fetchers that never touch the DOM: `fetch`, `WebSocket` and the clock are injected so node tests can drive them.
-import { BINANCE_SOURCE, OKX_SOURCE, DEEPCOIN_SOURCE, normalizeSymbol, instrumentName } from './market-sources.mjs?v=20261128d';
+import { BINANCE_SOURCE, OKX_SOURCE, DEEPCOIN_SOURCE, normalizeSymbol, instrumentName } from './market-sources.mjs?v=20261128e';
 
 // Period lengths (minutes) both venues' history endpoints accept. Binance rejects 3m (returns []), OKX rejects 1m, so
 // 5 minutes is the finest sample either venue keeps.
@@ -206,6 +206,19 @@ export const OI_CHANGE_SECONDS = 3600;
 export function formatOiValue(value) {
   if (!Number.isFinite(value)) return '';
   return value.toLocaleString('en-US', { maximumFractionDigits: value >= 1000 ? 0 : 2 });
+}
+
+/**
+ * Compact axis / crosshair text of a sub-chart: `98.77K`, `1.23M`, `2.10B`, two decimals below 1,000, '' for a missing
+ * value. Magnitudes of one thousand and up are scaled so the fixed-width right axis never needs a long label.
+ */
+export function formatOiCompact(value) {
+  if (!Number.isFinite(value)) return '';
+  const abs = Math.abs(value);
+  for (const [limit, suffix] of [[1e9, 'B'], [1e6, 'M'], [1e3, 'K']]) {
+    if (abs >= limit) return `${(value / limit).toFixed(2)}${suffix}`;
+  }
+  return value.toFixed(2);
 }
 
 /**
