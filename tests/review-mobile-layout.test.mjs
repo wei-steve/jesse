@@ -413,3 +413,12 @@ test('market.mjs folds the bar, remembers it, and resizes the charts on every he
   assert.ok(bind.includes('if (h === lastBarHeight) return;'));
   assert.ok(bind.includes('lastBarHeight = h;'));
 });
+
+test('使用说明 drawer can always be closed: ✕ inside it, a tap outside and Escape (the 说明 button folds away on a phone)', () => {
+  const drawer = html.slice(html.indexOf('id="market-notice"'), html.indexOf('</section>', html.indexOf('id="market-notice"')));
+  assert.match(drawer, /<button id="notice-close"[^>]*>✕ 关闭<\/button>/);
+  assert.match(js, /\$\('notice-close'\)\.onclick = \(\) => setNoticeOpen\(false\);/);
+  assert.match(js, /if \(\$\('market-notice'\)\.hidden\) return;\s*if \(event\.target\.closest\?\.\('#market-notice, #notice-toggle'\)\) return;\s*setNoticeOpen\(false\);/);
+  assert.match(js, /event\.key !== 'Escape' \|\| \$\('market-notice'\)\.hidden\) return;[\s\S]{0,60}setNoticeOpen\(false\);/);
+  assert.match(css, /\.market \.notice-close\{position:sticky;top:0/);
+});

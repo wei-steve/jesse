@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { INDICATORS, validateIndicator } from '../jesse/static/review/settings.mjs?v=20261128f';
-import { formatOiValue, formatOiCompact, oiChangeSince } from '../jesse/static/review/market-oi.mjs?v=20261128f';
+import { INDICATORS, validateIndicator } from '../jesse/static/review/settings.mjs?v=20261129a';
+import { formatOiValue, formatOiCompact, oiChangeSince } from '../jesse/static/review/market-oi.mjs?v=20261129a';
 
 const read = name => readFileSync(new URL(`../jesse/static/review/${name}`, import.meta.url), 'utf8');
 

@@ -1,6 +1,6 @@
 // Open interest (持仓量) of Binance and OKX perpetuals for the market page's optional sub-panes. Pure functions plus
 // fetchers that never touch the DOM: `fetch`, `WebSocket` and the clock are injected so node tests can drive them.
-import { BINANCE_SOURCE, OKX_SOURCE, DEEPCOIN_SOURCE, normalizeSymbol, instrumentName } from './market-sources.mjs?v=20261128f';
+import { BINANCE_SOURCE, OKX_SOURCE, DEEPCOIN_SOURCE, normalizeSymbol, instrumentName } from './market-sources.mjs?v=20261129a';
 
 // Period lengths (minutes) both venues' history endpoints accept. Binance rejects 3m (returns []), OKX rejects 1m, so
 // 5 minutes is the finest sample either venue keeps.

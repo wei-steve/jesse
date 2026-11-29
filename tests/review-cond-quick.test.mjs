@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import {
   COND_QUICK_GAP, COND_QUICK_LOGGED_OUT, COND_QUICK_NO_HOVER, COND_QUICK_PAD, condQuickFallbackAction, condQuickPlacement,
   condQuickPlan, condQuickPointerPrice, condQuickPrice, condQuickRoute, condQuickShortcut, formToPricePreview, parseCondPrice,
-} from '../jesse/static/review/market-cond.mjs?v=20261128f';
+} from '../jesse/static/review/market-cond.mjs?v=20261129a';
 
 const marketSource = readFileSync(new URL('../jesse/static/review/market.mjs', import.meta.url), 'utf8');
 const quickPress = /function condQuickPress\(event\) \{[\s\S]*?\n\}/.exec(marketSource)?.[0] ?? '';
