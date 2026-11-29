@@ -156,3 +156,42 @@ test('Binance poll fetches, skips while hidden and stops', async () => {
   assert.equal(urls.length, after);
   assert.deepEqual(values[0], { time: 1, value: 5 });
 });
+
+// OKX's rubik history answers `429 / 50011 Too Many Requests` beyond about 5 requests per 2 s (2026-11-29): pages are
+// paced, a rate-limited page is retried, and pages already read survive a later failure.
+test('fetchOiHistory retries a rate-limited OKX page and keeps earlier pages when a later one fails', async () => {
+  const { fetchOiHistory } = await import('../jesse/static/review/market-oi.mjs');
+  const page = (startMs, n) => ({ code: '0', msg: '', data: Array.from({ length: n }, (_, i) =>
+    [String(startMs - i * 300000), '1', String(100 + i), '1']) });
+  const now = 1795900000000;
+  let calls = 0;
+  const sleeps = [];
+  const getJson = async () => {
+    calls++;
+    if (calls === 1) throw new Error('HTTP 429');
+    if (calls === 2) return page(now, 3);
+    throw new Error('OKX 持仓量历史返回错误：boom');
+  };
+  const rows = await fetchOiHistory('okx', 'BTC-USDT-SWAP', 5, { fromMs: now - 86400000, toMs: now, getJson,
+    sleep: async ms => { sleeps.push(ms); }, pace: task => task() });
+  assert.equal(rows.length, 3);
+  assert.deepEqual(sleeps, [2000]);
+});
+
+test('fetchOiHistory throws when the first page fails for good', async () => {
+  const { fetchOiHistory } = await import('../jesse/static/review/market-oi.mjs');
+  await assert.rejects(fetchOiHistory('okx', 'BTC-USDT-SWAP', 5, { fromMs: 0, toMs: 1795900000000,
+    getJson: async () => { throw new Error('HTTP 429'); }, sleep: async () => {}, pace: task => task() }), /429/);
+});
+
+test('paceOkx runs OKX requests one at a time, OKX_HISTORY_GAP_MS apart', async () => {
+  const { paceOkx } = await import('../jesse/static/review/market-oi.mjs');
+  let clock = Date.now() + 60000; // past any real request an earlier test made through the shared queue
+  const sleeps = [];
+  const options = { now: () => clock, sleep: async ms => { sleeps.push(ms); clock += ms; }, gapMs: 500 };
+  const order = [];
+  await Promise.all([1, 2, 3].map(n => paceOkx(async () => { order.push(n); }, options)));
+  assert.deepEqual(order, [1, 2, 3]);
+  assert.equal(sleeps.length >= 2, true);
+  assert.equal(sleeps.every(ms => ms <= 500), true);
+});

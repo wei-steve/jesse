@@ -1,6 +1,6 @@
 // Open interest (持仓量) of Binance and OKX perpetuals for the market page's optional sub-panes. Pure functions plus
 // fetchers that never touch the DOM: `fetch`, `WebSocket` and the clock are injected so node tests can drive them.
-import { BINANCE_SOURCE, OKX_SOURCE, DEEPCOIN_SOURCE, normalizeSymbol, instrumentName } from './market-sources.mjs?v=20261128e';
+import { BINANCE_SOURCE, OKX_SOURCE, DEEPCOIN_SOURCE, normalizeSymbol, instrumentName } from './market-sources.mjs?v=20261128f';
 
 // Period lengths (minutes) both venues' history endpoints accept. Binance rejects 3m (returns []), OKX rejects 1m, so
 // 5 minutes is the finest sample either venue keeps.
@@ -128,15 +128,62 @@ export function alignOiToBars(samples, bars, intervalMinutes) {
   });
 }
 
+// OKX's open-interest history (rubik) allows about 5 requests per 2 seconds per IP (measured 2026-11-29: four panels
+// paging at once got `429 / code 50011 Too Many Requests` and every band showed a failed history). Its requests
+// therefore go one at a time, at least this far apart: 2 per second leaves room under the limit. Binance's history
+// limit (about 1000 per 5 minutes) is never near, so it is not paced.
+export const OKX_HISTORY_GAP_MS = 500;
+// After a rate-limit answer: wait this long before the same page again, at most this many times, then give up for now
+// (the page retries the whole history later, see OI_RETRY_MS in market.mjs).
+export const OI_RATE_LIMIT_WAITS_MS = [2000, 4000];
+
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+let okxQueue = Promise.resolve();
+let okxLastAt = 0;
+
+/** Runs `task` after every earlier OKX history request, OKX_HISTORY_GAP_MS after the previous one started. */
+export function paceOkx(task, { sleep = wait, now = () => Date.now(), gapMs = OKX_HISTORY_GAP_MS } = {}) {
+  const run = okxQueue.then(async () => {
+    const due = okxLastAt + gapMs - now();
+    if (due > 0) await sleep(due);
+    okxLastAt = now();
+    return task();
+  });
+  okxQueue = run.catch(() => {}); // one failed request must not block the queue
+  return run;
+}
+
+const isRateLimited = error => /Too Many Requests|50011|HTTP 429/i.test(String(error?.message ?? error));
+
 /**
  * Samples from `toMs` back to `fromMs`, paging backwards (Binance `endTime`, OKX `end`) until the range is covered,
  * a page comes back empty, or OI_MAX_PAGES pages were read. `getJson(url)` is supplied by the caller.
+ * OKX pages are paced (paceOkx) and a rate-limited page is retried after OI_RATE_LIMIT_WAITS_MS. When a later page
+ * still fails, the pages already read are returned instead of thrown away (the caller pages on from their oldest
+ * sample next time); only a failure of the very first page is thrown.
  */
-export async function fetchOiHistory(venue, inst, minutes, { fromMs, toMs, getJson }) {
+export async function fetchOiHistory(venue, inst, minutes, { fromMs, toMs, getJson, sleep = wait, pace = null }) {
+  const request = pace ?? (venue === 'okx' ? task => paceOkx(task, { sleep }) : task => task());
+  const readPage = async url => {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return parseOiHistory(venue, await request(() => getJson(url)));
+      } catch (error) {
+        if (!isRateLimited(error) || attempt >= OI_RATE_LIMIT_WAITS_MS.length) throw error;
+        await sleep(OI_RATE_LIMIT_WAITS_MS[attempt]);
+      }
+    }
+  };
   let all = [];
   let endMs = toMs ?? Date.now();
   for (let page = 0; page < OI_MAX_PAGES; page++) {
-    const rows = parseOiHistory(venue, await getJson(oiHistoryUrl(venue, inst, minutes, { endMs })));
+    let rows;
+    try {
+      rows = await readPage(oiHistoryUrl(venue, inst, minutes, { endMs }));
+    } catch (error) {
+      if (!all.length) throw error;
+      break; // keep what was read; the next call continues from the oldest of it
+    }
     if (!rows.length) break;
     all = all.concat(rows);
     const oldestMs = rows[0].time * 1000;

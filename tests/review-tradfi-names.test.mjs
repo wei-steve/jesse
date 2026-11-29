@@ -125,7 +125,7 @@ test('row.name and row.base are searched too, whatever their case', () => {
 
 test('market.mjs imports the table and labels the products and the watchlist', () => {
   const js = read('market.mjs');
-  assert.match(js, /import \{ tradfiCnName \} from '\.\/tradfi-names\.mjs\?v=20261128e'/);
+  assert.match(js, /import \{ tradfiCnName \} from '\.\/tradfi-names\.mjs\?v=20261128f'/);
   // The product row: small grey name next to the code, the same text in the tooltip.
   const row = /function productRow\(row\) \{([\s\S]*?)\n\}/.exec(js)?.[1] ?? '';
   assert.ok(row.includes('const cn = tradfiCnName(browseSource, row.symbol);'), 'the row asks the table');
