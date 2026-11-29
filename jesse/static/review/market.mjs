@@ -9,20 +9,20 @@
 // request are polled every 15 seconds.
 // The chart behaviour (range linking, price zoom, snapshots) and the overlays (the review page's display settings)
 // are reused from the review/finder modules instead of being reimplemented.
-import { t as createChart } from './lightweight-charts.mjs?v=20261128c';
-import { linkTimeRanges } from './data.mjs?v=20261128c';
-import { enablePriceZoom } from './pricezoom.mjs?v=20261128c';
-import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261128c';
-import { calculateIndicator, formingTail } from './indicators.mjs?v=20261128c';
-import { mountIndicatorEditor } from './controls.mjs?v=20261128c';
-import { legendItems } from './market-legend.mjs?v=20261128c';
+import { t as createChart } from './lightweight-charts.mjs?v=20261128d';
+import { linkTimeRanges } from './data.mjs?v=20261128d';
+import { enablePriceZoom } from './pricezoom.mjs?v=20261128d';
+import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261128d';
+import { calculateIndicator, formingTail } from './indicators.mjs?v=20261128d';
+import { mountIndicatorEditor } from './controls.mjs?v=20261128d';
+import { legendItems } from './market-legend.mjs?v=20261128d';
 import { alignOiToBars, fetchOiHistory, formatOiValue, oiBaseOf, oiChangeSince, oiInstrument, oiPeriodFor, openOkxOiStream,
-  startBinanceOiPoll, OI_SOURCES } from './market-oi.mjs?v=20261128c';
+  startBinanceOiPoll, OI_SOURCES } from './market-oi.mjs?v=20261128d';
 import { klineStreamUrl, streamUrl, openTicker, openKlines, openMessages, okxCandleChannels, openOkxKlines,
-  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261128c';
+  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261128d';
 import { addSnapshotButton, addMaximizeButton, captureCard, captureCurrentTab, captureGrid, openAnnotator,
-  PageCaptureUnsupported, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261128c';
-import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261128c';
+  PageCaptureUnsupported, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261128d';
+import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261128d';
 import { BINANCE_SOURCE, DAY_BOUNDARY_KEY, DAY_BOUNDARY_UTC8, DEEPCOIN_SOURCE, MARKETS, MARKET_SOURCES, OKX_SOURCE,
   US_EQUITY_SOURCE, US_EQUITY_INSTRUMENTS, YIELD_SOURCE, YIELD_INSTRUMENTS, DEFAULT_YIELD_SYMBOL, YIELD_POLL_RANGE,
   aggregateCandles, barOpen, candleRequest,
@@ -31,7 +31,7 @@ import { BINANCE_SOURCE, DAY_BOUNDARY_KEY, DAY_BOUNDARY_UTC8, DEEPCOIN_SOURCE, M
   mergeYieldDailyClose, normalizeDayBoundary, normalizeMarket, normalizeYieldSymbol, parseCnbcBars, parseCnbcEquityQuotes,
   parseCnbcQuote, parseMarketCandles, restoreDayBoundary, restoreSource, sessionIndicator, sessionTail, signedPoints,
   sourceLabel, symbolOf, synthesizeTimeframeFromDaily, yieldRequest }
-  from './market-sources.mjs?v=20261128c';
+  from './market-sources.mjs?v=20261128d';
 import { BINANCE_EXCHANGE_INFO_URL, BINANCE_FAPI_MAX_LIMIT, BINANCE_PRODUCT_GROUPS, BINANCE_PRODUCT_SUBS, BREAKOUT_DAYS, MARKET_KEYS, MARKET_TIMEFRAMES, MAX_BARS, MAX_WATCHLIST, PRODUCT_PAGE, PROXY_CANDLES,
   PROXY_TICKERS, aggregateAnswer, addToWatchlist, breakoutStatus, cnbcChartUrl, cnbcQuoteUrl, closedCorrection, defaultSymbolFor, endTimeBefore,
   filterProducts, filterProductsByCategory, hoverTimeInWhitespace, isBreakoutWatched, klinesUrlFor, linkedBarTime, mergeCandles, miniTickerStreamUrl, minutesOf, nextTheme, pageSizeOf, parseBinanceCategories, parseKlines,
@@ -39,30 +39,30 @@ import { BINANCE_EXCHANGE_INFO_URL, BINANCE_FAPI_MAX_LIMIT, BINANCE_PRODUCT_GROU
   parseMiniTicker, parseOkxCandles, proxyTickerRows, removeFromWatchlist, moveWatchItem, orderTimeframes,
   resolveTheme, restoreAsideCollapsed, restoreAsideTab, restoreListMarket, restoreSelection, restoreTheme,
   restoreTimeframes, restoreWatchlist, sameWatchItem, shiftLogical, synthesizeBeijingDailyFrom8h, tickerRows,
-  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261128c';
+  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261128d';
 // 币安传统金融合约的中文名备注 (T-tradfi-cn-names): the list, the watchlist and the search box all read this one table.
-import { tradfiCnName } from './tradfi-names.mjs?v=20261128c';
+import { tradfiCnName } from './tradfi-names.mjs?v=20261128d';
 // Candle notes (double-click a bar): the same box, key, 「注」 markers and stored file as the factor finder; the shared
 // module is why a note written on one page shows up on the other.
 import { barLabel, barsFor, createBarNoteBox, createBookPicker, barNoteBody, barNoteKey, barNoteOf, filterNoteRows,
   noteDigest, noteIdentity, noteMarkers, noteRowsFrom, noteSummary, noteTimeText, noteWhere, rememberNote, snapshotOf
-  } from './bar-notes.mjs?v=20261128c';
+  } from './bar-notes.mjs?v=20261128d';
 // The open 备注本 (`storage/labels/<book>.jsonl`): the same notebook as the factor finder, kept in one localStorage key.
-import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261128c';
+import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261128d';
 // The owner's own Deepcoin fills (T-59): 「我的成交」 marks his 开多 / 平多 / 开空 / 平空 on the candles of any crypto
 // source. The instrument mapping, the per-candle buckets, the markers and their line under the chart are pure functions
 // in market-fills.mjs; this page owns the request and the polling.
 import { FILLS_ENDPOINT, FILLS_KEY, FILLS_NOT_CONFIGURED, FILLS_POLL_MS, FILLS_WAIT_ENDPOINT, applyFillsWait,
   bucketFills, configuredOf, fillGroupsText, fillLabelsFit, fillsHave, fillsProgressText, fillsRequest, fillsStatusLine,
   fillsStreamText, fillsWaitBackoff, fillsWaitBody, mergeFillRows, mergeMarkers, parseFills }
-  from './market-fills.mjs?v=20261128c';
+  from './market-fills.mjs?v=20261128d';
 // The 价位 marks (T-62): one small triangle / circle per order at its own average price, drawn as a series primitive so
 // a mark sits on the price instead of under the candle. Each timeframe keeps one of three states (2026-11-17): 无 (clean
 // candles), 箭头 (only the fill arrows) or 点位 (only the price marks; 1h / 4h / 1D start on the arrows).
 import { FILL_PRICES_KEY, FILL_PRICE_MODE_LABELS, FillPricesPrimitive, cycleFillPrices, fillArrowMarkers, fillPriceMarksOn,
-  fillPriceMode, nextFillPriceMode, orderMarks, orderMarksText, readFillPrices } from './fill-prices.mjs?v=20261128c';
+  fillPriceMode, nextFillPriceMode, orderMarks, orderMarksText, readFillPrices } from './fill-prices.mjs?v=20261128d';
 // Current-candle close countdown (T-64): sits on the price axis right below the 「实时」 label.
-import { CountdownPrimitive } from './bar-countdown.mjs?v=20261128c';
+import { CountdownPrimitive } from './bar-countdown.mjs?v=20261128d';
 // Deepcoin swap positions panel (T-70, T-72): live floating PnL in the bottom-left of the sidebar.
 import {
   PNL_MODE_KEY, readPnlMode, formatSignedPrice, POSITIONS_ENDPOINT, POSITIONS_POLL_MS, POSITIONS_STALE_MS, POSITIONS_TICKER_MS, aggregatePositions, createFillRefreshCoalescer, formatPositionsUpdatedText,
@@ -70,7 +70,7 @@ import {
   formatQty, formatSignedPct, formatSignedUsdt, mergeDeepcoinSubscriptionSymbols, positionBase,
   positionsNeedingTickerFallback, summarizePositions, newestPosition, closeNewestConfirmText, closeNewestReason,
   POSITIONS_WAIT_ENDPOINT, isNewerPositions, positionsWaitBackoff, positionsWaitBody, readPositionsWait,
-} from './market-positions.mjs?v=20261128c';
+} from './market-positions.mjs?v=20261128d';
 // Trade signal panel (T-73): right-column card below positions; relays intents via Jesse backend.
 import {
   TRADE_CLOCK_SYNC_MS, TRADE_DEBOUNCE_MS, TRADE_DEFAULT_MAX_QTY, TRADE_DEFAULT_QTY, TRADE_ENDPOINTS,
@@ -78,7 +78,7 @@ import {
   buildIntentBody, calcClockOffset, computeTradeButtonStates, tradeShortcutAction, ratioQty, ratioFailureText, createBalanceLoader, restoreTradePanel, TRADE_BALANCE_ENDPOINT, TRADE_BALANCE_POLL_MS, TRADE_PANEL_KEY, createDebouncer, describeHealthState, effectiveReceiptState, evaluateTradeGate,
   formatTradeStatusText, parseMaxPositions, positionQtyString, loadPendingSignals, removePendingSignal, savePendingSignal, stepQty, validateTradeQty,
   extractServerMaxQty, syncServerMaxQty,
-} from './market-trade.mjs?v=20261128c';
+} from './market-trade.mjs?v=20261128d';
 // 条件单 (C5, phase 1: fixed-price orders, rehearsal only): pure helpers; the server owns every rule and engine.
 import {
   COND_ACTIONS, COND_CANCEL_CONFIRM_MS, COND_DEFAULT_HOURS, COND_ENDPOINTS, COND_LOCKED_NOTE, COND_MAX_HOURS,
@@ -93,7 +93,7 @@ import {
   condQuickShortcut, condQuickPlan, condQuickRoute, condQuickFallbackAction, condQuickPointerPrice, condQuickPlacement, formToPricePreview,
   condPrefillFromOrder, condPrefillFromPosition, pickHoveredCondLine, condLineHoverPlacement,
   CHART_INTERACTION,
-} from './market-cond.mjs?v=20261128c';
+} from './market-cond.mjs?v=20261128d';
 
 // The bottom bar's four action buttons confirm with one click; hovering 指标线 in the compact sheet explains what it needs
 // (the visible hint line is hidden there).
@@ -528,10 +528,15 @@ function mergeOiSamples(older, newer) {
 }
 
 // Reads history back to `fromMs` unless it is already covered / the venue has nothing older / a recent request failed.
-async function loadOiHistory(venue, inst, period, fromMs) {
+// Deliberately NOT async: `null` must reach the caller as null (an async function would wrap it in a promise, and the
+// caller's "nothing to load" check never fired: every call awaited and re-asked, a microtask storm that froze the page).
+// Resolves to true when the history reached further back, false otherwise. While a request is in flight it returns
+// null too: the caller that started it repaints the panels and keeps paging (see ensureOiHistory).
+function loadOiHistory(venue, inst, period, fromMs) {
   const entry = oiEntry(venue, inst, period);
-  if (entry.loading) return entry.loading;
+  if (entry.loading) return null;
   if (entry.exhausted || (entry.oldestMs !== null && entry.oldestMs <= fromMs) || Date.now() < entry.retryAt) return null;
+  const before = entry.oldestMs;
   entry.loading = (async () => {
     try {
       const rows = await fetchOiHistory(venue, inst, period, { fromMs, getJson: url => oiGetJson(venue, url),
@@ -543,26 +548,31 @@ async function loadOiHistory(venue, inst, period, fromMs) {
       entry.error = error.message;
       entry.retryAt = Date.now() + OI_RETRY_MS;
     } finally { entry.loading = null; }
+    return entry.oldestMs !== null && (before === null || entry.oldestMs < before);
   })();
   return entry.loading;
 }
 
-// Makes sure `panel` has the history of one venue back to its oldest candle, then redraws every panel of that venue.
+// The panels drawing one history (same venue, instrument and OI period): one request chain serves them all.
+const oiPanelsOf = (venue, inst, period) => panels.filter(panel => !panel.empty && panel.oi?.get(venue)?.inst === inst
+  && oiPeriodFor(panel.interval) === period);
+
+// Makes sure the panels sharing `panel`'s history have it back to their oldest candle, then redraws them. One chain
+// per history: a call that finds a request in flight returns at once, and the chain's owner pages on only while the
+// history actually grows, so it ends when covered / exhausted / failed (retried after OI_RETRY_MS on the next redraw).
 async function ensureOiHistory(panel, venue, inst) {
   if (venue === 'okx' && !tokenOf()) return; // no relay without a login: the band says so, the live value still works
   const period = oiPeriodFor(panel.interval);
-  const fromMs = (panel.candles[0]?.time ?? 0) * 1000;
-  const pending = loadOiHistory(venue, inst, period, fromMs);
+  const sharing = oiPanelsOf(venue, inst, period);
+  const oldest = [panel, ...sharing].map(other => other.candles[0]?.time).filter(Number.isFinite);
+  if (!oldest.length) return;
+  const pending = loadOiHistory(venue, inst, period, Math.min(...oldest) * 1000);
   if (!pending) return;
   const version = loadVersion;
-  await pending;
+  const grew = await pending;
   if (version !== loadVersion) return;
-  for (const other of panels) {
-    if (other.empty || !other.oi?.has(venue)) continue;
-    paintOiData(other);
-    // A panel that needed older data than the request it shared: ask again (ends at covered / exhausted / retry wait).
-    if (other.oi.get(venue).inst === inst) ensureOiHistory(other, venue, inst);
-  }
+  for (const other of oiPanelsOf(venue, inst, period)) paintOiData(other);
+  if (grew) ensureOiHistory(panel, venue, inst);
 }
 
 function placeOiBands(panel) {
