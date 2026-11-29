@@ -422,3 +422,7 @@ test('使用说明 drawer can always be closed: ✕ inside it, a tap outside and
   assert.match(js, /event\.key !== 'Escape' \|\| \$\('market-notice'\)\.hidden\) return;[\s\S]{0,60}setNoticeOpen\(false\);/);
   assert.match(css, /\.market \.notice-close\{position:sticky;top:0/);
 });
+
+test('日线换线 is not hidden on a phone: it sits in the ⚙ toolbar drawer, so it costs no chart height', () => {
+  assert.doesNotMatch(css, /label:has\(#m-day-boundary\)[^{]*\{display:none\}/);
+});

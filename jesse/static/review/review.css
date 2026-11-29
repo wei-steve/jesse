@@ -524,7 +524,8 @@ main[hidden]{display:none}
   .market header{padding:8px 12px}
   .market header p{display:none}
   .market .toolbar{padding:6px 10px;gap:6px}
-  .market .toolbar label:has(#m-day-boundary),.market .toolbar label:has(#m-height){display:none}
+  /* 日线换线 stays visible: the toolbar now lives in the ⚙ drawer on a phone, so it costs no chart height there. */
+  .market .toolbar label:has(#m-height){display:none}
   .market .market-timeframes{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:6px;padding-bottom:0}
   .market .market-timeframes>*{flex:none}
 }
