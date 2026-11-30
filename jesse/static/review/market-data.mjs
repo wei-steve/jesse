@@ -4,7 +4,7 @@
 // No DOM, no fetch, no websocket: tests/review-market-data.test.mjs runs every function in this file with node.
 import { BINANCE_SOURCE, DEFAULT_MARKET, DEFAULT_SOURCE, DEFAULT_YIELD_SYMBOLS, OKX_SOURCE, YIELD_SOURCE, MARKETS,
   aggregateCandles, barOpen, candleRequest, defaultSymbolOf, migrateSource, normalizeMarket, normalizeSymbol,
-  symbolOf } from './market-sources.mjs?v=20261129c';
+  symbolOf } from './market-sources.mjs?v=20261129d';
 
 // Binance USDTⓈ-M futures, public and CORS-open (`access-control-allow-origin: *`), so the browser talks to the
 // exchange directly: any USDT perpetual can be watched, nothing has to be imported into Jesse's database and no
@@ -750,3 +750,44 @@ export function breakoutStatus(dailyBars, price, days = BREAKOUT_DAYS) {
   if (price < minLow) return { state: 'low', level: minLow, since: lowSince };
   return { state: 'none' };
 }
+
+// ---- Price decimals ---------------------------------------------------------
+// The chart library prints 2 decimals unless told otherwise, so a 0.01417 coin read 「0.01」. The decimals are read off
+// the candles themselves, which works the same for every venue (no per-venue tick-size request).
+const PRICE_DECIMALS_MIN = 2; // BTC-sized prices keep the two decimals they always had
+const PRICE_DECIMALS_MAX = 10; // enough for the smallest quoted coins (1e-8 range) without printing float noise
+const PRICE_SAMPLE_BARS = 500; // the newest bars are plenty to see the venue's tick; older ones may use a coarser one
+const PRICE_WHOLE_FROM = 1000; // from here on more than 2 decimals is noise (index prints such as 21000.1234)
+
+function decimalsOf(value) {
+  for (let digits = 0; digits < PRICE_DECIMALS_MAX; digits += 1) {
+    // Relative tolerance: aggregated bars can carry float dust such as 0.014170000000000002.
+    if (Math.abs(value - Number(value.toFixed(digits))) <= Math.abs(value) * 1e-9) return digits;
+  }
+  return PRICE_DECIMALS_MAX;
+}
+
+export function pricePrecisionOf(candles) {
+  let most = PRICE_DECIMALS_MIN, largest = 0;
+  for (const candle of (candles ?? []).slice(-PRICE_SAMPLE_BARS)) {
+    for (const value of [candle?.open, candle?.high, candle?.low, candle?.close]) {
+      if (!Number.isFinite(value) || value === 0) continue;
+      largest = Math.max(largest, Math.abs(value));
+      most = Math.max(most, decimalsOf(value));
+    }
+  }
+  return largest >= PRICE_WHOLE_FROM ? PRICE_DECIMALS_MIN : most;
+}
+
+/**
+ * A price as text. With `precision` (a chart's own decimals) it prints exactly that many, like the chart's axis; without
+ * it (watchlist, header) the size of the number decides: 2 from 1000, 2–4 from 1, six significant digits below 1.
+ */
+export function formatPrice(value, precision = null) {
+  if (!Number.isFinite(value)) return '—';
+  if (precision !== null) return value.toLocaleString('en-US', { minimumFractionDigits: precision, maximumFractionDigits: precision });
+  const size = Math.abs(value);
+  if (size >= 1) return value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: size >= PRICE_WHOLE_FROM ? 2 : 4 });
+  return value.toLocaleString('en-US', { maximumSignificantDigits: 6 });
+}
+
