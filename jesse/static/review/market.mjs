@@ -9,20 +9,20 @@
 // request are polled every 15 seconds.
 // The chart behaviour (range linking, price zoom, snapshots) and the overlays (the review page's display settings)
 // are reused from the review/finder modules instead of being reimplemented.
-import { t as createChart } from './lightweight-charts.mjs?v=20261129b';
-import { linkTimeRanges } from './data.mjs?v=20261129b';
-import { enablePriceZoom } from './pricezoom.mjs?v=20261129b';
-import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261129b';
-import { calculateIndicator, formingTail } from './indicators.mjs?v=20261129b';
-import { mountIndicatorEditor } from './controls.mjs?v=20261129b';
-import { legendItems } from './market-legend.mjs?v=20261129b';
+import { t as createChart } from './lightweight-charts.mjs?v=20261129c';
+import { linkTimeRanges } from './data.mjs?v=20261129c';
+import { enablePriceZoom } from './pricezoom.mjs?v=20261129c';
+import { STORAGE_KEY, MARKET_STORAGE_KEY, INDICATORS, timeframeLabel, timeframeMinutes, marketPreferences } from './settings.mjs?v=20261129c';
+import { calculateIndicator, formingTail } from './indicators.mjs?v=20261129c';
+import { mountIndicatorEditor } from './controls.mjs?v=20261129c';
+import { legendItems } from './market-legend.mjs?v=20261129c';
 import { alignOiToBars, fetchOiHistory, formatOiValue, formatOiCompact, oiBaseOf, oiChangeSince, oiInstrument, oiPeriodFor, openOkxOiStream,
-  startBinanceOiPoll, OI_SOURCES } from './market-oi.mjs?v=20261129b';
+  startBinanceOiPoll, OI_SOURCES } from './market-oi.mjs?v=20261129c';
 import { klineStreamUrl, streamUrl, openTicker, openKlines, openMessages, okxCandleChannels, openOkxKlines,
-  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261129b';
+  openOkxTicker, openOkxTickers, openDeepcoinTicker, openDeepcoinTickers } from './live-price.mjs?v=20261129c';
 import { addSnapshotButton, addMaximizeButton, captureCard, captureCurrentTab, captureGrid, openAnnotator,
-  PageCaptureUnsupported, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261129b';
-import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261129b';
+  PageCaptureUnsupported, screenshotSaver, utcStamp } from './snapshot.mjs?v=20261129c';
+import { CHART_HEIGHT_KEY, CHART_HEIGHTS, DEFAULT_CHART_HEIGHT, chartHeightOf } from './finder-data.mjs?v=20261129c';
 import { BINANCE_SOURCE, DAY_BOUNDARY_KEY, DAY_BOUNDARY_UTC8, DEEPCOIN_SOURCE, MARKETS, MARKET_SOURCES, OKX_SOURCE,
   US_EQUITY_SOURCE, US_EQUITY_INSTRUMENTS, YIELD_SOURCE, YIELD_INSTRUMENTS, DEFAULT_YIELD_SYMBOL, YIELD_POLL_RANGE,
   aggregateCandles, barOpen, candleRequest,
@@ -31,7 +31,7 @@ import { BINANCE_SOURCE, DAY_BOUNDARY_KEY, DAY_BOUNDARY_UTC8, DEEPCOIN_SOURCE, M
   mergeYieldDailyClose, normalizeDayBoundary, normalizeMarket, normalizeYieldSymbol, parseCnbcBars, parseCnbcEquityQuotes,
   parseCnbcQuote, parseMarketCandles, restoreDayBoundary, restoreSource, sessionIndicator, sessionTail, signedPoints,
   sourceLabel, symbolOf, synthesizeTimeframeFromDaily, yieldRequest }
-  from './market-sources.mjs?v=20261129b';
+  from './market-sources.mjs?v=20261129c';
 import { BINANCE_EXCHANGE_INFO_URL, BINANCE_FAPI_MAX_LIMIT, BINANCE_PRODUCT_GROUPS, BINANCE_PRODUCT_SUBS, BREAKOUT_DAYS, MARKET_KEYS, MARKET_TIMEFRAMES, MAX_BARS, MAX_WATCHLIST, PRODUCT_PAGE, PROXY_CANDLES,
   PROXY_TICKERS, aggregateAnswer, addToWatchlist, breakoutStatus, cnbcChartUrl, cnbcQuoteUrl, closedCorrection, defaultSymbolFor, endTimeBefore,
   filterProducts, filterProductsByCategory, hoverTimeInWhitespace, isBreakoutWatched, klinesUrlFor, linkedBarTime, mergeCandles, miniTickerStreamUrl, minutesOf, nextTheme, pageSizeOf, parseBinanceCategories, parseKlines,
@@ -39,30 +39,30 @@ import { BINANCE_EXCHANGE_INFO_URL, BINANCE_FAPI_MAX_LIMIT, BINANCE_PRODUCT_GROU
   parseMiniTicker, parseOkxCandles, proxyTickerRows, removeFromWatchlist, moveWatchItem, orderTimeframes,
   resolveTheme, restoreAsideCollapsed, restoreAsideTab, restoreListMarket, restoreSelection, restoreTheme,
   restoreTimeframes, restoreWatchlist, sameWatchItem, shiftLogical, synthesizeBeijingDailyFrom8h, tickerRows,
-  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261129b';
+  tickersUrlFor, watchItem, watchKey, withDefaultYields } from './market-data.mjs?v=20261129c';
 // 币安传统金融合约的中文名备注 (T-tradfi-cn-names): the list, the watchlist and the search box all read this one table.
-import { tradfiCnName } from './tradfi-names.mjs?v=20261129b';
+import { tradfiCnName } from './tradfi-names.mjs?v=20261129c';
 // Candle notes (double-click a bar): the same box, key, 「注」 markers and stored file as the factor finder; the shared
 // module is why a note written on one page shows up on the other.
 import { barLabel, barsFor, createBarNoteBox, createBookPicker, barNoteBody, barNoteKey, barNoteOf, filterNoteRows,
   noteDigest, noteIdentity, noteMarkers, noteRowsFrom, noteSummary, noteTimeText, noteWhere, rememberNote, snapshotOf
-  } from './bar-notes.mjs?v=20261129b';
+  } from './bar-notes.mjs?v=20261129c';
 // The open 备注本 (`storage/labels/<book>.jsonl`): the same notebook as the factor finder, kept in one localStorage key.
-import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261129b';
+import { bookName, readBook, resolveBook, withBook, writeBook } from './labels.mjs?v=20261129c';
 // The owner's own Deepcoin fills (T-59): 「我的成交」 marks his 开多 / 平多 / 开空 / 平空 on the candles of any crypto
 // source. The instrument mapping, the per-candle buckets, the markers and their line under the chart are pure functions
 // in market-fills.mjs; this page owns the request and the polling.
 import { FILLS_ENDPOINT, FILLS_KEY, FILLS_NOT_CONFIGURED, FILLS_POLL_MS, FILLS_WAIT_ENDPOINT, applyFillsWait,
   bucketFills, configuredOf, fillGroupsText, fillLabelsFit, fillsHave, fillsProgressText, fillsRequest, fillsStatusLine,
   fillsStreamText, fillsWaitBackoff, fillsWaitBody, mergeFillRows, mergeMarkers, parseFills }
-  from './market-fills.mjs?v=20261129b';
+  from './market-fills.mjs?v=20261129c';
 // The 价位 marks (T-62): one small triangle / circle per order at its own average price, drawn as a series primitive so
 // a mark sits on the price instead of under the candle. Each timeframe keeps one of three states (2026-11-17): 无 (clean
 // candles), 箭头 (only the fill arrows) or 点位 (only the price marks; 1h / 4h / 1D start on the arrows).
 import { FILL_PRICES_KEY, FILL_PRICE_MODE_LABELS, FillPricesPrimitive, cycleFillPrices, fillArrowMarkers, fillPriceMarksOn,
-  fillPriceMode, nextFillPriceMode, orderMarks, orderMarksText, readFillPrices } from './fill-prices.mjs?v=20261129b';
+  fillPriceMode, nextFillPriceMode, orderMarks, orderMarksText, readFillPrices } from './fill-prices.mjs?v=20261129c';
 // Current-candle close countdown (T-64): sits on the price axis right below the 「实时」 label.
-import { CountdownPrimitive } from './bar-countdown.mjs?v=20261129b';
+import { CountdownPrimitive } from './bar-countdown.mjs?v=20261129c';
 // Deepcoin swap positions panel (T-70, T-72): live floating PnL in the bottom-left of the sidebar.
 import {
   PNL_MODE_KEY, readPnlMode, formatSignedPrice, POSITIONS_ENDPOINT, POSITIONS_POLL_MS, POSITIONS_STALE_MS, POSITIONS_TICKER_MS, aggregatePositions, createFillRefreshCoalescer, formatPositionsUpdatedText,
@@ -70,7 +70,7 @@ import {
   formatQty, formatSignedPct, formatSignedUsdt, mergeDeepcoinSubscriptionSymbols, positionBase,
   positionsNeedingTickerFallback, summarizePositions, newestPosition, closeNewestConfirmText, closeNewestReason,
   POSITIONS_WAIT_ENDPOINT, isNewerPositions, positionsWaitBackoff, positionsWaitBody, readPositionsWait,
-} from './market-positions.mjs?v=20261129b';
+} from './market-positions.mjs?v=20261129c';
 // Trade signal panel (T-73): right-column card below positions; relays intents via Jesse backend.
 import {
   TRADE_CLOCK_SYNC_MS, TRADE_DEBOUNCE_MS, TRADE_DEFAULT_MAX_QTY, TRADE_DEFAULT_QTY, TRADE_ENDPOINTS,
@@ -78,7 +78,7 @@ import {
   buildIntentBody, calcClockOffset, computeTradeButtonStates, tradeShortcutAction, ratioQty, ratioFailureText, createBalanceLoader, restoreTradePanel, TRADE_BALANCE_ENDPOINT, TRADE_BALANCE_POLL_MS, TRADE_PANEL_KEY, createDebouncer, describeHealthState, effectiveReceiptState, evaluateTradeGate,
   formatTradeStatusText, parseMaxPositions, positionQtyString, loadPendingSignals, removePendingSignal, savePendingSignal, stepQty, validateTradeQty,
   extractServerMaxQty, syncServerMaxQty,
-} from './market-trade.mjs?v=20261129b';
+} from './market-trade.mjs?v=20261129c';
 // 条件单 (C5, phase 1: fixed-price orders, rehearsal only): pure helpers; the server owns every rule and engine.
 import {
   COND_ACTIONS, COND_CANCEL_CONFIRM_MS, COND_DEFAULT_HOURS, COND_ENDPOINTS, COND_LOCKED_NOTE, COND_MAX_HOURS,
@@ -93,7 +93,7 @@ import {
   condQuickShortcut, condQuickPlan, condQuickRoute, condQuickFallbackAction, condQuickPointerPrice, condQuickPlacement, formToPricePreview,
   condPrefillFromOrder, condPrefillFromPosition, pickHoveredCondLine, condLineHoverPlacement,
   CHART_INTERACTION,
-} from './market-cond.mjs?v=20261129b';
+} from './market-cond.mjs?v=20261129c';
 
 // The bottom bar's four action buttons confirm with one click; hovering 指标线 in the compact sheet explains what it needs
 // (the visible hint line is hidden there).
@@ -610,6 +610,18 @@ function syncOiRange(panel, range = null) {
 
 // The candle chart's crosshair drives the panes: a vertical line at `time` on every pane that has a value there. A pane
 // the pointer is on keeps its own (free) horizontal line.
+// Only the chart under the mouse shows a horizontal line that means anything: a pane driven from elsewhere would put
+// it at that bar's OI value and it hopped up and down with every mouse move, so panes show it only while hovered.
+const setHorzLine = (chart, visible) => {
+  try { chart.applyOptions({ crosshair: { horzLine: { visible, labelVisible: visible } } }); } catch { /* chart rebuilt */ }
+};
+// True while the pointer is on one of `panel`'s panes; the pane then drives the page, not the candle chart under it.
+const oiPaneHovered = panel => [...(panel.oi?.values() ?? [])].some(item => item.hot);
+// On a pane there is no price under the pointer, so the candle charts drop their horizontal lines (they would jump from
+// close to close) and get them back when the pointer leaves the pane.
+function setCandleHorzLines(visible) {
+  for (const panel of panels) if (!panel.empty && panel.chart) setHorzLine(panel.chart, visible);
+}
 function syncOiCrosshair(panel, time) {
   for (const item of panel.oi?.values() ?? []) {
     if (item.hot) continue;
@@ -623,6 +635,7 @@ function syncOiCrosshair(panel, time) {
 
 function removeOiItem(panel, venue) {
   const item = panel.oi.get(venue);
+  if (item.hot) setCandleHorzLines(true); // removed under the pointer: no pointerleave will come
   try { item.chart.remove(); } catch { /* already gone */ }
   item.el.remove();
   panel.oi.delete(venue);
@@ -648,16 +661,28 @@ function createOiPane(panel, entry) {
     handleScroll: false, handleScale: false,
     crosshair: { mode: 0, ...theme.crosshair },
   });
+  setHorzLine(chart, false); // shown only while the pointer is on this pane
   const series = chart.addLineSeries({ color: entry.color, lineWidth: 1.5, priceLineVisible: false, lastValueVisible: true });
   el.append(title);
   const item = { venue: entry.venue, inst: entry.inst, base: entry.base, chart, series, el, title, hot: false,
     values: new Map(), last: null, color: entry.color, formingTime: null };
   // The pointer on a pane drives the candle chart and the other panels (it is `from` in syncCrosshair); the flag keeps
   // the programmatic crosshair moves that come back from that sync from being taken for the pointer.
-  el.addEventListener('pointerenter', () => { item.hot = true; });
+  el.addEventListener('pointerenter', () => {
+    item.hot = true;
+    setHorzLine(chart, true);
+    setCandleHorzLines(false);
+  });
   el.addEventListener('pointerleave', () => {
     item.hot = false;
+    setHorzLine(chart, false);
+    setCandleHorzLines(true);
     try { chart.clearCrosshairPosition(); } catch { /* chart rebuilt */ }
+    // Leaving the card from a pane: nothing else clears the lines this pane put on the other charts. Moving on to the
+    // candles instead, their own handler redraws everything on this same pointer move.
+    syncing = true;
+    try { panel.chart.clearCrosshairPosition(); } catch { /* chart rebuilt */ } finally { syncing = false; }
+    syncCrosshair(panel, null);
   });
   chart.subscribeCrosshairMove(event => {
     if (!item.hot || syncing || !event.point || typeof event.time !== 'number') return;
@@ -1041,6 +1066,9 @@ function makePanel(tf, answer) {
     }
   });
   panel.chart.subscribeCrosshairMove(event => {
+    // The pointer is on an OI pane below: the line on this chart is the pane's copy, and live updates re-report it with
+    // a price of its own; acting on it fought the pane's handler and made the other charts' lines jump between the two.
+    if (oiPaneHovered(panel)) return;
     const point = event.point ?? null;
     const time = typeof event.time === 'number' ? event.time : null;
     // The library reports no time while the pointer is in the empty space right of the newest candle; the charts are
@@ -4363,6 +4391,7 @@ function onCondPriceEdited() {
 function condHoverFallback() {
   if (condHover?.price) return condHover;
   if (!pointerPanel) return null;
+  if (oiPaneHovered(pointerPanel)) return null; // an OI pane has no price under the pointer
   const price = condQuickPointerPrice({ pointer: condPointer, hostRect: pointerPanel.host.getBoundingClientRect(),
     toPrice: y => pointerPanel.series?.coordinateToPrice?.(y) });
   return price === null ? null : { panel: pointerPanel, price };

@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { INDICATORS, validateIndicator } from '../jesse/static/review/settings.mjs?v=20261129b';
-import { formatOiValue, formatOiCompact, oiChangeSince } from '../jesse/static/review/market-oi.mjs?v=20261129b';
+import { INDICATORS, validateIndicator } from '../jesse/static/review/settings.mjs?v=20261129c';
+import { formatOiValue, formatOiCompact, oiChangeSince } from '../jesse/static/review/market-oi.mjs?v=20261129c';
 
 const read = name => readFileSync(new URL(`../jesse/static/review/${name}`, import.meta.url), 'utf8');
 
@@ -56,4 +56,17 @@ test('compact axis format', () => {
   assert.equal(formatOiCompact(2.1e9), '2.10B');
   assert.equal(formatOiCompact(12.345), '12.35');
   assert.equal(formatOiCompact(NaN), '');
+});
+
+test('crosshair stays calm around the OI panes: one driver at a time, horizontal line only under the pointer', () => {
+  const source = read('market.mjs');
+  // The candle chart under a hovered pane must not drive the other charts as well.
+  assert.match(source, /panel\.chart\.subscribeCrosshairMove\(event => \{[\s\S]{0,400}?if \(oiPaneHovered\(panel\)\) return;/);
+  // A pane starts without a horizontal line and shows it only while hovered; the candle charts drop theirs meanwhile.
+  assert.match(source, /setHorzLine\(chart, false\);[^\n]*\n\s*const series = chart\.addLineSeries/);
+  assert.match(source, /addEventListener\('pointerenter', \(\) => \{\s*item\.hot = true;\s*setHorzLine\(chart, true\);\s*setCandleHorzLines\(false\);/);
+  assert.match(source, /addEventListener\('pointerleave', \(\) => \{\s*item\.hot = false;\s*setHorzLine\(chart, false\);\s*setCandleHorzLines\(true\);/);
+  assert.match(source, /if \(item\.hot\) setCandleHorzLines\(true\);/); // removed under the pointer
+  // 按 C on a pane must not read a price off the pointer height below the candles.
+  assert.match(source, /if \(oiPaneHovered\(pointerPanel\)\) return null;/);
 });
